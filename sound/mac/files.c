@@ -19,6 +19,7 @@ struct sm_file {
     ExtAudioFileRef ext;
     double rate;
     uint32_t channels;
+    uint32_t format;
     int64_t native_frames;
     // After this many frames of ours, `native_step` whole frames of the file have gone by.
     int64_t our_step, native_step;
@@ -28,6 +29,8 @@ struct sm_file {
     // Only when the file has another rate than ours:
     AudioConverterRef resampler;
     float *feed;
+    char *path;
+    size_t path_len;
 };
 
 static int64_t gcd(int64_t a, int64_t b) {
@@ -110,6 +113,7 @@ static int32_t set_up(struct sm_file *f, struct sm_file_info *info) {
         return kAudioFileUnsupportedDataFormatError;
     f->rate = in.mSampleRate;
     f->channels = in.mChannelsPerFrame;
+    f->format = in.mFormatID;
 
     AudioStreamBasicDescription own = {
         .mSampleRate = f->rate, .mFormatID = kAudioFormatLinearPCM,
@@ -162,6 +166,24 @@ static int32_t set_up(struct sm_file *f, struct sm_file_info *info) {
     return 0;
 }
 
+static int32_t reopen(struct sm_file *f) {
+    if (f->ext) { ExtAudioFileDispose(f->ext); f->ext = NULL; }
+    if (f->file) { AudioFileClose(f->file); f->file = NULL; }
+    if (f->resampler) { AudioConverterDispose(f->resampler); f->resampler = NULL; }
+    free(f->scratch); f->scratch = NULL;
+    free(f->feed); f->feed = NULL;
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, f->path, (CFIndex)f->path_len, false);
+    if (!url) return kAudioFileInvalidFileError;
+    int32_t e = AudioFileOpenURL(url, kAudioFileReadPermission, 0, &f->file);
+    CFRelease(url);
+    if (!e) e = ExtAudioFileWrapAudioFileID(f->file, false, &f->ext);
+    if (!e) {
+        struct sm_file_info info = {0};
+        e = set_up(f, &info);
+    }
+    return e;
+}
+
 int32_t sm_file_open(const uint8_t *path, size_t len, struct sm_file_info *info, struct sm_file **out) {
     *out = NULL;
     // Core Audio has one vague answer for a file that isn't there.
@@ -173,6 +195,9 @@ int32_t sm_file_open(const uint8_t *path, size_t len, struct sm_file_info *info,
     if (!url) return kAudioFileInvalidFileError;
     struct sm_file *f = calloc(1, sizeof *f);
     if (!f) { CFRelease(url); return kAudio_MemFullError; }
+    f->path = strndup((const char *)path, len);
+    f->path_len = len;
+    if (!f->path) { free(f); CFRelease(url); return kAudio_MemFullError; }
     int32_t e = AudioFileOpenURL(url, kAudioFileReadPermission, 0, &f->file);
     CFRelease(url);
     if (!e) e = ExtAudioFileWrapAudioFileID(f->file, false, &f->ext);
@@ -189,6 +214,7 @@ void sm_file_close(struct sm_file *f) {
     if (f->resampler) AudioConverterDispose(f->resampler);
     free(f->scratch);
     free(f->feed);
+    free(f->path);
     free(f);
 }
 
@@ -245,6 +271,18 @@ int64_t sm_file_read(struct sm_file *f, float *out, size_t samples) { return pul
 
 int32_t sm_file_seek(struct sm_file *f, uint64_t to) {
     int64_t frame = to > (uint64_t)f->length ? f->length : (int64_t)to;
+    // AAC packet seeks can leave the decoder on a different priming state than a
+    // sequential read. Decode from the start for deterministic sample output.
+    if (f->format == kAudioFormatMPEG4AAC) {
+        OSStatus e = reopen(f);
+        if (e) return e;
+        f->at = 0;
+        if (frame > 0) {
+            int64_t n = pull(f, NULL, frame);
+            if (n < 0) return (int32_t)n;
+        }
+        return 0;
+    }
     int64_t from = frame, native = frame;
     if (f->rate != RATE) {
         from = frame > RUN_UP ? frame - RUN_UP : 0;

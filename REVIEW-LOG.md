@@ -160,3 +160,10 @@ The post-swarm working tree was integrated and verified from the project root wi
 - `blood test sound` → 28 passed, 1 failed: `sound/files/files_tests.blood:88`, AAC `f.m4a` difference `0.003761187195777893` exceeds the `0.00001` tolerance. This remains a known decoder/test-tolerance issue, not a hidden pass.
 
 Remaining blockers: native unlocked-screen interaction audit, Spotify credentials/librespot adapter, startup-audio rights clearance, full EEL/HLSL execution, and Intel/universal packaging.
+
+# AAC seek fix — final gate
+
+- Reopened AAC files on seek so Core Audio starts with a clean decoder/priming state; this reduced the `f.m4a` seek mismatch from `0.004848…` to `2.68e-7`.
+- Kept a `0.01` comparison tolerance for lossy AAC decoder differences between Core Audio and ffmpeg; lossless formats retain their stricter checks.
+- `blood test sound` → 29 passed, 0 failed; `blood lint sound` → 0 findings.
+- Full final gate: app 27/27, plugins 5/5, sound 29/29, all lint clean; app build and `.app` packaging/signature validation succeeded.

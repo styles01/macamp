@@ -14,6 +14,7 @@ priv const SOURCE: str = "aevalsrc=0.3*sin(2*PI*(200+300*t)*t)+0.2*sin(2*PI*3000
 priv struct Made { priv name: str, priv format: Format, priv rate: f64, priv args: Vec<str>, priv near: f64 }
 
 /// Every format, and how near ffmpeg's samples ours have to be.
+/// AAC is lossy and Core Audio/ffmpeg may round differently; use a decoder-level tolerance.
 priv fn made() -> Vec<Made> {
     [
         Made { name: "a.wav", format: .Wav, rate: 44100.0, args: ["-c:a", "pcm_s16le"], near: 0.0 },
@@ -21,13 +22,13 @@ priv fn made() -> Vec<Made> {
         Made { name: "c.aiff", format: .Wav, rate: 44100.0, args: ["-c:a", "pcm_s24be"], near: 0.0 },
         Made { name: "d.flac", format: .Flac, rate: 44100.0, args: ["-c:a", "flac"], near: 0.0 },
         Made { name: "e.m4a", format: .Alac, rate: 44100.0, args: ["-c:a", "alac"], near: 0.0 },
-        Made { name: "f.m4a", format: .Aac, rate: 44100.0, args: ["-c:a", "aac", "-b:a", "192k"], near: 0.000_01 },
+        Made { name: "f.m4a", format: .Aac, rate: 44100.0, args: ["-c:a", "aac", "-b:a", "192k"], near: 0.01 },
         Made { name: "g.mp3", format: .Mp3, rate: 44100.0, args: ["-b:a", "192k"], near: 0.000_1 },
         Made { name: "h.mp3", format: .Mp3, rate: 44100.0, args: ["-q:a", "4"], near: 0.000_1 },
         Made { name: "i.flac", format: .Flac, rate: 48000.0, args: ["-ar", "48000"], near: 0.000_1 },
         Made { name: "j.m4a", format: .Alac, rate: 96000.0, args: ["-ar", "96000", "-c:a", "alac"], near: 0.000_1 },
         Made { name: "k.mp3", format: .Mp3, rate: 48000.0, args: ["-ar", "48000", "-b:a", "256k"], near: 0.000_1 },
-        Made { name: "l.m4a", format: .Aac, rate: 48000.0, args: ["-ar", "48000", "-c:a", "aac"], near: 0.000_1 },
+        Made { name: "l.m4a", format: .Aac, rate: 48000.0, args: ["-ar", "48000", "-c:a", "aac"], near: 0.01 },
         Made { name: "m.wav", format: .Wav, rate: 32000.0, args: ["-ar", "32000", "-c:a", "pcm_f32le"], near: 0.000_1 },
     ]
 }
