@@ -169,6 +169,7 @@ pub fn Playlist.next(mut p: Playlist) -> std.Option<str> {
             p.seed += 1u64
             p.rebuild()
             p.ix = p.order[0u64]
+            p.pos = 0u64
             return p.current()
         }
         return .None

@@ -1,0 +1,134 @@
+namespace macamp.plugins
+
+/// The on-disk manifest shape. The JSON document is named plugin.blood for
+/// compatibility with the MacAMP plugin contract; package.blood excludes it
+/// from Blood compilation because it is data, not a Blood declaration.
+@derive(std.Json) pub struct Manifest {
+    pub name: str
+    pub version: str
+    pub entry: str
+    pub permissions: Vec<str>
+}
+
+@derive(Copy, Eq) pub enum ManifestError {
+    EmptyName
+    EmptyVersion
+    EmptyEntry
+    UnknownPermission
+    DuplicatePermission
+}
+
+@derive(Copy, Eq) pub enum Lifecycle {
+    Unloaded
+    Loading
+    Loaded
+    Unloading
+    Failed
+}
+
+@derive(Copy, Eq) pub enum RegistryError {
+    Duplicate
+    NotFound
+    InvalidTransition
+}
+
+pub struct Plugin {
+    pub manifest: Manifest
+    pub lifecycle: Lifecycle
+}
+
+pub struct Registry {
+    pub plugins: Vec<Plugin>
+}
+
+/// The per-user location reserved for externally installed plugins. Discovery
+/// and filesystem access are deliberately left to the host in this offline pass.
+pub const USER_REGISTRY_PATH: str = "~/Library/Application Support/MacAMP/plugins/"
+
+pub fn Manifest.validate(m: Manifest) fails { ManifestError } {
+    if m.name.is_empty() { fail .EmptyName }
+    if m.version.is_empty() { fail .EmptyVersion }
+    if m.entry.is_empty() { fail .EmptyEntry }
+    for i in 0..m.permissions.len() {
+        let p = m.permissions[i]
+        if p != "network" && p != "keychain" && p != "audio" {
+            fail .UnknownPermission
+        }
+        for j in 0..i {
+            if m.permissions[j] == p { fail .DuplicatePermission }
+        }
+    }
+}
+
+pub fn parse_manifest(text: str) -> Manifest fails { std.json.Bad, ManifestError } {
+    let m = std.json.decode<Manifest>(text)?
+    m.validate()?
+    m
+}
+
+pub fn Registry.new() -> Registry {
+    Registry { plugins: [] }
+}
+
+pub fn Registry.index_of(r: Registry, name: str) -> Option<u64> {
+    for i in 0..r.plugins.len() {
+        if r.plugins[i].manifest.name == name { return .Some(i) }
+    }
+    .None
+}
+
+pub fn Registry.register(mut r: Registry, move m: Manifest) fails { ManifestError, RegistryError } {
+    m.validate()?
+    for p in r.plugins {
+        if p.manifest.name == m.name { fail .Duplicate }
+    }
+    r.plugins.push(Plugin { manifest: move m, lifecycle: .Unloaded })
+}
+
+pub fn Registry.state(r: Registry, name: str) -> Option<Lifecycle> {
+    if r.index_of(name) is .Some(ix) {
+        .Some(r.plugins[ix].lifecycle)
+    } else { .None }
+}
+
+/// Begin loading: only Unloaded or Failed may enter Loading. The host resolves
+/// `entry` and invokes the plugin adapter, then calls `finish_load`. The
+/// registry itself does not execute code.
+pub fn Registry.load(mut r: Registry, name: str) fails { RegistryError } {
+    let ix = r.index_of(name) ?? fail .NotFound
+    let old = r.plugins[ix].lifecycle
+    if old != .Unloaded && old != .Failed { fail .InvalidTransition }
+    r.plugins[ix].lifecycle = .Loading
+}
+
+/// Complete loading after the host has successfully invoked the entry point.
+pub fn Registry.finish_load(mut r: Registry, name: str) fails { RegistryError } {
+    let ix = r.index_of(name) ?? fail .NotFound
+    if r.plugins[ix].lifecycle != .Loading { fail .InvalidTransition }
+    r.plugins[ix].lifecycle = .Loaded
+}
+
+/// Begin unloading: only Loaded or Failed may enter Unloading. The host closes
+/// the plugin session/resources, then calls `finish_unload`.
+pub fn Registry.unload(mut r: Registry, name: str) fails { RegistryError } {
+    let ix = r.index_of(name) ?? fail .NotFound
+    let old = r.plugins[ix].lifecycle
+    if old != .Loaded && old != .Failed { fail .InvalidTransition }
+    r.plugins[ix].lifecycle = .Unloading
+}
+
+/// Complete unloading after the host has closed all plugin resources.
+pub fn Registry.finish_unload(mut r: Registry, name: str) fails { RegistryError } {
+    let ix = r.index_of(name) ?? fail .NotFound
+    if r.plugins[ix].lifecycle != .Unloading { fail .InvalidTransition }
+    r.plugins[ix].lifecycle = .Unloaded
+}
+
+/// Record an adapter failure. A failed plugin can be loaded again or discarded
+/// through the explicit unload/finish_unload phases.
+pub fn Registry.mark_failed(mut r: Registry, name: str) fails { RegistryError } {
+    let ix = r.index_of(name) ?? fail .NotFound
+    let old = r.plugins[ix].lifecycle
+    if old != .Loading && old != .Loaded && old != .Unloading { fail .InvalidTransition }
+    r.plugins[ix].lifecycle = .Failed
+}

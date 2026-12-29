@@ -14,6 +14,7 @@ pub const HOLD_MS: u64 = 500
 pub const DECAY_PX_S: f64 = 60.0
 pub const TICK_MS: u64 = 83
 pub const BAR_PX: f64 = 20.0
+pub const SCOPE_POINTS: u64 = 78
 
 /// The 21 log-spaced edges bounding the 20 bands.
 pub fn band_edges() -> [f64; 21] {
@@ -128,6 +129,46 @@ pub fn band_levels(samples: [f32], rate: u64, offset: u64) -> [f64; 20] {
     out
 }
 
+/// Average the stereo pair at one frame; frames past the end are silence.
+priv fn mono_sample(samples: [f32], frame: u64) -> f64 {
+    let frames = samples.len() / 2u64
+    if frame >= frames { return 0.0 }
+    (samples[frame * 2u64].to_f64() + samples[frame * 2u64 + 1u64].to_f64()) * 0.5
+}
+
+/// Find a rising zero crossing near `offset`, returning the original offset when none exists.
+/// The search is bounded by the available frames and never reads past the stereo buffer.
+priv fn trigger_offset(samples: [f32], offset: u64, search_frames: u64) -> u64 {
+    let frames = samples.len() / 2u64
+    if frames == 0u64 || offset >= frames { return offset }
+    let available = frames - offset
+    let end = offset + std.num.min(search_frames, available)
+    let previous = mono_sample(samples, offset)
+    let i = offset + 1u64
+    while i <= end {
+        let current = mono_sample(samples, i)
+        if previous <= 0.0 && current > 0.0 { return i }
+        i += 1u64
+    }
+    offset
+}
+
+/// Seventy-eight mono points spanning one 1024-frame window, linearly interpolated.
+/// A rising zero crossing near the start stabilizes the oscilloscope display.
+pub fn scope_waveform(samples: [f32], offset: u64) -> [f64; 78] {
+    let start = trigger_offset(samples, offset, WINDOW)
+    let out: [f64; 78] = [0.0; 78]
+    for i in 0..SCOPE_POINTS {
+        let position = i.to_f64() * (WINDOW - 1u64).to_f64() / (SCOPE_POINTS - 1u64).to_f64()
+        let a = start + position.to_u64()
+        let b = a + 1u64
+        let fraction = position - position.to_u64().to_f64()
+        out[i] = mono_sample(samples, a) * (1.0 - fraction)
+            + mono_sample(samples, b) * fraction
+    }
+    out
+}
+
 /// Peak-hold and decay state for the 20 bars.
 pub struct Spectrum {
     priv level: [f64; 20] = [0.0; 20]
@@ -177,3 +218,7 @@ pub fn Spectrum.decay(mut s: Spectrum, elapsed_ms: u64) -> [f64; 20] {
 }
 
 pub fn Spectrum.at(s: Spectrum, band: u64) -> f64 { s.level[band] }
+
+priv fn spectrum_levels(s: Spectrum) -> [f64; 20] { s.level }
+
+priv fn spectrum_peaks(s: Spectrum) -> [f64; 20] { s.peak }

@@ -1,0 +1,25 @@
+namespace macamp.plugins
+
+/// Orders accepted by a plugin. `path` is a local path for file plugins and a
+/// Spotify URI/URL for the Spotify plugin. The host maps these to macamp.Order.
+pub enum Order {
+    Load { path: str }
+    Play
+    Pause
+    Stop
+    Seek { ms: u64 }
+    Volume { v: f64 }
+    Band { ix: u64, db: f64 }
+    Quit
+}
+
+/// Events emitted by a plugin. The first four variants mirror macamp.Told;
+/// Track and Volume are plugin extensions for metadata and local volume state.
+pub enum Told {
+    Position { ms: u64, rate: u64, kbps: u64 }
+    State { playing: bool }
+    Levels { levels: [f64; 20] }
+    Error { msg: str }
+    Track { uri: str, title: str }
+    Volume { v: f64 }
+}

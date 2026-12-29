@@ -130,3 +130,30 @@ test "fresh levels lift the peak and reset the hold" {
     s.reset()
     assert s.at(0u64) == 0.0
 }
+
+test "mono sampling averages stereo and pads past the end" {
+    let v: Vec<f32> = [0.25f32, 0.75f32, -0.5f32, 0.5f32]
+    assert (mono_sample(v, 0u64) - 0.5).abs() < 0.000_001
+    assert mono_sample(v, 1u64) == 0.0
+    assert mono_sample(v, 2u64) == 0.0
+}
+
+test "oscilloscope trigger finds a rising zero crossing" {
+    let v = spec_tone(2048u64, 1000.0, 1.0)
+    assert trigger_offset(v, 0u64, WINDOW) == 1u64
+    let silent = spec_silence(2048u64)
+    assert trigger_offset(silent, 0u64, WINDOW) == 0u64
+    assert trigger_offset(silent, 9999u64, WINDOW) == 9999u64
+}
+
+test "scope waveform has a stable point count and bounded samples" {
+    let v = spec_tone(2048u64, 1000.0, 0.5)
+    let wave = scope_waveform(v, 0u64)
+    assert wave.len() == SCOPE_POINTS
+    for x in wave {
+        assert x >= -0.500_001 && x <= 0.500_001
+    }
+    let empty: Vec<f32> = []
+    let blank = scope_waveform(empty, 0u64)
+    for x in blank { assert x == 0.0 }
+}

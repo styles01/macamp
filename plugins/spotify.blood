@@ -1,0 +1,116 @@
+namespace macamp.plugins
+
+@derive(Copy, Eq) pub enum SpotifyState {
+    Unloaded
+    CredentialsRequired
+}
+
+pub struct SpotifyTrack {
+    pub id: str
+    pub uri: str
+}
+
+/// Credential-free Spotify scaffold. It validates and retains track metadata
+/// and local transport state, but never opens a network or librespot session.
+pub struct SpotifyPlugin {
+    pub state: SpotifyState
+    pub track_uri: str
+    pub playing: bool
+    pub volume: f64
+}
+
+priv fn valid_id(id: str) -> bool {
+    if id.len() != 22u64 { return false }
+    for c in id.chars() {
+        let ok = (c >= 65u32 && c <= 90u32)
+            || (c >= 97u32 && c <= 122u32)
+            || (c >= 48u32 && c <= 57u32)
+        if !ok { return false }
+    }
+    true
+}
+
+/// Accept canonical spotify:track: URIs and open.spotify.com track URLs.
+/// Query strings are ignored; the canonical URI is returned without them.
+pub fn parse_track(text: str) -> Option<SpotifyTrack> {
+    let canonical = "spotify:track:"
+    let web = "https://open.spotify.com/track/"
+    let raw = if text.starts_with(canonical) {
+        text[canonical.len()..].clone()
+    } else if text.starts_with(web) {
+        text[web.len()..].clone()
+    } else { return .None }
+    let end = raw.find("?") ?? raw.len()
+    let id = raw[0..end].clone()
+    if !valid_id(id) { return .None }
+    let uri = "spotify:track:${id}"
+    .Some(SpotifyTrack { id: id, uri: uri })
+}
+
+pub fn SpotifyPlugin.new() -> SpotifyPlugin {
+    SpotifyPlugin {
+        state: .Unloaded,
+        track_uri: "",
+        playing: false,
+        volume: 0.7,
+    }
+}
+
+/// Validate a track and report the actual blocker. No credentials are read,
+/// generated, requested, or stored by this scaffold.
+pub fn SpotifyPlugin.load(mut s: SpotifyPlugin, path: str) -> Told {
+    if parse_track(path) is .Some(t) {
+        s.track_uri = t.uri.clone()
+        s.playing = false
+        s.state = .CredentialsRequired
+        Told.Error { msg: "Spotify credentials required; librespot session not opened" }
+    } else {
+        Told.Error { msg: "invalid Spotify track URI" }
+    }
+}
+
+pub fn SpotifyPlugin.unload(mut s: SpotifyPlugin) -> Told {
+    s.state = .Unloaded
+    s.track_uri = ""
+    s.playing = false
+    Told.State { playing: false }
+}
+
+/// Map the plugin Order/Told contract without pretending to be connected.
+pub fn SpotifyPlugin.handle_order(mut s: SpotifyPlugin, move o: Order) -> Told {
+    match move o {
+        .Load { path } => s.load(path),
+        .Play => {
+            if s.track_uri.is_empty() {
+                Told.Error { msg: "no Spotify track loaded" }
+            } else {
+                Told.Error { msg: "Spotify credentials required; librespot session not opened" }
+            }
+        }
+        .Pause => {
+            s.playing = false
+            Told.State { playing: false }
+        }
+        .Stop => {
+            s.playing = false
+            Told.State { playing: false }
+        }
+        .Seek { .. } => {
+            if s.track_uri.is_empty() {
+                Told.Error { msg: "no Spotify track loaded" }
+            } else {
+                Told.Error { msg: "Spotify credentials required; librespot session not opened" }
+            }
+        }
+        .Volume { v } => {
+            s.volume = std.num.clamp(v, 0.0, 1.0)
+            Told.Volume { v: s.volume }
+        }
+        .Band { .. } => Told.Error { msg: "Spotify equalizer is handled by the host" }
+        .Quit => s.unload()
+    }
+}
+
+/// Manifest entry symbol. It intentionally returns failure until a host wires
+/// a librespot adapter and the user supplies the required credentials.
+pub fn plugin_main() -> u8 { 1u8 }

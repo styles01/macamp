@@ -1,0 +1,85 @@
+namespace macamp.plugins
+
+test "manifest parses and validates" {
+    let m = parse_manifest("{\"name\":\"spotify\",\"version\":\"0.1.0\",\"entry\":\"macamp.plugins.spotify.plugin_main\",\"permissions\":[\"network\",\"keychain\",\"audio\"]}")?
+    assert m.name == "spotify"
+    assert m.version == "0.1.0"
+    assert m.entry == "macamp.plugins.spotify.plugin_main"
+    assert m.permissions.len() == 3u64
+}
+
+test "registry load and unload lifecycle" {
+    let r = Registry.new()
+    let m = Manifest {
+        name: "spotify",
+        version: "0.1.0",
+        entry: "macamp.plugins.spotify.plugin_main",
+        permissions: ["network", "keychain", "audio"],
+    }
+    r.register(move m)?
+    assert r.state("spotify") is .Some(.Unloaded)
+    r.load("spotify")?
+    assert r.state("spotify") is .Some(.Loading)
+    r.finish_load("spotify")?
+    assert r.state("spotify") is .Some(.Loaded)
+    r.unload("spotify")?
+    assert r.state("spotify") is .Some(.Unloading)
+    r.finish_unload("spotify")?
+    assert r.state("spotify") is .Some(.Unloaded)
+}
+
+test "failed plugin can be discarded or retried" {
+    let r = Registry.new()
+    let m = Manifest {
+        name: "spotify",
+        version: "0.1.0",
+        entry: "macamp.plugins.spotify.plugin_main",
+        permissions: ["network"],
+    }
+    r.register(move m)?
+    r.load("spotify")?
+    r.mark_failed("spotify")?
+    assert r.state("spotify") is .Some(.Failed)
+    r.unload("spotify")?
+    r.finish_unload("spotify")?
+    assert r.state("spotify") is .Some(.Unloaded)
+    r.load("spotify")?
+    r.finish_load("spotify")?
+    r.mark_failed("spotify")?
+    r.load("spotify")?
+    r.finish_load("spotify")?
+    assert r.state("spotify") is .Some(.Loaded)
+}
+
+test "spotify track URI forms" {
+    let id = "4GNcXTGWmnZ3ySrqvol3o4"
+    let canonical = parse_track("spotify:track:4GNcXTGWmnZ3ySrqvol3o4")
+    assert canonical is .Some(_)
+    if canonical is .Some(t) {
+        assert t.id == id
+        assert t.uri == "spotify:track:4GNcXTGWmnZ3ySrqvol3o4"
+    }
+    let web = parse_track("https://open.spotify.com/track/4GNcXTGWmnZ3ySrqvol3o4?si=abc")
+    assert web is .Some(_)
+    assert parse_track("spotify:album:4GNcXTGWmnZ3ySrqvol3o4") is .None
+    assert parse_track("spotify:track:short") is .None
+}
+
+test "spotify scaffold remains credential gated" {
+    let s = SpotifyPlugin.new()
+    let _ = s.load("spotify:track:4GNcXTGWmnZ3ySrqvol3o4")
+    assert s.state == .CredentialsRequired
+    assert s.track_uri == "spotify:track:4GNcXTGWmnZ3ySrqvol3o4"
+    let _ = s.handle_order(.Volume { v: 2.0 })
+    assert s.volume == 1.0
+    let play = s.handle_order(.Play)
+    assert play is .Error { .. }
+    let seek = s.handle_order(.Seek { ms: 5000u64 })
+    assert seek is .Error { .. }
+    let _ = s.handle_order(.Pause)
+    assert !s.playing
+    let _ = s.handle_order(.Quit)
+    assert s.state == .Unloaded
+    assert s.track_uri.is_empty()
+    assert plugin_main() == 1u8
+}

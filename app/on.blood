@@ -15,6 +15,7 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>) -> std.Option<[f64; 20
                 }
                 has_fresh = true
             }
+            .Wave { wave } => s.visual.set_wave(wave)
             .Error { msg } => s.err = msg
         }
     }
@@ -112,7 +113,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             s.playlist.toggle_repeat()
             macamp.sync_playlist(mut s)
         }
-        Msg.Scope => s.scope_on = !s.scope_on
+        Msg.Scope => {
+            s.scope_on = !s.scope_on
+            s.visual.settings.mode = if s.scope_on { .Scope } else { .Bars }
+        }
         Msg.Help => { s.help_on = !s.help_on; if s.help_on { s.entering = false } }
         Msg.Escape => { s.help_on = false; s.entering = false }
         Msg.Close => { let _ = orders.try_send(.Quit); cmds.quit() }
@@ -158,11 +162,43 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             if i < 10u64 { s.eq[i.to_u32()] = d }
             let _ = orders.try_send(.Band { ix: i, db: d })
         }
+        Msg.Preamp { db: d } => {
+            let db = std.num.clamp(d, -12.0, 12.0)
+            s.preamp = db
+            let _ = orders.try_send(.Preamp { db: db })
+        }
+        Msg.Preset { ix: i } => {
+            if i < sound.PRESETS.len() {
+                s.preset = i
+                s.preset_menu = false
+                let p = sound.PRESETS[i]
+                let curve = p.curve()
+                s.preamp = curve.preamp
+                for b in 0..10u64 { s.eq[b.to_u32()] = curve.bands[b] }
+                let _ = orders.try_send(.Preset { ix: i })
+            }
+        }
+        Msg.PresetMenu { open } => s.preset_menu = open
+        Msg.EqEnabled => {
+            s.eq_enabled = !s.eq_enabled
+            let _ = orders.try_send(.EqEnabled { on: s.eq_enabled })
+        }
+        Msg.VisualMode { mode } => {
+            s.visual.settings.mode = mode
+            s.scope_on = mode is .Scope
+        }
+        Msg.Milk { path } => {
+            let text = std.sys.Fs.read_text(path) ?? ""
+            let preset = macamp.parse_milk(text)
+            macamp.visual_apply_preset(mut s.visual, preset)
+            s.visual_frame = macamp.visual_tick(mut s.visual, 0u64)
+        }
         Msg.Poll => {
             let fresh = macamp.drain(mut s, told)
             if fresh is .Some(levels) {
                 let _ = s.spectrum.push(levels, 0u64)
             }
+            s.visual_frame = macamp.visual_tick(mut s.visual, 0u64)
         }
         Msg.Tick => {
             let fresh = macamp.drain(mut s, told)
@@ -171,6 +207,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             } else {
                 let _ = s.spectrum.decay(macamp.TICK_MS)
             }
+            s.visual_frame = macamp.visual_tick(mut s.visual, macamp.TICK_MS)
             macamp.tick(mut cmds)
         }
     }

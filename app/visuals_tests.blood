@@ -1,0 +1,143 @@
+namespace macamp
+
+priv fn vis_tone(frames: u64, hz: f64, amp: f64) -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity(frames * 2u64)
+    for i in 0..frames {
+        let x = ((std.f64.TAU * hz * i.to_f64() / RATE.to_f64()).sin() * amp).to_f32()
+        v.push(x)
+        v.push(x)
+    }
+    v
+}
+
+priv fn vis_silence(frames: u64) -> Vec<f32> { Vec.filled(frames * 2u64, 0.0f32) }
+
+test "visual bars use spectrum peaks and expose a complete frame" {
+    let v = visual_new()
+    let tone = vis_tone(2048u64, 1000.0, 1.0)
+    let frame = visual_push(mut v, tone, RATE, 0u64, TICK_MS)
+    assert frame.mode is .Bars
+    assert frame.bar_count == 20u64
+    assert frame.levels[10] > 19.0
+    assert frame.peaks[10] >= frame.levels[10]
+    assert (frame.time_s - 0.083).abs() < 0.000_001
+    assert frame.frame == 1u64
+    assert frame.wave.len() == VISUAL_SCOPE_POINTS
+    assert frame.plasma.len() == VISUAL_PLASMA_CELLS
+    for x in frame.plasma { assert x >= 0.0 && x <= 1.0 }
+    let later = visual_tick(mut v, TICK_MS)
+    assert (later.time_s - 0.166).abs() < 0.000_001
+    assert later.frame == 2u64
+}
+
+test "visual sensitivity and disabled bars are deterministic" {
+    let v = visual_new()
+    v.settings.bars_sensitivity = 0.0
+    let tone = vis_tone(2048u64, 1000.0, 1.0)
+    let quiet = visual_push(mut v, tone, RATE, 0u64, TICK_MS)
+    for x in quiet.levels { assert x == 0.0 }
+    v.settings.bars_sensitivity = 1.0
+    v.settings.bars_mode = 0u64
+    let disabled = visual_push(mut v, tone, RATE, 0u64, TICK_MS)
+    assert disabled.bar_count == 0u64
+    for x in disabled.levels { assert x == 0.0 }
+    v.settings.bars_mode = 1u64
+    v.settings.bars_num_x = 999u64
+    let clamped = visual_snapshot(v)
+    assert clamped.bar_count == 20u64
+}
+
+test "scope mode uses triggered PCM while wave mode is procedural" {
+    let scope = visual_new()
+    visual_set_mode(mut scope, VisualMode.Scope)
+    let tone = vis_tone(2048u64, 1000.0, 0.5)
+    let scoped = visual_push(mut scope, tone, RATE, 0u64, TICK_MS)
+    let expected = scope_waveform(tone, 0u64)
+    for i in 0..VISUAL_SCOPE_POINTS { assert scoped.wave[i] == expected[i] }
+
+    let wave = visual_new()
+    visual_set_mode(mut wave, VisualMode.Wave)
+    wave.settings.wave_mode = 2u64
+    let silent = vis_silence(2048u64)
+    let animated = visual_push(mut wave, silent, RATE, 0u64, TICK_MS)
+    let nonzero = false
+    for x in animated.wave { if x != 0.0 { nonzero = true } }
+    assert nonzero
+    let next = visual_tick(mut wave, TICK_MS)
+    assert next.time_s > animated.time_s
+}
+
+test "plasma is audio reactive, bounded, and reset clears state" {
+    let a = visual_new()
+    let b = visual_new()
+    visual_set_mode(mut a, VisualMode.Plasma)
+    visual_set_mode(mut b, VisualMode.Plasma)
+    a.settings.decay = 0.0
+    b.settings.decay = 0.0
+    let tone = vis_tone(2048u64, 1000.0, 0.8)
+    let fa = visual_push(mut a, tone, RATE, 0u64, TICK_MS)
+    let fb = visual_push(mut b, tone, RATE, 0u64, TICK_MS)
+    for i in 0..VISUAL_PLASMA_CELLS {
+        assert fa.plasma[i] == fb.plasma[i]
+        assert fa.plasma[i] >= 0.0 && fa.plasma[i] <= 1.0
+    }
+    assert fa.bass >= 0.0 && fa.mid >= 0.0 && fa.treble >= 0.0
+    visual_reset(mut a)
+    let reset = visual_snapshot(a)
+    assert reset.time_s == 0.0
+    for x in reset.levels { assert x == 0.0 }
+    for x in reset.plasma { assert x == 0.0 }
+    for x in reset.wave { assert x == 0.0 }
+}
+
+test "milk parser handles sections scalars colors and preserved code" {
+    let txt = std.text.from_utf8_slice(b"\xef\xbb\xbf[Preset]\r\nname=Neon Bars\r\nmode=bars\r\nwave_mode=2\r\nwave_r=0.25;\r\nwave_g=0.5 // comment\r\nwave_b=0.75\r\nwave_a=1\r\nwave_usedots=1\r\nwave_thick=true\r\ndecay=0.9;\r\nfGammaAdj=1.5\r\nfZoom=1.2\r\nfRot=-0.1\r\nnBarsMode=2\r\nnBarsNumX=12\r\nfBarsSensitivity=2.0\r\ndwBarsColorT=0x80ff0000\r\ndwBarsColorB=\x24x00ff00\r\n[Per _frame_1]\r\nper_frame_1=zoom = zoom + 0.1*bass;\r\n[Init]\r\ninit_1=q1 = 2;\r\n[Warp]\r\nwarp_1=`float3 ret = 0;\r\n[Comp]\r\ncomp_1=`ret = GetMain(uv);\r\nunknown_key=keep me\r\n")?
+    let p = parse_milk(txt)
+    assert p.name == "Neon Bars"
+    assert p.source_sections == 5u64
+    assert p.section == "comp"
+    assert p.settings.mode is .Bars
+    assert p.settings.wave_mode == 2u64
+    assert (p.settings.wave_color.r - 0.25).abs() < 0.000_001
+    assert (p.settings.wave_color.g - 0.5).abs() < 0.000_001
+    assert (p.settings.wave_color.b - 0.75).abs() < 0.000_001
+    assert p.settings.wave_usedots && p.settings.wave_thick
+    assert (p.settings.decay - 0.9).abs() < 0.000_001
+    assert (p.settings.gamma - 1.5).abs() < 0.000_001
+    assert (p.settings.zoom - 1.2).abs() < 0.000_001
+    assert (p.settings.rot + 0.1).abs() < 0.000_001
+    assert p.settings.bars_mode == 2u64
+    assert p.settings.bars_num_x == 12u64
+    assert (p.settings.bars_sensitivity - 2.0).abs() < 0.000_001
+    assert (p.settings.bars_color_t.a - 128.0 / 255.0).abs() < 0.000_001
+    assert (p.settings.bars_color_t.r - 1.0).abs() < 0.000_001
+    assert (p.settings.bars_color_b.g - 1.0).abs() < 0.000_001
+    assert p.per_frame.len() == 1u64
+    assert p.init.len() == 1u64
+    assert p.warp.len() == 1u64 && p.warp[0u64].starts_with("float3")
+    assert p.comp.len() == 1u64 && p.comp[0u64].starts_with("ret =")
+    assert p.has_shaders
+    assert p.other.len() == 1u64 && p.other[0u64].contains("unknown_key")
+}
+
+test "milk parser accepts numeric modes and falls back on bad scalars" {
+    let p = parse_milk("[Preset]\nmode=3\nwave_mode=bad\ndecay=bad\ngamma=0\n")
+    assert p.settings.mode is .Plasma
+    assert p.settings.wave_mode == 0u64
+    assert (p.settings.decay - 0.98).abs() < 0.000_001
+    assert (p.settings.gamma - 0.01).abs() < 0.000_001
+    let named = parse_milk("[Preset]\nmode=oscilloscope\n")
+    assert named.settings.mode is .Scope
+}
+
+test "parsed preset configures a visual without executing code" {
+    let p = parse_milk("[Preset]\nmode=plasma\ndecay=0\nwave_r=0.2\nwave_g=0.4\nwave_b=0.6\nper_frame_1=zoom = zoom + bass;\n")
+    let v = visual_new()
+    visual_apply_preset(mut v, p)
+    let frame = visual_snapshot(v)
+    assert frame.mode is .Plasma
+    assert frame.decay == 0.0
+    assert (frame.color.r - 0.2).abs() < 0.000_001
+    assert (frame.color.g - 0.4).abs() < 0.000_001
+    assert (frame.color.b - 0.6).abs() < 0.000_001
+}

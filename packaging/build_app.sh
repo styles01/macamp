@@ -28,3 +28,5 @@ EOF
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 plutil -lint "$APP/Contents/Info.plist"
 file "$APP/Contents/MacOS/macamp" "$APP/Contents/Resources/AppIcon.icns"
+codesign --sign - --force --deep "$APP"
+codesign --verify --deep --strict "$APP"

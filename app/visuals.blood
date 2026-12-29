@@ -1,0 +1,430 @@
+namespace macamp
+
+/// Renderer-independent MilkDrop-style visuals. The UI can consume VisualFrame without
+/// owning audio, canvas, or preset-file state. All geometry is in logical points.
+pub const VISUAL_SCOPE_POINTS: u64 = 78
+pub const VISUAL_PLASMA_W: u64 = 16
+pub const VISUAL_PLASMA_H: u64 = 8
+pub const VISUAL_PLASMA_CELLS: u64 = 128
+
+@derive(Copy, Eq) pub enum VisualMode { Bars, Scope, Wave, Plasma }
+
+@derive(Copy) pub struct VisualColor {
+    pub r: f64 = 0.0
+    pub g: f64 = 0.0
+    pub b: f64 = 0.0
+    pub a: f64 = 1.0
+}
+
+pub struct VisualSettings {
+    pub mode: VisualMode = .Bars
+    pub wave_mode: u64 = 0
+    pub wave_color: VisualColor = VisualColor { r: 0.0, g: 1.0, b: 0.0, a: 1.0 }
+    pub wave_usedots: bool = false
+    pub wave_thick: bool = false
+    pub wave_additive: bool = false
+    pub wave_brighten: bool = false
+    /// Feedback retention for the procedural plasma layer: 1 keeps the old frame.
+    pub decay: f64 = 0.98
+    pub gamma: f64 = 1.0
+    pub zoom: f64 = 1.0
+    pub rot: f64 = 0.0
+    pub bars_mode: u64 = 1
+    pub bars_num_x: u64 = 20
+    pub bars_sensitivity: f64 = 1.0
+    pub bars_color_t: VisualColor = VisualColor { r: 0.0, g: 1.0, b: 0.0, a: 1.0 }
+    pub bars_color_b: VisualColor = VisualColor { r: 0.0, g: 0.5, b: 0.0, a: 1.0 }
+}
+
+/// A complete, deterministic snapshot for a canvas renderer.
+pub struct VisualFrame {
+    pub mode: VisualMode = .Bars
+    pub levels: [f64; 20] = [0.0; 20]
+    pub peaks: [f64; 20] = [0.0; 20]
+    pub wave: [f64; 78] = [0.0; 78]
+    pub plasma: [f64; 128] = [0.0; 128]
+    pub time_s: f64 = 0.0
+    pub frame: u64 = 0
+    pub bass: f64 = 0.0
+    pub mid: f64 = 0.0
+    pub treble: f64 = 0.0
+    pub color: VisualColor = VisualColor {}
+    pub bar_top: VisualColor = VisualColor {}
+    pub bar_bottom: VisualColor = VisualColor {}
+    pub dots: bool = false
+    pub thick: bool = false
+    pub additive: bool = false
+    pub brighten: bool = false
+    pub decay: f64 = 0.98
+    pub gamma: f64 = 1.0
+    pub zoom: f64 = 1.0
+    pub rot: f64 = 0.0
+    pub bar_mode: u64 = 1
+    pub bar_count: u64 = 20
+}
+
+pub struct Visual {
+    pub settings: VisualSettings = VisualSettings {}
+    priv spectrum: Spectrum = Spectrum.new()
+    priv time_ms: u64 = 0
+    priv frame_count: u64 = 0
+    priv wave: [f64; 78] = [0.0; 78]
+    priv plasma: [f64; 128] = [0.0; 128]
+    priv bass_att: f64 = 0.0
+    priv mid_att: f64 = 0.0
+    priv treble_att: f64 = 0.0
+}
+
+priv fn visual_new() -> Visual { Visual {} }
+
+priv fn visual_reset(mut v: Visual) {
+    v.spectrum.reset()
+    v.time_ms = 0u64
+    v.frame_count = 0u64
+    v.wave = [0.0; 78]
+    v.plasma = [0.0; 128]
+    v.bass_att = 0.0
+    v.mid_att = 0.0
+    v.treble_att = 0.0
+}
+
+priv fn visual_set_mode(mut v: Visual, mode: VisualMode) { v.settings.mode = mode }
+
+priv fn visual_gamma(x: f64, gamma: f64) -> f64 {
+    let n = std.f64.clamp(x, 0.0, 1.0)
+    if n <= 0.0 { 0.0 } else { n.pow(gamma) }
+}
+
+priv fn visual_band_average(levels: [f64; 20], lo: u64, hi: u64) -> f64 {
+    let sum: f64 = 0.0
+    for b in lo..hi { sum += levels[b] }
+    sum / ((hi - lo).to_f64() * macamp.BAR_PX)
+}
+
+priv fn visual_smooth(old: f64, fresh: f64, elapsed_ms: u64) -> f64 {
+    let alpha = std.f64.clamp(elapsed_ms.to_f64() / 100.0, 0.05, 1.0)
+    old + (fresh - old) * alpha
+}
+
+priv fn visual_wave_shape(phase: f64, mode: u64) -> f64 {
+    let s = (std.f64.TAU * phase).sin()
+    if mode == 1u64 {
+        (2.0 * (std.f64.TAU * phase * 0.5).sin().abs() - 1.0)
+    } else if mode == 2u64 {
+        if s >= 0.0 { 1.0 } else { -1.0 }
+    } else if mode == 3u64 {
+        s.abs()
+    } else if mode == 4u64 {
+        (std.f64.TAU * phase).cos()
+    } else { s }
+}
+
+/// A procedural animated wave for the Wave mode; Scope mode uses triggered PCM instead.
+priv fn visual_animated_wave(time_s: f64, wave_mode: u64, bass: f64, mid: f64, treble: f64) -> [f64; 78] {
+    let out: [f64; 78] = [0.0; 78]
+    let energy = std.f64.max(bass, std.f64.max(mid, treble))
+    let amplitude = 0.15 + 0.85 * energy
+    for i in 0..VISUAL_SCOPE_POINTS {
+        let x = i.to_f64() / (VISUAL_SCOPE_POINTS - 1u64).to_f64()
+        let envelope = (std.f64.TAU * x * 0.5).sin()
+        let phase = x * 2.0 + time_s * 0.35
+        let fundamental = visual_wave_shape(phase, wave_mode)
+        let harmonic = (std.f64.TAU * (phase * 2.0 + 0.13)).sin()
+        out[i] = envelope * amplitude * (fundamental * 0.8 + harmonic * 0.2)
+    }
+    out
+}
+
+priv fn visual_plasma_value(x: u64, y: u64, time_s: f64, bass: f64, mid: f64, treble: f64) -> f64 {
+    let u = x.to_f64() / (VISUAL_PLASMA_W - 1u64).to_f64()
+    let v = y.to_f64() / (VISUAL_PLASMA_H - 1u64).to_f64()
+    let a = (u * std.f64.TAU * 2.0 + time_s * (0.8 + bass)).sin()
+    let b = (v * std.f64.TAU * 3.0 - time_s * (0.6 + mid)).cos()
+    let c = ((u + v) * std.f64.TAU * 2.0 + bass * std.f64.TAU).sin()
+    let d = ((u * u + v * v) * std.f64.TAU * 4.0 + mid * std.f64.TAU + treble).cos()
+    std.f64.clamp((a + b + c + d) * 0.0625 + 0.5, 0.0, 1.0)
+}
+
+priv fn Visual.update_plasma(mut v: Visual) {
+    let retention = std.f64.clamp(v.settings.decay, 0.0, 0.999)
+    let time_s = v.time_ms.to_f64() / 1000.0
+    for y in 0..VISUAL_PLASMA_H {
+        for x in 0..VISUAL_PLASMA_W {
+            let ix = y * VISUAL_PLASMA_W + x
+            let fresh = visual_plasma_value(x, y, time_s, v.bass_att, v.mid_att, v.treble_att)
+            v.plasma[ix] = v.plasma[ix] * retention + fresh * (1.0 - retention)
+        }
+    }
+}
+
+/// Apply fresh PCM and advance the visual clock. The returned frame is pure data.
+priv fn visual_push(mut v: Visual, samples: [f32], rate: u64, offset: u64, elapsed_ms: u64) -> VisualFrame {
+    let sensitivity = std.f64.clamp(v.settings.bars_sensitivity, 0.0, 16.0)
+    let measured = macamp.band_levels(samples, rate, offset)
+    let fresh: [f64; 20] = [0.0; 20]
+    for b in 0..macamp.BANDS {
+        fresh[b] = std.f64.clamp(measured[b] * sensitivity, 0.0, macamp.BAR_PX)
+    }
+    let _ = v.spectrum.push(fresh, elapsed_ms)
+    v.time_ms += elapsed_ms
+    v.frame_count += 1u64
+    let bass = visual_band_average(fresh, 0u64, 5u64)
+    let mid = visual_band_average(fresh, 5u64, 12u64)
+    let treble = visual_band_average(fresh, 12u64, 20u64)
+    v.bass_att = visual_smooth(v.bass_att, bass, elapsed_ms)
+    v.mid_att = visual_smooth(v.mid_att, mid, elapsed_ms)
+    v.treble_att = visual_smooth(v.treble_att, treble, elapsed_ms)
+    if v.settings.mode is .Wave {
+        v.wave = visual_animated_wave(v.time_ms.to_f64() / 1000.0, v.settings.wave_mode,
+            v.bass_att, v.mid_att, v.treble_att)
+    } else {
+        v.wave = scope_waveform(samples, offset)
+    }
+    v.update_plasma()
+    visual_snapshot(v)
+}
+
+/// Advance without new PCM: peaks decay and procedural layers continue moving.
+pub fn visual_tick(mut v: Visual, elapsed_ms: u64) -> VisualFrame {
+    let _ = v.spectrum.decay(elapsed_ms)
+    v.time_ms += elapsed_ms
+    v.frame_count += 1u64
+    if v.settings.mode is .Wave {
+        v.wave = visual_animated_wave(v.time_ms.to_f64() / 1000.0, v.settings.wave_mode,
+            v.bass_att, v.mid_att, v.treble_att)
+    }
+    v.update_plasma()
+    visual_snapshot(v)
+}
+
+priv fn visual_snapshot(v: Visual) -> VisualFrame {
+    let raw_levels = spectrum_levels(v.spectrum)
+    let raw_peaks = spectrum_peaks(v.spectrum)
+    let levels: [f64; 20] = [0.0; 20]
+    let peaks: [f64; 20] = [0.0; 20]
+    let count = if v.settings.bars_mode == 0u64 { 0u64 }
+        else { std.num.clamp(v.settings.bars_num_x, 1u64, 20u64) }
+    for b in 0..macamp.BANDS {
+        if b < count {
+            levels[b] = visual_gamma(raw_levels[b] / macamp.BAR_PX, v.settings.gamma) * macamp.BAR_PX
+            peaks[b] = visual_gamma(raw_peaks[b] / macamp.BAR_PX, v.settings.gamma) * macamp.BAR_PX
+        }
+    }
+    VisualFrame {
+        mode: v.settings.mode
+        levels: levels
+        peaks: peaks
+        wave: v.wave
+        plasma: v.plasma
+        time_s: v.time_ms.to_f64() / 1000.0
+        frame: v.frame_count
+        bass: v.bass_att
+        mid: v.mid_att
+        treble: v.treble_att
+        color: v.settings.wave_color
+        bar_top: v.settings.bars_color_t
+        bar_bottom: v.settings.bars_color_b
+        dots: v.settings.wave_usedots
+        thick: v.settings.wave_thick
+        additive: v.settings.wave_additive
+        brighten: v.settings.wave_brighten
+        decay: v.settings.decay
+        gamma: v.settings.gamma
+        zoom: v.settings.zoom
+        rot: v.settings.rot
+        bar_mode: v.settings.bars_mode
+        bar_count: count
+    }
+}
+
+pub fn Visual.set_wave(mut v: Visual, wave: [f64; 78]) { v.wave = wave }
+
+/// Structural .milk preset data. EEL and HLSL are retained as text, not executed.
+pub struct MilkPreset {
+    pub name: str = ""
+    pub section: str = ""
+    pub source_sections: u64 = 0
+    pub settings: VisualSettings = VisualSettings {}
+    pub per_frame: Vec<str> = []
+    pub init: Vec<str> = []
+    pub warp: Vec<str> = []
+    pub comp: Vec<str> = []
+    pub other: Vec<str> = []
+    pub has_shaders: bool = false
+}
+
+priv fn milk_strip_bom(move s: str) -> str {
+    if s.len() >= 3u64 && std.text.byte(s, 0u64) == 0xefu8
+        && std.text.byte(s, 1u64) == 0xbbu8 && std.text.byte(s, 2u64) == 0xbfu8 {
+        "${s[3u64..]}"
+    } else { s }
+}
+
+/// Remove an INI/EEL trailing comment from a scalar without touching code lines.
+priv fn milk_scalar(value: str) -> str {
+    let v = value.trim()
+    let semi = match std.text.find_sub_in(v, 0u64, v.len(), ";") {
+        .Some(i) => i, .None => v.len(),
+    }
+    let slash = match std.text.find_sub_in(v, 0u64, v.len(), "//") {
+        .Some(i) => i, .None => v.len(),
+    }
+    let end = std.num.min(semi, slash)
+    if end < v.len() { "${v[0..end].trim()}" } else { v }
+}
+
+priv fn milk_number(value: str, fallback: f64) -> f64 {
+    std.num.parse_f64(milk_scalar(value)) ?? fallback
+}
+
+priv fn milk_u64(value: str, fallback: u64) -> u64 {
+    std.num.parse_u64(milk_scalar(value)) ?? fallback
+}
+
+priv fn milk_bool(value: str) -> bool {
+    let v = std.text.lower(milk_scalar(value))
+    if v == "true" || v == "yes" || v == "on" { true }
+    else if v == "false" || v == "no" || v == "off" { false }
+    else { milk_u64(value, 0u64) != 0u64 }
+}
+
+priv fn milk_mode(value: str) -> VisualMode {
+    let v = std.text.lower(milk_scalar(value))
+    if v == "bars" || v == "spectrum" { VisualMode.Bars }
+    else if v == "scope" || v == "oscilloscope" { VisualMode.Scope }
+    else if v == "wave" || v == "waveform" { VisualMode.Wave }
+    else if v == "plasma" { VisualMode.Plasma }
+    else {
+        let n = milk_u64(value, 0u64)
+        if n == 1u64 { VisualMode.Scope }
+        else if n == 2u64 { VisualMode.Wave }
+        else if n == 3u64 { VisualMode.Plasma }
+        else { VisualMode.Bars }
+    }
+}
+
+priv fn milk_hex_digit(c: u32) -> std.Option<u64> {
+    if c >= '0' && c <= '9' { .Some((c - '0').to_u64()) }
+    else if c >= 'a' && c <= 'f' { .Some((c - 'a' + 10u32).to_u64()) }
+    else if c >= 'A' && c <= 'F' { .Some((c - 'A' + 10u32).to_u64()) }
+    else { .None }
+}
+
+/// Parse MilkDrop's 0xAARRGGBB/$xAARRGGBB/#RRGGBB color notation.
+priv fn milk_hex_color(value: str) -> std.Option<VisualColor> {
+    let v = value.trim()
+    let s: str = if v.starts_with("0x") || v.starts_with("0X")
+        || v.starts_with("$$x") || v.starts_with("$$X") { "${v[2u64..]}" }
+        else if v.starts_with("#") { "${v[1u64..]}" } else { v }
+    let n: u64 = 0u64
+    let digits: u64 = 0u64
+    for c in s.chars() {
+        if digits >= 8u64 { return .None }
+        let d = milk_hex_digit(c)
+        if d is .Some(x) {
+            n = n * 16u64 + x
+            digits += 1u64
+        } else { return .None }
+    }
+    if digits == 6u64 {
+        let r = ((n >> 16u64) & 0xffu64).to_f64() / 255.0
+        let g = ((n >> 8u64) & 0xffu64).to_f64() / 255.0
+        let b = (n & 0xffu64).to_f64() / 255.0
+        .Some(VisualColor { r: r, g: g, b: b, a: 1.0 })
+    } else if digits == 8u64 {
+        let a = ((n >> 24u64) & 0xffu64).to_f64() / 255.0
+        let r = ((n >> 16u64) & 0xffu64).to_f64() / 255.0
+        let g = ((n >> 8u64) & 0xffu64).to_f64() / 255.0
+        let b = (n & 0xffu64).to_f64() / 255.0
+        .Some(VisualColor { r: r, g: g, b: b, a: a })
+    } else { .None }
+}
+
+priv fn milk_color(value: str, fallback: VisualColor) -> VisualColor {
+    let parsed = milk_hex_color(value)
+    if parsed is .Some(c) { c } else { fallback }
+}
+
+/// Parse the INI-like .milk container and the commonly used static visual parameters.
+/// Unknown keys and shader/EEL bodies are preserved in `other`/code vectors for a later
+/// expression evaluator; this function deliberately does not execute preset code.
+pub fn parse_milk(move text: str) -> MilkPreset {
+    let p = MilkPreset {}
+    for raw in std.text.lines(milk_strip_bom(text)) {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("//") || line.starts_with("#")
+            || line.starts_with(";") { continue }
+        if line.len() >= 2u64 && line.starts_with("[") && line.ends_with("]") {
+            p.section = std.text.lower(line[1u64..line.len() - 1u64].trim())
+            p.source_sections += 1u64
+            continue
+        }
+        let eq = match std.text.find_sub_in(line, 0u64, line.len(), "=") {
+            .Some(i) => i, .None => continue,
+        }
+        let key = std.text.lower(line[0..eq].trim())
+        let value = line[eq + 1u64..].trim()
+        if key.starts_with("per_frame_") || key.starts_with("per_pixel_")
+            || key.starts_with("per_vertex_") {
+            p.per_frame.push(value.clone())
+        } else if key.starts_with("init_") {
+            p.init.push(value.clone())
+        } else if key.starts_with("warp_") || key.starts_with("comp_") {
+            let code: str = if value.starts_with("`") { "${value[1u64..]}" } else { value }
+            if key.starts_with("warp_") { p.warp.push(code) } else { p.comp.push(code) }
+            p.has_shaders = true
+        } else if key == "name" || key == "preset" || key == "title" {
+            p.name = milk_scalar(value)
+        } else if key == "mode" || key == "visual_mode"
+            || (key.contains("visual") && key.contains("mode")) {
+            p.settings.mode = milk_mode(value)
+        } else if key.contains("wave") && key.contains("mode") {
+            p.settings.wave_mode = milk_u64(value, 0u64)
+        } else if key == "wave_r" || key == "fwave_r" {
+            p.settings.wave_color.r = std.f64.clamp(milk_number(value, 0.0), 0.0, 1.0)
+        } else if key == "wave_g" || key == "fwave_g" {
+            p.settings.wave_color.g = std.f64.clamp(milk_number(value, 1.0), 0.0, 1.0)
+        } else if key == "wave_b" || key == "fwave_b" {
+            p.settings.wave_color.b = std.f64.clamp(milk_number(value, 0.0), 0.0, 1.0)
+        } else if key == "wave_a" || key == "fwave_a" {
+            p.settings.wave_color.a = std.f64.clamp(milk_number(value, 1.0), 0.0, 1.0)
+        } else if key == "wave_usedots" || key == "wave_dots" || key == "nwave_usedots" {
+            p.settings.wave_usedots = milk_bool(value)
+        } else if key == "wave_thick" || key == "wave_thickness" || key == "nwave_thick" {
+            p.settings.wave_thick = milk_bool(value)
+        } else if key == "wave_additive" || key == "nwave_additive" {
+            p.settings.wave_additive = milk_bool(value)
+        } else if key == "wave_brighten" || key == "nwave_brighten" {
+            p.settings.wave_brighten = milk_bool(value)
+        } else if key == "decay" || key == "fdecay" {
+            p.settings.decay = std.f64.clamp(milk_number(value, 0.98), 0.0, 1.0)
+        } else if key == "gamma" || key == "fgamma" || key == "fgammaadj" {
+            p.settings.gamma = std.f64.clamp(milk_number(value, 1.0), 0.01, 16.0)
+        } else if key == "zoom" || key == "fzoom" {
+            p.settings.zoom = std.f64.clamp(milk_number(value, 1.0), 0.01, 16.0)
+        } else if key == "rot" || key == "frot" {
+            p.settings.rot = milk_number(value, 0.0)
+        } else if key.contains("bars") && key.contains("mode") {
+            p.settings.bars_mode = milk_u64(value, 1u64)
+        } else if key.contains("bars") && (key.contains("num") || key.contains("count"))
+            && key.contains("x") {
+            p.settings.bars_num_x = milk_u64(value, 20u64)
+        } else if key.contains("bars") && key.contains("sensitivity") {
+            p.settings.bars_sensitivity = std.f64.clamp(milk_number(value, 1.0), 0.0, 16.0)
+        } else if key.contains("bars") && key.contains("color") && key.ends_with("t") {
+            p.settings.bars_color_t = milk_color(value, p.settings.bars_color_t)
+        } else if key.contains("bars") && key.contains("color") && key.ends_with("b") {
+            p.settings.bars_color_b = milk_color(value, p.settings.bars_color_b)
+        } else {
+            p.other.push("${key}=${value}")
+        }
+    }
+    p
+}
+
+pub fn visual_apply_preset(mut v: Visual, p: MilkPreset) {
+    v.settings = p.settings.clone()
+    v.update_plasma()
+}
+
+priv fn milk_visual_settings(p: MilkPreset) -> VisualSettings { p.settings.clone() }

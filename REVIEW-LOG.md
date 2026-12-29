@@ -145,3 +145,18 @@ The swarm completed the UI audit/repair, headless interaction probes, and `.app`
 **Not verified / blocked**
 - Native interaction remains unverified because the screen was locked; the probes used injected headless mouse/key events only.
 - The bundled executable is arm64-only. No Intel or universal build was produced.
+
+# Swarm integration — EQ, visuals, plugins, and playlist wrap
+
+The post-swarm working tree was integrated and verified from the project root with `source env.sh`:
+
+- Fixed the shuffle/repeat wrap so `Playlist.ix` and `order[pos]` stay aligned; added a regression assertion.
+- Wired EQ preamp, 12 presets, and EQ bypass through `Msg`/`Order`/`Rig`; EQ labels now match `sound.BANDS` (31, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k).
+- Added Bars, Scope, Wave, and Plasma visual state/rendering, number-key mode switching, worker waveform messages, and structural `.milk` CLI loading. EEL/HLSL text is not executed.
+- Added `plugins` to `workspace.blood` with workspace-root-relative source/test batches.
+- `blood check app` → `ok: check`; `blood test app` → 27 passed, 0 failed; `blood lint app` → 0 findings; `blood build macamp.main -o ./bin/macamp` → success.
+- `blood check plugins` → `ok: check`; `blood test plugins` → 5 passed, 0 failed; `blood lint plugins` → 0 findings.
+- Headless renders: `macamp-phase-integration.png` (main UI) and `macamp-plasma.png` (`.milk` Plasma preset) under the profile scratch directory; both completed successfully and were visually inspected.
+- `blood test sound` → 28 passed, 1 failed: `sound/files/files_tests.blood:88`, AAC `f.m4a` difference `0.003761187195777893` exceeds the `0.00001` tolerance. This remains a known decoder/test-tolerance issue, not a hidden pass.
+
+Remaining blockers: native unlocked-screen interaction audit, Spotify credentials/librespot adapter, startup-audio rights clearance, full EEL/HLSL execution, and Intel/universal packaging.

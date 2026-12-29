@@ -28,6 +28,12 @@ namespace macamp
     Select { ix: u64 }
     Remove
     Band { ix: u64, db: f64 }
+    Preamp { db: f64 }
+    Preset { ix: u64 }
+    PresetMenu { open: bool }
+    EqEnabled
+    VisualMode { mode: VisualMode }
+    Milk { path: str }
     Poll
     Tick
 }
@@ -54,7 +60,13 @@ pub struct State {
     pub shuffle: bool = false
     pub repeat: bool = false
     pub eq: [f64; 10] = [0.0; 10]
+    pub preamp: f64 = 0.0
+    pub preset: u64 = 0
+    pub preset_menu: bool = false
+    pub eq_enabled: bool = true
     pub spectrum: Spectrum = Spectrum.new()
+    pub visual: Visual = Visual {}
+    pub visual_frame: VisualFrame = VisualFrame {}
 }
 
 /// CLI file arguments; M3U/PLS playlists expand into paths.
@@ -71,6 +83,10 @@ pub fn files_from_args(args: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
             i += 1u64
             continue
         }
+        if p.ends_with(".milk") {
+            i += 1u64
+            continue
+        }
         if p.ends_with(".m3u") || p.ends_with(".m3u8") || p.ends_with(".pls") {
             let text = std.sys.Fs.read_text(p) ?? ""
             let base = macamp.base_of(p)
@@ -81,6 +97,14 @@ pub fn files_from_args(args: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
         i += 1u64
     }
     out
+}
+
+pub fn milk_from_args(args: Vec<str>) -> std.Option<str> {
+    for arg in args {
+        let p: str = "${arg}"
+        if p.ends_with(".milk") { return .Some(p) }
+    }
+    .None
 }
 
 /// Keep the existing UI snapshots aligned with the authoritative Playlist.
@@ -119,6 +143,12 @@ pub fn main() -> u8 {
         let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
         let quit = orders.sink()
         let s = State {}
+        if macamp.milk_from_args(std.os.args()) is .Some(path) {
+            let text = std.sys.Fs.read_text(path) ?? ""
+            let preset = macamp.parse_milk(text)
+            macamp.visual_apply_preset(mut s.visual, preset)
+            s.visual_frame = macamp.visual_tick(mut s.visual, 0u64)
+        }
         let paths = macamp.files_from_args(std.os.args())
         if !paths.is_empty() {
             let first = macamp.replace_playlist(mut s, paths)

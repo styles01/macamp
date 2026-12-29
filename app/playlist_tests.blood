@@ -64,6 +64,7 @@ test "select remove shuffle and repeat wrap" {
         continue(i + 1u64)
     }
     assert (p.current() ?? "") == start
+    assert p.order[p.pos] == p.ix
     p.toggle_shuffle()
     assert !p.shuffle
     p.remove(0u64)

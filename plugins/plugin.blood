@@ -1,0 +1,6 @@
+{
+  "name": "spotify",
+  "version": "0.1.0",
+  "entry": "macamp.plugins.spotify.plugin_main",
+  "permissions": ["network", "keychain", "audio"]
+}

@@ -59,11 +59,56 @@ priv fn bars(mut c: ui.canvas.Ctx, s: State, _t: ui.Time) {
     let i: u64 = 0u64
     while i < 20u64 {
         let x = i.to_f64() * 4.0
-        let level = std.num.clamp(macamp.Spectrum.at(s.spectrum, i), 0.0, macamp.BAR_PX)
+        let level = if s.visual_frame.frame > 0u64 {
+            std.num.clamp(s.visual_frame.levels[i], 0.0, macamp.BAR_PX)
+        } else {
+            std.num.clamp(macamp.Spectrum.at(s.spectrum, i), 0.0, macamp.BAR_PX)
+        }
         macamp.fill(mut c, x.to_f32(), (20.0 - level).to_f32(), 2.0, level.to_f32(), green)
         if level > 15.0 { macamp.fill(mut c, x.to_f32(), (20.0 - level).to_f32(), 2.0, 2.0, yellow) }
         macamp.fill(mut c, x.to_f32(), 0.0, 2.0, (20.0 - level).to_f32(), dark)
         i += 1u64
+    }
+}
+
+priv fn visual_ink(c: VisualColor) -> ui.Color {
+    let r = std.f64.clamp(c.r, 0.0, 1.0)
+    let g = std.f64.clamp(c.g, 0.0, 1.0)
+    let b = std.f64.clamp(c.b, 0.0, 1.0)
+    ui.Color.srgb((r * 255.0).to_u8(), (g * 255.0).to_u8(), (b * 255.0).to_u8(), c.a.to_f32())
+}
+
+/// Mode-specific renderer. Wave/Scope use 77 strokes; Plasma uses 32 rectangles,
+/// keeping each canvas below the stroke and triangle limits.
+priv fn visual(mut c: ui.canvas.Ctx, s: State, _t: ui.Time) {
+    let f = s.visual_frame
+    if f.mode is .Bars {
+        macamp.bars(mut c, s, _t)
+    } else if f.mode is .Plasma {
+        let y: u64 = 0u64
+        while y < 4u64 {
+            let x: u64 = 0u64
+            while x < 8u64 {
+                let ix = (y * 2u64) * 16u64 + x * 2u64
+                let v = std.f64.clamp(f.plasma[ix], 0.0, 1.0)
+                let ink = ui.Color.srgb((v * 255.0).to_u8(), (v * 180.0).to_u8(), (v * 80.0).to_u8(), 1.0)
+                macamp.fill(mut c, (x.to_f64() * 9.75).to_f32(), (y.to_f64() * 5.0).to_f32(), 9.75, 5.0, ink)
+                x += 1u64
+            }
+            y += 1u64
+        }
+    } else {
+        let st = ui.canvas.StrokeStyle.plain(macamp.visual_ink(f.color))
+        let i: u64 = 0u64
+        while i < 77u64 {
+            let x0 = i.to_f64() * 78.0 / 77.0
+            let x1 = (i + 1u64).to_f64() * 78.0 / 77.0
+            let y0 = 10.0 - std.f64.clamp(f.wave[i], -1.0, 1.0) * 8.0
+            let y1 = 10.0 - std.f64.clamp(f.wave[i + 1u64], -1.0, 1.0) * 8.0
+            c.line(ui.canvas.Pt.new(x0.to_f32(), y0.to_f32()),
+                ui.canvas.Pt.new(x1.to_f32(), y1.to_f32()), st)
+            i += 1u64
+        }
     }
 }
 
@@ -209,7 +254,7 @@ pub fn draw(_id: ui.app.Main, s: State, mut v: ui.View<Msg>) {
                         }
                         v.row("spectrum_row", ui.Box.fixed(152.0, 20.0)) { mut v =>
                             v.canvas("spectrum", ui.Size { w: 78.0, h: 20.0 }, |mut c, t| {
-                                macamp.bars(mut c, s, t)
+                                macamp.visual(mut c, s, t)
                             })
                             v.on_click(Msg.Scope)
                             v.spacer("spectrum_tail", ui.Sizing.Fixed { pt: 74.0 }, ui.Sizing.Fixed { pt: 20.0 })
@@ -275,6 +320,10 @@ pub fn draw(_id: ui.app.Main, s: State, mut v: ui.View<Msg>) {
         v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
         v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
         v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
+        v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
+        v.key(ui.KeyIn.Char { ch: 50u32 }, ui.Mods {}, Msg.VisualMode { mode: .Scope })
+        v.key(ui.KeyIn.Char { ch: 51u32 }, ui.Mods {}, Msg.VisualMode { mode: .Wave })
+        v.key(ui.KeyIn.Char { ch: 52u32 }, ui.Mods {}, Msg.VisualMode { mode: .Plasma })
         v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
     }
 }

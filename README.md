@@ -54,7 +54,7 @@ Every clickable control shows a pointer cursor and a pressed/active state. Mute,
 
 ## Panels
 
-- **EQ** (toggled by `EQ`): `275 × 116 pt`; EQ ON/bypass + preamp slider (−12..+12 dB); 10 vertical `ui.kit.slider` controls with `SliderSpec { min: -12.0, max: 12.0, step: 1.0 }` at 60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000 Hz; thumb `#00ff00`, track `#14141f`; PRESET dropdown: Flat, Bass Boost, Treble Boost, Rock, Pop.
+- **EQ** (toggled by `EQ`): `275 × 116 pt`; EQ ON/bypass + preamp slider (−12..+12 dB); 10 vertical `ui.kit.slider` controls with `SliderSpec { min: -12.0, max: 12.0, step: 1.0 }` at 31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 Hz; thumb `#00ff00`, track `#14141f`; PRESET dropdown: Flat, Bass, Less Bass, Vocal, Treble, Loud, Rock, Electronic, Acoustic, Classical, Podcast, Night.
 - **Playlist** (toggled by `PL`): alternate `0,0,275×116 pt` panel; list, scrollbar, and playlist ADD/REM rects are specified above. Wheel scroll, double-click plays, Delete removes.
 - **Path entry** (opened by the main `ADD`): modal overlay `40,32,195×52 pt`; input `48,40,179×20 pt`; Open `48,64,80×12 pt`; Cancel `147,64,80×12 pt`. Enter or Open loads an absolute path; Escape or Cancel dismisses.
 
@@ -79,6 +79,7 @@ Every clickable control shows a pointer cursor and a pressed/active state. Mute,
 | Up / Down | volume ±5% |
 | E / L | EQ / PL toggle |
 | `?` | help overlay |
+| `1` / `2` / `3` / `4` | Bars / Scope / Wave / Plasma visual mode |
 | Escape | dismiss overlay only |
 | Cmd+W / Cmd+Q | close / quit |
 | Wheel | seek / row scroll |
@@ -87,8 +88,8 @@ Every clickable control shows a pointer cursor and a pressed/active state. Mute,
 
 ## Worker protocol & Blood wiring
 
-`Order`: `Load(path)`, `Play`, `Pause`, `Stop`, `Seek(ms)`, `SetVolume(f64)`, `SetEqGain(ix, db)`, `SetEqEnabled(bool)`, `Quit`.
-`Told`: `Position(ms)`, `Duration(ms)`, `State(playing)`, `Bitrate(kbps)`, `SampleRate(kHz)`, `Error(msg)`.
+`Order`: `Load(path)`, `Play`, `Pause`, `Stop`, `Seek(ms)`, `Volume(v)`, `Band(ix, db)`, `Preamp(db)`, `Preset(ix)`, `EqEnabled(on)`, `Quit`.
+`Told`: `Position(ms)`, `Duration(ms)`, `State(playing)`, `Bitrate(kbps)`, `SampleRate(kHz)`, `Levels([f64;20])`, `Wave([f64;78])`, `Error(msg)`.
 
 Unbounded `std.sync.Channel<Order>` / `Channel<Told>`; `fork { macamp.play_on(...) }` inside `scope { ... }`; `std.tasks.PoolTasks` provided in root `main` alongside `sound.Mac` and `ui.WindowHost`.
 
@@ -96,18 +97,18 @@ Unbounded `std.sync.Channel<Order>` / `Channel<Told>`; `fork { macamp.play_on(..
 
 Blood-side decoding borrowed from `awesamarth/bloodify` `sound` package (MIT), using macOS AudioToolbox FFI for local MP3/AAC/FLAC/WAV; `sound.Eq` DSP in the same worker; `sound.Speaker` output. No `afplay` subprocess.
 
-Input: CLI file args + M3U/PLS parsing (`#EXTINF`, relative paths, UTF-8, CRLF) + in-app path entry. Finder drag-drop is **not** in Phase 1 (no `ui.app` drop API in Blood 0.0.25); revisit via an explicit FFI drop host in a later phase.
+Input: CLI file args + M3U/PLS parsing (`#EXTINF`, relative paths, UTF-8, CRLF) + in-app path entry. A CLI `.milk` path loads the structural preset parser and visual settings; EEL/HLSL text is retained but not executed. Finder drag-drop is **not** in Phase 1 (no `ui.app` drop API in Blood 0.0.25); revisit via an explicit FFI drop host in a later phase.
 
-Plugin contract: `plugins/` registry with `plugin.blood` manifest (`name`, `version`, `entry`, `permissions`), load/unload lifecycle, `Order`/`Told` extension points. Spotify (Premium + Developer credentials supplied by James) is the first plugin, built on Bloodify's `librespot`.
+Plugin contract: `plugins/` is a workspace member with a JSON manifest (`name`, `version`, `entry`, `permissions`), load/unload lifecycle, and `Order`/`Told` extension points. The Spotify adapter is an offline, credential-gated scaffold; no librespot connection or playback is claimed until James supplies credentials and the adapter is wired.
 
 ## Phase roadmap (one at a time)
 
-1. **Phase 1** — original 2.x skin + MP3 playback + transport + volume + playlist (offline, bare executable; no startup sound, no visuals, no Spotify, no `.app`).
-2. **Phase 2** — 10-band EQ + presets.
-3. **Phase 3** — MilkDrop-style visuals in Blood (`.milk` preset parsing as plugin later).
-4. **Phase 4** — Spotify plugin via librespot.
-5. **Phase 5** — startup sound: original Winamp llama clip for now, with MacAMP voice redo via stem separation (Meta extraction / RoFormer / Demucs) later; rights clearance is James's call.
-6. **Phase 6** — wrapped macOS `.app` with custom MacAMP icon (James's MVP decision).
+1. **Phase 1** — original 2.x skin, MP3 playback, transport, volume, and playlist are implemented; native unlocked-screen interaction audit remains.
+2. **Phase 2** — 10-band EQ, preamp, 12 presets, and EQ bypass are wired through the worker protocol.
+3. **Phase 3** — Bars, Scope, Wave, and Plasma renderers plus structural `.milk` CLI loading are implemented; full EEL/HLSL execution is not implemented.
+4. **Phase 4** — plugin registry and credential-gated Spotify scaffold are implemented; librespot adapter and credentials remain.
+5. **Phase 5** — startup sound remains blocked pending rights clearance for the original Winamp clip or a cleared substitute.
+6. **Phase 6** — wrapped macOS `.app` packaging and custom icon are implemented for arm64/ad-hoc signing; no Intel or universal build was produced.
 
 Mood: nostalgic, tactile, brushed-metal 1997 desktop appliance — green phosphor, blue selection, zero modern glassmorphism.
 References: `/Volumes/1TBSSDClawd/workspaces/loca/winamp-ref/winamp-screenshots/` and `/Volumes/1TBSSDClawd/workspaces/loca/bloodify-ref`.

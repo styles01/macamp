@@ -1,0 +1,11 @@
+Package {
+    name: "macamp.plugins"
+    version: "0.1.0"
+    caps: []
+    test_caps: []
+    batches: [
+        // Paths are workspace-root-relative when plugins is a workspace member.
+        Batch { name: "sources", include: ["plugins/*.blood"], exclude: ["plugins/plugin.blood", "plugins/registry_tests.blood"] }
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["plugins/registry_tests.blood"] }
+    ]
+}

@@ -83,6 +83,34 @@ test "every preset measures as its formula says" {
     }
 }
 
+test "preamp alone measures as its formula says" {
+    for db in [-12.0f64, -3.0, 3.0, 12.0] {
+        let c = Curve { preamp: db, bands: [0.0; 10] }
+        let gap = worst_gap(c, 9)
+        dbg(db)
+        dbg(gap)
+        assert gap < 0.01
+        assert (c.response_db(1000.0) - db).abs() < 0.000_001
+    }
+}
+
+test "presets round-trip through the equalizer and stay in range" {
+    for p in PRESETS {
+        let want = p.curve()
+        assert want.preamp >= -MAX_DB && want.preamp <= MAX_DB
+        for db in want.bands { assert db >= -MAX_DB && db <= MAX_DB }
+        let eq = Eq.new()
+        eq.set_preset(p)
+        let got = eq.curve()
+        assert got.preamp == want.preamp
+        assert eq.preamp() == want.preamp
+        for i in 0..10 {
+            assert got.bands[i] == want.bands[i]
+            assert eq.band(i) == want.bands[i]
+        }
+    }
+}
+
 test "every band alone measures as its formula says, all the way up and down" {
     for b in 0..10 {
         for db in [-12.0f64, 12.0] {

@@ -110,6 +110,17 @@ priv fn read_frame(name: str, b: [u8], all: bool, mut t: Tags) {
             "TDRC" | "TYER" | "TYE" => set_text(mut t.year, move text)
             "TRCK" | "TRK" => t.track = first_number(text)
             "TPOS" | "TPA" => t.disc = first_number(text)
+            "TXXX" => {
+                // ffmpeg and several other writers put lyrics in a user-defined
+                // text frame instead of a USLT frame: TXXX:USLT=<words>.
+                let coding = b[0]
+                let end = text_end(coding, b[1..])
+                let description = id3_text(coding, b[1..1 + end]).upper()
+                if all && (description == "USLT" || description == "LYRICS") {
+                    let from = 1 + end
+                    if from < b.len() { set_text(mut t.lyrics, id3_text(coding, b[from..])) }
+                }
+            }
             _ => {}
         }
     } else if name == "USLT" || name == "ULT" {
