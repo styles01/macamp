@@ -74,3 +74,61 @@ test "select remove shuffle and repeat wrap" {
     assert p.current().is_none()
     assert p.next().is_none()
 }
+
+test "m3u comment containing playlist header stays m3u" {
+    let got = parse_playlist("# [playlist]\n/a.mp3\n", "")
+    assert got.len() == 1u64
+    assert got[0u64] == "/a.mp3"
+}
+
+test "playlist rows use the final file name" {
+    assert file_label("/tmp/album/song one.mp3") == "song one.mp3"
+    assert file_label("relative/song.mp3") == "song.mp3"
+}
+
+test "transport availability at playlist boundaries" {
+    let p = Playlist.new()
+    assert !p.can_next()
+    assert !p.can_previous()
+    p.add_many(parse_m3u("a.mp3\nb.mp3\n", ""))
+    assert !p.can_previous()
+    assert p.can_next()
+    assert (p.next() ?? "") == "b.mp3"
+    assert p.can_previous()
+    assert !p.can_next()
+    p.toggle_repeat()
+    assert p.can_next()
+    assert p.can_previous()
+}
+
+test "playlist scroll offset clamps and reveals selection" {
+    let p = Playlist.new()
+    p.add_many(parse_m3u("a.mp3\nb.mp3\nc.mp3\nd.mp3\ne.mp3\nf.mp3\n", ""))
+    assert p.max_scroll() == 3i64
+    p.scroll_by(99i64)
+    assert p.scroll_offset == 3i64
+    assert p.first_visible() == 3u64
+    assert p.visible_end() == 6u64
+    p.scroll_by(-99i64)
+    assert p.scroll_offset == 0i64
+    p.select(5u64)
+    p.reveal()
+    assert p.scroll_offset == 3i64
+    p.select(0u64)
+    p.reveal()
+    assert p.scroll_offset == 0i64
+    p.scroll_by(-1i64)
+    assert p.scroll_offset == 0i64
+}
+
+test "playlist scroll offset handles empty and short playlists" {
+    let p = Playlist.new()
+    p.scroll_by(1i64)
+    assert p.scroll_offset == 0i64
+    p.add_many(parse_m3u("a.mp3\nb.mp3\n", ""))
+    p.scroll_by(1i64)
+    assert p.scroll_offset == 0i64
+    p.reveal()
+    assert p.first_visible() == 0u64
+    assert p.visible_end() == 2u64
+}

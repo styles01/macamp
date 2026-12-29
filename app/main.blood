@@ -10,6 +10,7 @@ namespace macamp
     Prev
     Next
     Seek { delta_ms: i64 }
+    SeekRatio { ratio: f32 }
     Volume { v: f64 }
     VolUp
     VolDown
@@ -21,12 +22,23 @@ namespace macamp
     Scope
     Help
     Escape
+    DismissError
     Close
     Quit
+    Show
+    WindowFocus { focused: bool }
     Add
+    PickFiles
+    Entry { text: str }
     Path { text: str }
     Select { ix: u64 }
+    PlayTrack { ix: u64 }
+    PlaylistUp
+    PlaylistDown
+    PlaylistEnter
     Remove
+    VolumeReset
+    Drag { dx: f32, dy: f32, start: bool }
     Band { ix: u64, db: f64 }
     Preamp { db: f64 }
     Preset { ix: u64 }
@@ -44,19 +56,32 @@ pub struct State {
     pub playlist: Playlist = Playlist.new()
     pub tracks: Vec<str> = []
     pub ix: u64 = 0
+    pub loaded_ix: u64 = 0
+    pub loaded: bool = false
+    pub loading: bool = false
     pub playing: bool = false
     pub volume: f64 = 0.7
     pub muted: bool = false
     pub pos_ms: u64 = 0
+    pub duration_ms: u64 = 0
     pub kbps: u64 = 0
     pub rate: u64 = 0
     pub err: str = ""
     pub eq_on: bool = false
     pub pl_on: bool = false
+    pub playlist_focus: bool = false
     pub help_on: bool = false
     pub scope_on: bool = false
     pub entering: bool = false
     pub entry: str = ""
+    pub entry_invalid: bool = false
+    pub entry_error: str = ""
+    pub visible: bool = true
+    pub headless: bool = false
+    pub origin_x: f32 = 100.0
+    pub origin_y: f32 = 100.0
+    pub drag_base_x: f32 = 100.0
+    pub drag_base_y: f32 = 100.0
     pub shuffle: bool = false
     pub repeat: bool = false
     pub eq: [f64; 10] = [0.0; 10]
@@ -67,10 +92,15 @@ pub struct State {
     pub spectrum: Spectrum = Spectrum.new()
     pub visual: Visual = Visual {}
     pub visual_frame: VisualFrame = VisualFrame {}
+    pub marquee_ms: u64 = 0
 }
 
-/// CLI file arguments; M3U/PLS playlists expand into paths.
-pub fn files_from_args(args: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
+pub fn set_error(mut s: State, msg: str) {
+    s.err = "${msg}"
+}
+
+/// CLI file arguments; M3U/PLS playlists expand into paths. Read failures are reported in State.
+pub fn files_from_args(mut s: State, args: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
     let out: Vec<str> = []
     let i: u64 = 0u64
     while i < args.len() {
@@ -87,11 +117,23 @@ pub fn files_from_args(args: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
             i += 1u64
             continue
         }
-        if p.ends_with(".m3u") || p.ends_with(".m3u8") || p.ends_with(".pls") {
-            let text = std.sys.Fs.read_text(p) ?? ""
-            let base = macamp.base_of(p)
-            for path in move macamp.parse_playlist(text, base) {
-                out.push(path)
+        let ext = (std.path.extension(p) ?? "").lower()
+        if ext == "m3u" || ext == "m3u8" || ext == "pls" {
+            let text = try { std.sys.Fs.read_text(p)? } catch {
+                std.sys.IoError { .. } => {
+                    macamp.set_error(mut s, "COULD NOT READ PLAYLIST: ${p}")
+                    ""
+                }
+                std.Malformed { .. } => {
+                    macamp.set_error(mut s, "COULD NOT READ PLAYLIST: ${p}")
+                    ""
+                }
+            }
+            if s.err == "" {
+                let base = macamp.base_of(p)
+                for path in move macamp.parse_playlist(text, base) {
+                    out.push(path)
+                }
             }
         } else { out.push(p) }
         i += 1u64
@@ -113,6 +155,8 @@ pub fn sync_playlist(mut s: State) {
     s.ix = s.playlist.ix
     s.shuffle = s.playlist.shuffle
     s.repeat = s.playlist.repeat
+    // Reveal after selection changes without moving an already-visible row.
+    s.playlist.reveal()
 }
 
 /// Replace the playlist from CLI or path-entry input and return its first track.
@@ -123,38 +167,52 @@ pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> {
     s.playlist.current()
 }
 
-pub fn shell(_s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+pub fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     sh.window_with(ui.app.Main {}, "MacAMP", ui.app.WindowSpec {
         kind: .FloatingPanel {
             size: ui.app.Size { w: 275.0, h: 116.0 }
+            origin: .Some(ui.app.Point { x: s.origin_x, y: s.origin_y })
             focus: .NonActivating
             close: .Hide
-            visible: true
+            visible: s.visible
         }
     })
-    sh.on_close(Msg.Quit)
+    sh.on_close(Msg.Close)
+    sh.on_change { info => Msg.WindowFocus { focused: info.focused } }
     sh.on_quit(Msg.Quit)
+    sh.at("boot", 0, Msg.Boot)
     sh.every("tick", std.time.Duration { ns: 83_000_000 }, Msg.Tick)
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks, sound.Mac, ui.WindowHost } {
+    provide { std.sys.Host, std.tasks.PoolTasks, sound.Mac, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live } {
         let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
         let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
         let quit = orders.sink()
         let s = State {}
-        if macamp.milk_from_args(std.os.args()) is .Some(path) {
-            let text = std.sys.Fs.read_text(path) ?? ""
-            let preset = macamp.parse_milk(text)
-            macamp.visual_apply_preset(mut s.visual, preset)
-            s.visual_frame = macamp.visual_tick(mut s.visual, 0u64)
+        for arg in std.os.args() {
+            if arg == "--headless-render" { s.headless = true }
         }
-        let paths = macamp.files_from_args(std.os.args())
-        if !paths.is_empty() {
-            let first = macamp.replace_playlist(mut s, paths)
-            if first is .Some(p) {
-                let _ = orders.try_send(.Load { path: "${p}" })
+        if macamp.milk_from_args(std.os.args()) is .Some(path) {
+            let text = try { std.sys.Fs.read_text(path)? } catch {
+                std.sys.IoError { .. } => {
+                    macamp.set_error(mut s, "COULD NOT READ MILK PRESET: ${path}")
+                    ""
+                }
+                std.Malformed { .. } => {
+                    macamp.set_error(mut s, "COULD NOT READ MILK PRESET: ${path}")
+                    ""
+                }
             }
+            if s.err == "" {
+                let preset = macamp.parse_milk(text)
+                macamp.visual_apply_preset(mut s.visual, preset)
+                s.visual_frame = macamp.visual_tick(mut s.visual, 0u64)
+            }
+        }
+        let paths = macamp.files_from_args(mut s, std.os.args())
+        if !paths.is_empty() {
+            let _ = macamp.replace_playlist(mut s, paths)
         }
         let runner = ui.app.Runner.open<ui.app.Main, Msg>()
         defer runner.close()
@@ -166,7 +224,21 @@ pub fn main() -> u8 {
                     macamp.shell,
                     macamp.draw,
                     { mut s, move msg, mut cmds => {
-                        macamp.on(mut s, move msg, mut cmds, orders, told)
+                        match move msg {
+                            Msg.PlaylistUp => {
+                                s.playlist.scroll_by(-1i64)
+                                macamp.on_with_picker(mut s, Msg.PlaylistUp, mut cmds, orders, told)
+                                s.playlist.reveal()
+                            }
+                            Msg.PlaylistDown => {
+                                s.playlist.scroll_by(1i64)
+                                macamp.on_with_picker(mut s, Msg.PlaylistDown, mut cmds, orders, told)
+                                s.playlist.reveal()
+                            }
+                            other => {
+                                macamp.on_with_picker(mut s, move other, mut cmds, orders, told)
+                            }
+                        }
                     } },
                 ) { break }
             }

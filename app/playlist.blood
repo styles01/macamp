@@ -1,9 +1,14 @@
 namespace macamp
 
+/// Number of fully visible 20 pt rows in the 66 pt playlist viewport.
+pub const PLAYLIST_VISIBLE_ROWS: u64 = 3u64
+
 /// Playlist state: ordered track paths, selection, shuffle and repeat.
 pub struct Playlist {
     tracks: Vec<str> = Vec.new()
     ix: u64 = 0
+    /// First fully visible row; kept separate from Blood's implicit Scroll offset.
+    scroll_offset: i64 = 0
     shuffle: bool = false
     repeat: bool = false
     seed: u64 = 1
@@ -36,6 +41,10 @@ pub fn resolve(base: str, path: str) -> str {
 
 pub fn base_of(path: str) -> str {
     match std.path.parent_view(path) { .Some(d) => "${d}", .None => "" }
+}
+
+pub fn file_label(path: str) -> str {
+    match std.path.file_name_view(path) { .Some(name) => "${name}", .None => path.clone() }
 }
 
 /// Parse M3U (UTF-8, LF/CRLF): skip #EXTM3U/#EXTINF/comments, resolve relative paths.
@@ -81,9 +90,16 @@ pub fn parse_pls(move text: str, base: str) -> Vec<str> {
     out
 }
 
+priv fn is_pls(text: str) -> bool {
+    for raw in std.text.lines(text) {
+        if std.text.lower(raw.trim()) == "[playlist]" { return true }
+    }
+    false
+}
+
 pub fn parse_playlist(move text: str, base: str) -> Vec<str> {
     let src = strip_bom(text)
-    if std.text.lower(src).contains("[playlist]") { parse_pls(src, base) }
+    if macamp.is_pls(src) { parse_pls(src, base) }
     else { parse_m3u(src, base) }
 }
 
@@ -110,11 +126,59 @@ priv fn Playlist.rebuild(mut p: Playlist) {
 
 pub fn Playlist.new() -> Playlist { Playlist {} }
 
+/// Largest first-row offset that still fills the viewport when possible.
+pub fn Playlist.max_scroll(p: Playlist) -> i64 {
+    if p.tracks.len() <= PLAYLIST_VISIBLE_ROWS { 0i64 }
+    else { (p.tracks.len() - PLAYLIST_VISIBLE_ROWS).to_i64() }
+}
+
+pub fn Playlist.clamp_scroll(mut p: Playlist) {
+    let most = p.max_scroll()
+    if p.scroll_offset < 0i64 { p.scroll_offset = 0i64 }
+    else if p.scroll_offset > most { p.scroll_offset = most }
+}
+
+/// Move the explicit row offset without changing the selected track.
+pub fn Playlist.scroll_by(mut p: Playlist, delta: i64) {
+    p.scroll_offset = std.i64.saturating_add(p.scroll_offset, delta)
+    p.clamp_scroll()
+}
+
+/// Keep the selected row inside the fully visible row window.
+pub fn Playlist.reveal(mut p: Playlist) {
+    if p.tracks.is_empty() {
+        p.scroll_offset = 0i64
+        return
+    }
+    let ix = std.num.min(p.ix, p.tracks.len() - 1u64).to_i64()
+    let visible = PLAYLIST_VISIBLE_ROWS.to_i64()
+    if ix < p.scroll_offset {
+        p.scroll_offset = ix
+    } else if ix >= std.i64.saturating_add(p.scroll_offset, visible) {
+        p.scroll_offset = ix - visible + 1i64
+    }
+    p.clamp_scroll()
+}
+
+pub fn Playlist.first_visible(p: Playlist) -> u64 {
+    if p.tracks.is_empty() { 0u64 }
+    else {
+        let offset = if p.scroll_offset < 0i64 { 0i64 } else { p.scroll_offset }
+        std.num.min(offset.to_u64(), p.tracks.len() - 1u64)
+    }
+}
+
+pub fn Playlist.visible_end(p: Playlist) -> u64 {
+    let first = p.first_visible()
+    std.num.min(first + PLAYLIST_VISIBLE_ROWS, p.tracks.len())
+}
+
 pub fn Playlist.add(mut p: Playlist, move path: str) {
     let t = path.trim()
     if !t.is_empty() {
         p.tracks.push(t)
         p.rebuild()
+        p.clamp_scroll()
         if !p.tracks.is_empty() {
             p.ix = std.num.min(p.ix, p.tracks.len() - 1u64)
         }
@@ -134,6 +198,7 @@ pub fn Playlist.remove(mut p: Playlist, i: u64) {
         p.ix = if p.tracks.is_empty() { 0u64 }
                else { std.num.min(p.ix, p.tracks.len() - 1u64) }
         p.rebuild()
+        p.clamp_scroll()
     }
 }
 
@@ -198,4 +263,16 @@ pub fn Playlist.previous(mut p: Playlist) -> std.Option<str> {
     if p.ix > 0u64 { p.ix -= 1u64; return p.current() }
     if p.repeat { p.ix = p.tracks.len() - 1u64; return p.current() }
     .None
+}
+
+pub fn Playlist.can_next(p: Playlist) -> bool {
+    if p.tracks.is_empty() { return false }
+    if p.shuffle { return p.pos + 1u64 < p.order.len() || p.repeat }
+    p.ix + 1u64 < p.tracks.len() || p.repeat
+}
+
+pub fn Playlist.can_previous(p: Playlist) -> bool {
+    if p.tracks.is_empty() { return false }
+    if p.shuffle { return p.pos > 0u64 || p.repeat }
+    p.ix > 0u64 || p.repeat
 }

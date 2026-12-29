@@ -174,3 +174,10 @@ Remaining blockers: native unlocked-screen interaction audit, Spotify credential
 - `lipo` produced a universal executable containing x86_64 and arm64 slices; `lipo -info` confirmed both.
 - The universal executable completed a headless render successfully on the arm64 host.
 - `packaging/build_app.sh` now builds both slices, bundles the universal executable, and passes plist, icon, and `codesign --verify --deep --strict` checks.
+
+# Documentation update — ADD picker and remaining blockers
+
+- Documented ADD and playlist ADD as native multi-select file pickers; `CMD+P` opens the absolute-path entry fallback.
+- Documented the expanded Help shortcut summary, including transport, EQ/playlist, visual modes, ADD/CMD+P, Delete, mouse actions, and window controls.
+- Remaining blockers: native interaction testing is blocked by the locked screen; Spotify credentials/librespot are not wired; startup audio rights are unresolved; full EEL/HLSL execution is not implemented.
+- Documentation only; no tests or build were run.

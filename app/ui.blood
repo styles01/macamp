@@ -41,7 +41,7 @@ priv fn digit(mut c: ui.canvas.Ctx, x: f32, y: f32, d: u64, ink: ui.Color, dim: 
 /// The clock canvas is 64×22 pt; all coordinates are local to that canvas.
 priv fn clock(mut c: ui.canvas.Ctx, ms: u64, ink: ui.Color, dim: ui.Color) {
     let secs = ms / 1000u64
-    let m = (secs / 60u64) % 60u64
+    let m = std.num.min(secs / 60u64, 99u64)
     let s = secs % 60u64
     macamp.digit(mut c, 0.0, 0.0, m / 10u64, ink, dim)
     macamp.digit(mut c, 13.0, 0.0, m % 10u64, ink, dim)
@@ -60,13 +60,13 @@ priv fn bars(mut c: ui.canvas.Ctx, s: State, _t: ui.Time) {
     while i < 20u64 {
         let x = i.to_f64() * 4.0
         let level = if s.visual_frame.frame > 0u64 {
-            std.num.clamp(s.visual_frame.levels[i], 0.0, macamp.BAR_PX)
+            std.num.clamp(s.visual_frame.levels[i], 0.0, 12.0)
         } else {
-            std.num.clamp(macamp.Spectrum.at(s.spectrum, i), 0.0, macamp.BAR_PX)
+            std.num.clamp(macamp.Spectrum.at(s.spectrum, i), 0.0, 12.0)
         }
-        macamp.fill(mut c, x.to_f32(), (20.0 - level).to_f32(), 2.0, level.to_f32(), green)
-        if level > 15.0 { macamp.fill(mut c, x.to_f32(), (20.0 - level).to_f32(), 2.0, 2.0, yellow) }
-        macamp.fill(mut c, x.to_f32(), 0.0, 2.0, (20.0 - level).to_f32(), dark)
+        macamp.fill(mut c, x.to_f32(), (12.0 - level).to_f32(), 2.0, level.to_f32(), green)
+        if level > 9.0 { macamp.fill(mut c, x.to_f32(), (12.0 - level).to_f32(), 2.0, 2.0, yellow) }
+        macamp.fill(mut c, x.to_f32(), 0.0, 2.0, (12.0 - level).to_f32(), dark)
         i += 1u64
     }
 }
@@ -92,7 +92,7 @@ priv fn visual(mut c: ui.canvas.Ctx, s: State, _t: ui.Time) {
                 let ix = (y * 2u64) * 16u64 + x * 2u64
                 let v = std.f64.clamp(f.plasma[ix], 0.0, 1.0)
                 let ink = ui.Color.srgb((v * 255.0).to_u8(), (v * 180.0).to_u8(), (v * 80.0).to_u8(), 1.0)
-                macamp.fill(mut c, (x.to_f64() * 9.75).to_f32(), (y.to_f64() * 5.0).to_f32(), 9.75, 5.0, ink)
+                macamp.fill(mut c, (x.to_f64() * 9.75).to_f32(), (y.to_f64() * 3.0).to_f32(), 9.75, 3.0, ink)
                 x += 1u64
             }
             y += 1u64
@@ -103,8 +103,8 @@ priv fn visual(mut c: ui.canvas.Ctx, s: State, _t: ui.Time) {
         while i < 77u64 {
             let x0 = i.to_f64() * 78.0 / 77.0
             let x1 = (i + 1u64).to_f64() * 78.0 / 77.0
-            let y0 = 10.0 - std.f64.clamp(f.wave[i], -1.0, 1.0) * 8.0
-            let y1 = 10.0 - std.f64.clamp(f.wave[i + 1u64], -1.0, 1.0) * 8.0
+            let y0 = 6.0 - std.f64.clamp(f.wave[i], -1.0, 1.0) * 4.0
+            let y1 = 6.0 - std.f64.clamp(f.wave[i + 1u64], -1.0, 1.0) * 4.0
             c.line(ui.canvas.Pt.new(x0.to_f32(), y0.to_f32()),
                 ui.canvas.Pt.new(x1.to_f32(), y1.to_f32()), st)
             i += 1u64
@@ -127,36 +127,102 @@ priv fn paint_chrome(mut c: ui.canvas.Ctx) {
         macamp.fill(mut c, 8.0 + (g.to_f32() * 4.0), 7.0, 2.0, 2.0, hi)
         g += 1u64
     }
+    let brush = ui.Color.srgb(90u8, 90u8, 110u8, 0.08)
+    let line: u64 = 0u64
+    while line < 6u64 {
+        macamp.fill(mut c, 0.0, 16.0 + (line.to_f32() * 15.0), 275.0, 0.5, brush)
+        line += 1u64
+    }
 }
 
 priv fn paint_lcd(mut c: ui.canvas.Ctx) {
     let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
     let hi = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
     let lo = ui.Color.srgb(20u8, 20u8, 31u8, 1.0)
-    macamp.fill(mut c, 0.0, 0.0, 152.0, 58.0, black)
+    macamp.fill(mut c, 0.0, 0.0, 152.0, 64.0, black)
     macamp.fill(mut c, 0.0, 0.0, 152.0, 1.0, lo)
-    macamp.fill(mut c, 0.0, 57.0, 152.0, 1.0, hi)
-    macamp.fill(mut c, 0.0, 0.0, 1.0, 58.0, lo)
-    macamp.fill(mut c, 151.0, 0.0, 1.0, 58.0, hi)
+    macamp.fill(mut c, 0.0, 63.0, 152.0, 1.0, hi)
+    macamp.fill(mut c, 0.0, 0.0, 1.0, 64.0, lo)
+    macamp.fill(mut c, 151.0, 0.0, 1.0, 64.0, hi)
 }
 
 priv fn paint_volume(mut c: ui.canvas.Ctx, s: State) {
     let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
     let green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
     let hi = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
-    let level = std.num.clamp(if s.muted { 0.0 } else { s.volume }, 0.0, 1.0)
+    let level = std.num.clamp(s.volume, 0.0, 1.0)
+    let ink = if s.muted { hi } else { green }
     macamp.fill(mut c, 0.0, 0.0, 76.0, 12.0, black)
     macamp.fill(mut c, 0.0, 0.0, 76.0, 1.0, hi)
     macamp.fill(mut c, 0.0, 11.0, 76.0, 1.0, hi)
     macamp.fill(mut c, 0.0, 0.0, 1.0, 12.0, hi)
     macamp.fill(mut c, 75.0, 0.0, 1.0, 12.0, hi)
-    macamp.fill(mut c, 1.0, 5.0, (level * 74.0).to_f32(), 2.0, green)
+    macamp.fill(mut c, 1.0, 5.0, (level * 74.0).to_f32(), 2.0, ink)
     macamp.fill(mut c, (level * 74.0).to_f32(), 3.0, 2.0, 6.0, hi)
 }
 
+priv fn paint_seek(mut c: ui.canvas.Ctx, s: State) {
+    let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    let green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
+    let hi = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
+    let enabled = s.loaded && s.duration_ms > 0u64
+    let ratio = if enabled { s.pos_ms.to_f64() / s.duration_ms.to_f64() } else { 0.0 }
+    let level = std.num.clamp(ratio, 0.0, 1.0)
+    let ink = if enabled { green } else { hi }
+    macamp.fill(mut c, 0.0, 0.0, 100.0, 20.0, black)
+    macamp.fill(mut c, 0.0, 0.0, 100.0, 1.0, hi)
+    macamp.fill(mut c, 0.0, 19.0, 100.0, 1.0, hi)
+    macamp.fill(mut c, 0.0, 0.0, 1.0, 20.0, hi)
+    macamp.fill(mut c, 99.0, 0.0, 1.0, 20.0, hi)
+    macamp.fill(mut c, 1.0, 9.0, (level * 98.0).to_f32(), 2.0, ink)
+    if enabled {
+        macamp.fill(mut c, (level * 98.0).to_f32(), 6.0, 2.0, 8.0, hi)
+    }
+}
+
+pub fn db_of(value: f64) -> str {
+    let db = if value >= 0.0 { (value + 0.5).to_i64() } else { (value - 0.5).to_i64() }
+    if db > 0 { "+${db}" } else { "${db}" }
+}
+
+pub fn paint_eq_slider(mut c: ui.canvas.Ctx, value: f64, enabled: bool) {
+    let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    let track = ui.Color.srgb(20u8, 20u8, 31u8, 1.0)
+    let green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
+    let gray = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
+    let hi = ui.Color.srgb(168u8, 168u8, 188u8, 1.0)
+    let ink = if enabled { green } else { gray }
+    let thumb = if enabled { hi } else { gray }
+    let clamped = std.num.clamp(value, -12.0, 12.0)
+    let ratio = (clamped + 12.0) / 24.0
+    let thumb_y = 20.0 - (ratio * 18.0).to_f32()
+    macamp.fill(mut c, 0.0, 0.0, 22.0, 22.0, black)
+    macamp.fill(mut c, 10.0, 2.0, 2.0, 18.0, gray)
+    let i: u64 = 0u64
+    while i < 5u64 {
+        let y = 2.0 + i.to_f32() * 4.5
+        macamp.fill(mut c, 5.0, y, 12.0, 1.0, track)
+        i += 1u64
+    }
+    macamp.fill(mut c, 10.0, thumb_y, 2.0, 20.0 - thumb_y, ink)
+    macamp.fill(mut c, 6.0, thumb_y - 1.0, 10.0, 3.0, thumb)
+    macamp.fill(mut c, 0.0, 0.0, 22.0, 1.0, track)
+    macamp.fill(mut c, 0.0, 21.0, 22.0, 1.0, track)
+}
+
+priv fn mode_name(s: State) -> str {
+    match s.visual.settings.mode {
+        .Bars => "BARS"
+        .Scope => "SCOPE"
+        .Wave => "WAVE"
+        .Plasma => "PLASMA"
+    }
+}
+
 priv fn title_of(s: State) -> str {
-    if s.tracks.is_empty() { return "NO TRACK LOADED" }
-    let p = s.tracks.get_view(s.ix)
+    if s.tracks.is_empty() { return "ADD FILES TO BEGIN" }
+    if !s.loaded || s.loaded_ix >= s.tracks.len() { return "NO TRACK LOADED" }
+    let p = s.tracks.get_view(s.loaded_ix)
     if p is .Some(v) {
         let name: str = "${v}"
         std.path.file_name(name) ?? name
@@ -168,37 +234,135 @@ priv fn bitrate_of(s: State) -> str {
 }
 
 priv fn rate_of(s: State) -> str {
-    if s.rate == 0u64 { "--- kHz" } else { "${s.rate / 1000u64} kHz" }
+    if s.rate == 0u64 { return "--- kHz" }
+    let whole = s.rate / 1000u64
+    let tenth = (s.rate % 1000u64) / 100u64
+    if tenth == 0u64 { "${whole} kHz" } else { "${whole}.${tenth} kHz" }
+}
+
+priv fn duration_of(s: State) -> str {
+    if s.loading { return "LOADING" }
+    if s.duration_ms == 0u64 { return "--:--" }
+    let secs = s.duration_ms / 1000u64
+    let m = secs / 60u64
+    let sec = secs % 60u64
+    let mm = if m < 10u64 { "0${m}" } else { "${m}" }
+    let ss = if sec < 10u64 { "0${sec}" } else { "${sec}" }
+    "${mm}:${ss}"
+}
+
+priv fn marquee_slice(title: str, start: u64, count: u64) -> str {
+    let out = std.text.Builder.new()
+    let i: u64 = 0u64
+    for c: u32 in title.chars() {
+        if i >= start && i < start + count {
+            let _ = out.push_scalar(c)
+        }
+        i += 1u64
+        if i >= start + count { break }
+    }
+    out.finish()
+}
+
+priv fn marquee_of(s: State) -> str {
+    let title = macamp.title_of(s)
+    let visible = 21u64
+    let length = std.text.char_count(title)
+    if length <= visible { return title }
+    let max_offset = length - visible
+    let scroll_ms = max_offset * 6600u64 / 60u64
+    let cycle = 4000u64 + scroll_ms
+    let t = s.marquee_ms % cycle
+    let offset = if t < 2000u64 {
+        0u64
+    } else if t < 2000u64 + scroll_ms {
+        std.num.min(((t - 2000u64) * 60u64) / 6600u64, max_offset)
+    } else { max_offset }
+    macamp.marquee_slice(title, offset, visible)
+}
+
+priv fn status_of(s: State) -> str {
+    if s.err != "" { s.err.clone() }
+    else { macamp.marquee_of(s) }
+}
+
+priv fn volume_of(s: State) -> str {
+    let pct = (s.volume * 100.0).to_i64()
+    "VOL ${pct}%"
+}
+
+pub fn disabled_button(mut v: ui.View<Msg>, key: str, label: str, width: f32, height: f32, style: ui.StyleId) {
+    v.stack(key, ui.Box.fixed(width, height)) { mut v =>
+        v.rect("${key}_bg", ui.Box.fixed(width, height).with_style(style))
+        v.text_box("${key}_label", label, ui.Sizing.Fixed { pt: width }, ui.Sizing.Fixed { pt: height }, style)
+    }
 }
 
 pub fn draw(_id: ui.app.Main, s: State, mut v: ui.View<Msg>) {
     let chrome = ui.Color.srgb(43u8, 43u8, 60u8, 1.0)
-    let hi = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
+    let hi = ui.Color.srgb(168u8, 168u8, 188u8, 1.0)
+    let dim = ui.Color.srgb(120u8, 120u8, 140u8, 1.0)
     let green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
     let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+    let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
     let root_style = v.style(ui.Style.plain().with_bg(chrome))
     let brand_style = v.style(ui.Style {
         color: .Some(hi)
-        font: ui.Font.aligned(9.0, ui.FACE_BOLD, .Left)
+        font: ui.Font.aligned(10.0, ui.FACE_BOLD, .Left)
         text_trim: .Cap
     })
     let button_style = v.style(ui.Style {
         bg: .Some(chrome)
         border_w: 1.0
         border: .Some(hi)
-        pad: ui.Insets.zero()
+        hover_bg: .Some(ui.Color.srgb(70u8, 70u8, 90u8, 1.0))
+        pressed_bg: .Some(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
+        hover_border: .Some(white)
+        pressed_border: .Some(green)
+        pad: ui.Insets.all(1.0)
         color: .Some(white)
-        font: ui.Font.aligned(7.0, ui.FACE_MONO, .Center)
+        hover_color: .Some(white)
+        pressed_color: .Some(black)
+        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Center)
+        text_trim: .Cap
+    })
+    let active_button_style = v.style(ui.Style {
+        bg: .Some(green)
+        border_w: 1.0
+        border: .Some(white)
+        hover_bg: .Some(ui.Color.srgb(0u8, 220u8, 0u8, 1.0))
+        pressed_bg: .Some(ui.Color.srgb(0u8, 160u8, 0u8, 1.0))
+        pad: ui.Insets.all(1.0)
+        color: .Some(black)
+        hover_color: .Some(black)
+        pressed_color: .Some(black)
+        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Center)
         text_trim: .Cap
     })
     let small_button_style = v.style(ui.Style {
         bg: .Some(chrome)
         border_w: 1.0
         border: .Some(hi)
-        pad: ui.Insets.zero()
+        hover_bg: .Some(ui.Color.srgb(70u8, 70u8, 90u8, 1.0))
+        pressed_bg: .Some(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
+        hover_border: .Some(white)
+        pressed_border: .Some(green)
+        pad: ui.Insets.all(1.0)
         color: .Some(white)
-        font: ui.Font.aligned(7.0, ui.FACE_MONO, .Center)
+        hover_color: .Some(white)
+        pressed_color: .Some(black)
+        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Center)
         text_trim: .Cap
+    })
+    let disabled_button_style = v.style(ui.Style {
+        bg: .Some(chrome)
+        border_w: 1.0
+        border: .Some(dim)
+        pad: ui.Insets.all(1.0)
+        color: .Some(dim)
+        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Center)
+        text_trim: .Cap
+        opacity: 1.0
     })
     let readout_style = v.style(ui.Style {
         color: .Some(green)
@@ -216,6 +380,11 @@ pub fn draw(_id: ui.app.Main, s: State, mut v: ui.View<Msg>) {
         font: ui.Font.aligned(11.0, ui.FACE_MONO, .Center)
         text_trim: .Cap
     })
+    let error_style = v.style(ui.Style {
+        color: .Some(ui.Color.srgb(255u8, 80u8, 80u8, 1.0))
+        font: ui.Font.aligned(9.0, ui.FACE_MONO, .Center)
+        text_trim: .Cap
+    })
 
     // The root stack supplies the skin and panel overlay; every child has an explicit layout parent.
     v.stack("root", ui.Box.fixed(275.0, 116.0).with_style(root_style)) { mut v =>
@@ -223,107 +392,164 @@ pub fn draw(_id: ui.app.Main, s: State, mut v: ui.View<Msg>) {
             macamp.paint_chrome(mut c)
         })
         v.col("skin_layout", ui.Box.fixed(275.0, 116.0)) { mut v =>
-            v.row("titlebar", ui.Box.fixed(275.0, 14.0)) { mut v =>
-                v.spacer("title_grip", ui.Sizing.Fixed { pt: 56.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                v.text_box("brand", "MacAMP", ui.Sizing.Fixed { pt: 80.0 }, ui.Sizing.Fixed { pt: 14.0 }, brand_style)
-                v.spacer("title_tail", ui.Sizing.Fixed { pt: 139.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            v.row("titlebar", ui.Box.fixed(275.0, 20.0)) { mut v =>
+                v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                    let start = ev.kind is .Start
+                    if ev.kind is .Cancel { .None }
+                    else { .Some(Msg.Drag { dx: ev.dx, dy: ev.dy, start: start }) }
+                })
+                v.spacer("title_grip", ui.Sizing.Fixed { pt: 56.0 }, ui.Sizing.Fixed { pt: 20.0 })
+                v.text_box("brand", "MacAMP", ui.Sizing.Fixed { pt: 80.0 }, ui.Sizing.Fixed { pt: 20.0 }, brand_style)
+                v.spacer("title_tail", ui.Sizing.Fixed { pt: 83.0 }, ui.Sizing.Fixed { pt: 20.0 })
+                v.button_box("help", "HELP", ui.Sizing.Fixed { pt: 32.0 }, ui.Sizing.Fixed { pt: 20.0 }, small_button_style, Msg.Help)
+                v.button_box("window_close", "X", ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 20.0 }, small_button_style, Msg.Close)
             }
-            v.row("title_gap", ui.Box.fixed(275.0, 8.0)) { mut _v => {} }
-            v.row("main", ui.Box.fixed(275.0, 62.0)) { mut v =>
-                v.spacer("lcd_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 62.0 })
-                v.stack("lcd", ui.Box.fixed(152.0, 58.0)) { mut v =>
-                    v.rect("lcd_background", ui.Box.fixed(152.0, 58.0).with_style(lcd_style))
-                    v.col("lcd_content", ui.Box.fixed(152.0, 58.0)) { mut v =>
-                        v.row("lcd_top_pad", ui.Box.fixed(152.0, 4.0)) { mut _v => {} }
-                        v.row("clock_readouts", ui.Box.fixed(152.0, 22.0)) { mut v =>
-                            v.spacer("clock_left", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 22.0 })
-                            v.canvas("clock", ui.Size { w: 64.0, h: 22.0 }, |mut c, _t| {
+            v.row("title_gap", ui.Box.fixed(275.0, 4.0)) { mut _v => {} }
+            v.row("main", ui.Box.fixed(275.0, 64.0)) { mut v =>
+                v.spacer("lcd_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 64.0 })
+                v.stack("lcd", ui.Box.fixed(152.0, 64.0)) { mut v =>
+                    v.rect("lcd_background", ui.Box.fixed(152.0, 64.0).with_style(lcd_style))
+                    v.col("lcd_content", ui.Box.fixed(152.0, 64.0)) { mut v =>
+                        v.row("lcd_top_pad", ui.Box.fixed(152.0, 0.0)) { mut _v => {} }
+                        v.row("clock_readouts", ui.Box.fixed(152.0, 20.0)) { mut v =>
+                            v.spacer("clock_left", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 20.0 })
+                            v.canvas("clock", ui.Size { w: 64.0, h: 20.0 }, |mut c, _t| {
                                 macamp.clock(mut c, s.pos_ms, green, ui.Color.srgb(0u8, 51u8, 0u8, 0.12))
                             })
-                            v.spacer("clock_gap", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 22.0 })
-                            v.col("readouts", ui.Box.fixed(76.0, 22.0)) { mut v =>
-                                v.text_box("bitrate", macamp.bitrate_of(s), ui.Sizing.Fixed { pt: 76.0 }, ui.Sizing.Fixed { pt: 10.0 }, readout_style)
+                            v.spacer("clock_gap", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 20.0 })
+                            v.col("readouts", ui.Box.fixed(76.0, 20.0)) { mut v =>
+                                v.text_box("bitrate", macamp.bitrate_of(s), ui.Sizing.Fixed { pt: 76.0 }, ui.Sizing.Fixed { pt: 9.0 }, readout_style)
                                 v.row("readout_gap", ui.Box.fixed(76.0, 2.0)) { mut _v => {} }
-                                v.text_box("rate", macamp.rate_of(s), ui.Sizing.Fixed { pt: 76.0 }, ui.Sizing.Fixed { pt: 10.0 }, readout_style)
+                                v.text_box("rate", macamp.rate_of(s), ui.Sizing.Fixed { pt: 76.0 }, ui.Sizing.Fixed { pt: 9.0 }, readout_style)
                             }
                         }
                         v.row("marquee_row", ui.Box.fixed(152.0, 12.0)) { mut v =>
                             v.spacer("marquee_left", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 12.0 })
-                            v.text_box("marquee", macamp.title_of(s), ui.Sizing.Fixed { pt: 140.0 }, ui.Sizing.Fixed { pt: 12.0 }, marquee_style)
+                            v.text_box("marquee", macamp.status_of(s), ui.Sizing.Fixed { pt: 140.0 }, ui.Sizing.Fixed { pt: 12.0 }, if s.err == "" { marquee_style } else { error_style })
                             v.spacer("marquee_right", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 12.0 })
                         }
-                        v.row("spectrum_row", ui.Box.fixed(152.0, 20.0)) { mut v =>
-                            v.canvas("spectrum", ui.Size { w: 78.0, h: 20.0 }, |mut c, t| {
+                        v.stack("seek", ui.Box.fixed(152.0, 20.0)) { mut v =>
+                            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                                if ev.kind is .Cancel { .None }
+                                else { .Some(Msg.SeekRatio { ratio: ev.ratio_x() }) }
+                            })
+                            v.row("seek_layout", ui.Box.fixed(152.0, 20.0)) { mut v =>
+                                v.canvas("seek_track", ui.Size { w: 100.0, h: 20.0 }, |mut c, _t| {
+                                    macamp.paint_seek(mut c, s)
+                                })
+                                v.text_box("duration", macamp.duration_of(s), ui.Sizing.Fixed { pt: 46.0 }, ui.Sizing.Fixed { pt: 20.0 }, readout_style)
+                            }
+                        }
+                        v.row("spectrum_row", ui.Box.fixed(152.0, 12.0)) { mut v =>
+                            v.canvas("spectrum", ui.Size { w: 78.0, h: 12.0 }, |mut c, t| {
                                 macamp.visual(mut c, s, t)
                             })
                             v.on_click(Msg.Scope)
-                            v.spacer("spectrum_tail", ui.Sizing.Fixed { pt: 74.0 }, ui.Sizing.Fixed { pt: 20.0 })
+                            v.text_box("visual_mode", macamp.mode_name(s), ui.Sizing.Fixed { pt: 74.0 }, ui.Sizing.Fixed { pt: 12.0 }, readout_style)
+                            v.on_click(Msg.Scope)
                         }
                     }
                 }
-                v.spacer("lcd_right_gap", ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 62.0 })
-                v.stack("right_controls", ui.Box.fixed(80.0, 62.0)) { mut v =>
-                    v.col("right_layout", ui.Box.fixed(80.0, 62.0)) { mut v =>
-                        v.row("mute_top_pad", ui.Box.fixed(80.0, 18.0)) { mut _v => {} }
+                v.spacer("lcd_right_gap", ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 64.0 })
+                v.stack("right_controls", ui.Box.fixed(80.0, 64.0)) { mut v =>
+                    v.col("right_layout", ui.Box.fixed(80.0, 64.0)) { mut v =>
+                        v.row("mute_top_pad", ui.Box.fixed(80.0, 20.0)) { mut _v => {} }
                         v.row("mute_row", ui.Box.fixed(80.0, 20.0)) { mut v =>
-                            v.spacer("mute_left", ui.Sizing.Fixed { pt: 60.0 }, ui.Sizing.Fixed { pt: 20.0 })
-                            v.button_box("mute", "MUTE", ui.Sizing.Fixed { pt: 20.0 }, ui.Sizing.Fixed { pt: 20.0 }, small_button_style, Msg.Mute)
+                            v.spacer("mute_left", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 20.0 })
+                            v.button_box("mute", if s.muted { "UNMUTE" } else { "MUTE" }, ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 20.0 }, if s.muted { active_button_style } else { small_button_style }, Msg.Mute)
                         }
                         v.row("volume_gap", ui.Box.fixed(80.0, 4.0)) { mut _v => {} }
                         v.row("volume_row", ui.Box.fixed(80.0, 20.0)) { mut v =>
                             v.stack("volume", ui.Box.fixed(76.0, 20.0)) { mut v =>
-                                v.col("volume_layout", ui.Box.fixed(76.0, 20.0)) { mut v =>
-                                    v.row("volume_top_pad", ui.Box.fixed(76.0, 4.0)) { mut _v => {} }
-                                    v.canvas("volume_track", ui.Size { w: 76.0, h: 12.0 }, |mut c, _t| {
-                                        macamp.paint_volume(mut c, s)
-                                    })
-                                    v.row("volume_bottom_pad", ui.Box.fixed(76.0, 4.0)) { mut _v => {} }
-                                }
                                 v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                                     if ev.kind is .Cancel { .None }
                                     else { .Some(Msg.Volume { v: ev.ratio_x().to_f64() }) }
                                 })
+                                v.on_input({ move ev =>
+                                    match ev.kind {
+                                        .Down { clicks } => {
+                                            if clicks >= 2u32 { .Send(Msg.VolumeReset) } else { .Pass }
+                                        }
+                                        _ => .Pass
+                                    }
+                                })
+                                v.col("volume_layout", ui.Box.fixed(76.0, 20.0)) { mut v =>
+                                    v.row("volume_top_pad", ui.Box.fixed(76.0, 8.0)) { mut _v => {} }
+                                    v.canvas("volume_track", ui.Size { w: 76.0, h: 12.0 }, |mut c, _t| {
+                                        macamp.paint_volume(mut c, s)
+                                    })
+                                    v.row("volume_bottom_pad", ui.Box.fixed(76.0, 0.0)) { mut _v => {} }
+                                }
+                                v.text_box("volume_value", macamp.volume_of(s), ui.Sizing.Fixed { pt: 76.0 }, ui.Sizing.Fixed { pt: 8.0 }, readout_style)
                             }
                             v.spacer("volume_right", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 20.0 })
                         }
                     }
                 }
-                v.spacer("right_edge", ui.Sizing.Fixed { pt: 5.0 }, ui.Sizing.Fixed { pt: 62.0 })
+                v.spacer("right_edge", ui.Sizing.Fixed { pt: 5.0 }, ui.Sizing.Fixed { pt: 64.0 })
             }
-            v.row("transport_gap", ui.Box.fixed(275.0, 4.0)) { mut _v => {} }
+            v.row("transport_gap", ui.Box.fixed(275.0, 0.0)) { mut _v => {} }
             v.row("transport", ui.Box.fixed(275.0, 24.0)) { mut v =>
-                v.spacer("transport_left", ui.Sizing.Fixed { pt: 16.0 }, ui.Sizing.Fixed { pt: 24.0 })
-                v.button_box("prev", "<<", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Prev)
-                v.button_box("play", "PLAY", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.PlayPause)
-                v.button_box("pause", "PAUSE", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Pause)
-                v.button_box("stop", "STOP", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Stop)
-                v.button_box("next", ">>", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Next)
-                v.spacer("transport_mid", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 24.0 })
-                v.button_box("eq", "EQ", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Eq)
-                v.button_box("pl", "PL", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Pl)
-                v.button_box("shuf", "SHUF", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Shuffle)
-                v.button_box("rep", "REP", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Repeat)
-                v.spacer("transport_before_add", ui.Sizing.Fixed { pt: 13.0 }, ui.Sizing.Fixed { pt: 24.0 })
-                v.button_box("add", "ADD", ui.Sizing.Fixed { pt: 20.0 }, ui.Sizing.Fixed { pt: 20.0 }, small_button_style, Msg.Add)
+                v.spacer("transport_left", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 24.0 })
+                if s.tracks.is_empty() || !s.playlist.can_previous() {
+                    macamp.disabled_button(mut v, "prev_disabled", "<<", 24.0, 24.0, disabled_button_style)
+                } else {
+                    v.button_box("prev", "<<", ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Prev)
+                }
+                if s.tracks.is_empty() {
+                    macamp.disabled_button(mut v, "play_disabled", "PLAY", 28.0, 24.0, disabled_button_style)
+                } else {
+                    v.button_box("play", "PLAY", ui.Sizing.Fixed { pt: 28.0 }, ui.Sizing.Fixed { pt: 24.0 }, if s.playing { active_button_style } else { button_style }, Msg.Play)
+                }
+                if s.tracks.is_empty() {
+                    macamp.disabled_button(mut v, "pause_disabled", "PAUSE", 28.0, 24.0, disabled_button_style)
+                } else {
+                    v.button_box("pause", "PAUSE", ui.Sizing.Fixed { pt: 28.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Pause)
+                }
+                if s.tracks.is_empty() {
+                    macamp.disabled_button(mut v, "stop_disabled", "STOP", 24.0, 24.0, disabled_button_style)
+                } else {
+                    v.button_box("stop", "STOP", ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 24.0 }, if s.loading { active_button_style } else { button_style }, Msg.Stop)
+                }
+                if s.tracks.is_empty() || !s.playlist.can_next() {
+                    macamp.disabled_button(mut v, "next_disabled", ">>", 24.0, 24.0, disabled_button_style)
+                } else {
+                    v.button_box("next", ">>", ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 24.0 }, button_style, Msg.Next)
+                }
+                v.spacer("transport_mid", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 24.0 })
+                v.button_box("eq", if s.eq_on { "EQ*" } else { "EQ" }, ui.Sizing.Fixed { pt: 28.0 }, ui.Sizing.Fixed { pt: 24.0 }, if s.eq_on { active_button_style } else { small_button_style }, Msg.Eq)
+                v.button_box("pl", if s.pl_on { "PL*" } else { "PL" }, ui.Sizing.Fixed { pt: 28.0 }, ui.Sizing.Fixed { pt: 24.0 }, if s.pl_on { active_button_style } else { small_button_style }, Msg.Pl)
+                v.button_box("shuf", if s.shuffle { "SHUF*" } else { "SHUF" }, ui.Sizing.Fixed { pt: 28.0 }, ui.Sizing.Fixed { pt: 24.0 }, if s.shuffle { active_button_style } else { small_button_style }, Msg.Shuffle)
+                v.button_box("rep", if s.repeat { "REP*" } else { "REP" }, ui.Sizing.Fixed { pt: 28.0 }, ui.Sizing.Fixed { pt: 24.0 }, if s.repeat { active_button_style } else { small_button_style }, Msg.Repeat)
+                v.spacer("transport_before_add", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 24.0 })
+                v.button_box("add", "ADD", ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 24.0 }, if s.tracks.is_empty() { active_button_style } else { small_button_style }, Msg.PickFiles)
                 v.spacer("transport_right", ui.Sizing.Fixed { pt: 5.0 }, ui.Sizing.Fixed { pt: 24.0 })
             }
             v.row("bottom", ui.Box.fixed(275.0, 4.0)) { mut _v => {} }
         }
         macamp.eq_panel(s, mut v)
         macamp.pl_panel(s, mut v)
-        v.key(ui.KeyIn.Space, ui.Mods {}, Msg.PlayPause)
-        v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Seek { delta_ms: -5000i64 })
-        v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Seek { delta_ms: 5000i64 })
-        v.key(ui.KeyIn.Up, ui.Mods {}, Msg.VolUp)
-        v.key(ui.KeyIn.Down, ui.Mods {}, Msg.VolDown)
-        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
-        v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
-        v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
-        v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
-        v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
-        v.key(ui.KeyIn.Char { ch: 50u32 }, ui.Mods {}, Msg.VisualMode { mode: .Scope })
-        v.key(ui.KeyIn.Char { ch: 51u32 }, ui.Mods {}, Msg.VisualMode { mode: .Wave })
-        v.key(ui.KeyIn.Char { ch: 52u32 }, ui.Mods {}, Msg.VisualMode { mode: .Plasma })
-        v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        macamp.help_panel(s, mut v)
+        macamp.path_panel(s, mut v)
+        macamp.error_panel(s, mut v)
+        if !s.entering && !s.help_on && !s.eq_on && !s.pl_on && s.err == "" {
+            v.key(ui.KeyIn.Space, ui.Mods {}, Msg.PlayPause)
+            v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Seek { delta_ms: -5000i64 })
+            v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Seek { delta_ms: 5000i64 })
+            v.key(ui.KeyIn.Up, ui.Mods {}, Msg.VolUp)
+            v.key(ui.KeyIn.Down, ui.Mods {}, Msg.VolDown)
+            v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
+            v.key(ui.KeyIn.Delete, ui.Mods {}, Msg.Remove)
+            v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
+            v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
+            v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
+            v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
+            v.key(ui.KeyIn.Char { ch: 50u32 }, ui.Mods {}, Msg.VisualMode { mode: .Scope })
+            v.key(ui.KeyIn.Char { ch: 51u32 }, ui.Mods {}, Msg.VisualMode { mode: .Wave })
+            v.key(ui.KeyIn.Char { ch: 52u32 }, ui.Mods {}, Msg.VisualMode { mode: .Plasma })
+            v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+            v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+            v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
+        }
     }
 }

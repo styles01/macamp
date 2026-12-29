@@ -5,6 +5,11 @@ const PRESET_OPTIONS: [str; 12] = [
     "Rock", "Electronic", "Acoustic", "Classical", "Podcast", "Night",
 ]
 
+priv fn snap_db(value: f64) -> f64 {
+    if value >= 0.0 { (value + 0.5).to_i64().to_f64() }
+    else { (value - 0.5).to_i64().to_f64() }
+}
+
 priv fn eq_frequency(ix: u64) -> str {
     match ix {
         0u64 => "31"
@@ -22,79 +27,414 @@ priv fn eq_frequency(ix: u64) -> str {
 }
 
 pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
-    if !s.eq_on { return }
+    if !s.eq_on || s.err != "" { return }
     let chrome = ui.Color.srgb(43u8, 43u8, 60u8, 1.0)
     let rim = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
     let green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
-    let panel = v.style(ui.Style.plain()
-        .with_bg(chrome).with_border(1.0, rim).with_pad_all(4.0))
+    let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+    let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    let overlay = v.style(ui.Style {
+        overlay: true
+        blocks_input: true
+        bg: .Some(chrome)
+        border_w: 1.0
+        border: .Some(rim)
+        pad: ui.Insets.all(4.0)
+    })
     let label = v.style(ui.Style.plain()
         .with_color(green).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
-    v.col("eq_panel", ui.Box.fixed(275.0, 116.0).with_style(panel)) { mut v =>
-        v.row("eq_header", ui.Box.fixed(275.0, 20.0)) { mut v =>
-            v.text("eq_title", "EQUALIZER", label)
-            v.spacer("eq_header_gap", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 20.0 })
-            v.button("eq_bypass", if s.eq_enabled { "ON" } else { "OFF" }, Msg.EqEnabled)
-            v.button("eq_close", "EQ", Msg.Eq)
-        }
-        v.row("eq_controls", ui.Box.fixed(275.0, 34.0)) { mut v =>
-            v.col("eq_preamp", ui.Box.fixed(110.0, 34.0)) { mut v =>
-                ui.kit.slider(mut v, "eq_preamp_slider", "PRE", s.preamp.to_f32(),
-                    ui.kit.SliderSpec { min: -12.0, max: 12.0, step: 1.0, width: 100.0 },
-                    ui.tokens.Theme.Dark, |value: f32| Msg.Preamp { db: value.to_f64() })
+    let active = v.style(ui.Style {
+        bg: .Some(green)
+        border_w: 1.0
+        border: .Some(white)
+        pad: ui.Insets.all(1.0)
+        color: .Some(black)
+        font: ui.Font.sized(8.0, ui.FACE_MONO)
+    })
+    let inactive = v.style(ui.Style {
+        bg: .Some(chrome)
+        border_w: 1.0
+        border: .Some(rim)
+        pad: ui.Insets.all(1.0)
+        color: .Some(white)
+        font: ui.Font.sized(8.0, ui.FACE_MONO)
+    })
+    v.col("eq_panel", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
+        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+        v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
+        v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
+        v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
+        v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
+        v.col("eq_content", ui.Box.fixed(265.0, 106.0)) { mut v =>
+            v.row("eq_header", ui.Box.fixed(265.0, 20.0)) { mut v =>
+                v.text("eq_title", "EQUALIZER dB", label)
+                v.spacer("eq_header_gap", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 20.0 })
+                v.button_box("eq_bypass", if s.eq_enabled { "EQ ON" } else { "EQ OFF" }, ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 20.0 }, if s.eq_enabled { active } else { inactive }, Msg.EqEnabled)
+                v.button_box("eq_close", "CLOSE", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 20.0 }, inactive, Msg.Eq)
             }
-            ui.kit.select(mut v, "eq_preset", "PRESET", PRESET_OPTIONS, .Some(s.preset),
-                s.preset_menu, ui.tokens.Theme.Dark, Msg.PresetMenu { open: !s.preset_menu },
-                |ix: u64| Msg.Preset { ix: ix })
-        }
-        v.row("eq_bands", ui.Box.row(1.0)) { mut v =>
-            loop (i: u64 = 0u64) {
-                if i >= 10u64 { break }
-                let db = s.eq[i.to_u32()]
-                v.col("eq_band_col_${i}", ui.Box.fixed(25.0, 44.0)) { mut v =>
-                    ui.kit.slider(mut v, "eq_band_${i}", macamp.eq_frequency(i), db.to_f32(),
-                        ui.kit.SliderSpec { min: -12.0, max: 12.0, step: 1.0, width: 22.0 },
-                        ui.tokens.Theme.Dark, |value: f32| Msg.Band { ix: i, db: value.to_f64() })
-                    v.text("eq_freq_${i}", macamp.eq_frequency(i), label)
+            v.row("eq_controls", ui.Box.fixed(265.0, 44.0)) { mut v =>
+                v.col("eq_preamp", ui.Box.fixed(25.0, 44.0)) { mut v =>
+                    v.canvas("eq_preamp_slider", ui.Size { w: 22.0, h: 22.0 }, |mut c, _t| {
+                        macamp.paint_eq_slider(mut c, s.preamp, s.eq_enabled)
+                    })
+                    if s.eq_enabled {
+                        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                            if ev.kind is .Cancel { .None }
+                            else {
+                                let ratio = std.num.clamp(ev.ratio_y(), 0.0, 1.0).to_f64()
+                                .Some(Msg.Preamp { db: snap_db(12.0 - ratio * 24.0) })
+                            }
+                        })
+                    }
+                    v.text_box("eq_preamp_db", macamp.db_of(s.preamp), ui.Sizing.Fixed { pt: 25.0 }, ui.Sizing.Fixed { pt: 10.0 }, label)
+                    v.text_box("eq_preamp_label", "PRE", ui.Sizing.Fixed { pt: 25.0 }, ui.Sizing.Fixed { pt: 10.0 }, label)
                 }
-                continue(i + 1u64)
+                v.spacer("eq_preamp_gap", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 44.0 })
+                ui.kit.select(mut v, "eq_preset", "PRESET", PRESET_OPTIONS, .Some(s.preset),
+                    s.preset_menu, ui.tokens.Theme.Dark, Msg.PresetMenu { open: !s.preset_menu },
+                    |ix: u64| Msg.Preset { ix: ix })
+            }
+            v.row("eq_bands", ui.Box.fixed(265.0, 42.0)) { mut v =>
+                loop (i: u64 = 0u64) {
+                    if i >= 10u64 { break }
+                    let db = s.eq[i.to_u32()]
+                    v.col("eq_band_col_${i}", ui.Box.fixed(26.0, 42.0)) { mut v =>
+                        v.canvas("eq_band_${i}", ui.Size { w: 22.0, h: 22.0 }, |mut c, _t| {
+                            macamp.paint_eq_slider(mut c, db, s.eq_enabled)
+                        })
+                        if s.eq_enabled {
+                            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                                if ev.kind is .Cancel { .None }
+                                else {
+                                    let ratio = std.num.clamp(ev.ratio_y(), 0.0, 1.0).to_f64()
+                                    .Some(Msg.Band { ix: i, db: snap_db(12.0 - ratio * 24.0) })
+                                }
+                            })
+                        }
+                        v.text_box("eq_db_${i}", macamp.db_of(db), ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 10.0 }, label)
+                        v.text_box("eq_freq_${i}", macamp.eq_frequency(i), ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 10.0 }, label)
+                    }
+                    continue(i + 1u64)
+                }
             }
         }
     }
 }
 
 pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
-    if !s.pl_on { return }
+    if !s.pl_on || s.err != "" { return }
     let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
     let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
     let blue = ui.Color.srgb(0u8, 0u8, 188u8, 1.0)
     let gray = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
-    let panel = v.style(ui.Style.plain()
-        .with_bg(black).with_border(1.0, gray).with_pad_all(4.0))
+    let chrome = ui.Color.srgb(43u8, 43u8, 60u8, 1.0)
+    let overlay = v.style(ui.Style {
+        overlay: true
+        blocks_input: true
+        bg: .Some(black)
+        border_w: 1.0
+        border: .Some(gray)
+        pad: ui.Insets.all(4.0)
+    })
     let label = v.style(ui.Style.plain()
         .with_color(white).with_font(ui.Font.sized(10.0, ui.FACE_MONO)))
-    v.col("pl_panel", ui.Box.fixed(275.0, 116.0).with_style(panel)) { mut v =>
-        v.row("pl_header", ui.Box.row(4.0)) { mut v =>
-            v.text("pl_title", "PLAYLIST", label)
-            v.button("pl_add", "ADD", Msg.Add)
-            v.button("pl_rem", "REM", Msg.Remove)
-            v.button("pl_close", "PL", Msg.Pl)
-        }
-        v.scroll("pl_tracks", ui.Box.fixed(267.0, 82.0)) { mut v =>
-            loop (i: u64 = 0u64) {
-                if i >= s.tracks.len() { break }
-                let name = s.tracks.get_view(i)
-                if name is .Some(n) {
-                    let selected = i == s.ix
-                    let row_style = v.style(ui.Style.plain()
-                        .with_bg(if selected { blue } else { black })
-                        .with_color(white)
-                        .with_font(ui.Font.sized(10.0, ui.FACE_MONO)))
-                    v.text_box("track_${i}", n, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 }, row_style)
-                    v.on_click(Msg.Select { ix: i })
+    let button = v.style(ui.Style.plain()
+        .with_bg(chrome).with_border(1.0, gray).with_color(white)
+        .with_hover_bg(ui.Color.srgb(70u8, 70u8, 90u8, 1.0))
+        .with_pressed_bg(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
+        .with_hover_border(white).with_pressed_border(blue)
+        .with_hover_color(white).with_pressed_color(black)
+        .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+    let disabled = v.style(ui.Style {
+        bg: .Some(chrome)
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(120u8, 120u8, 140u8, 1.0))
+        pad: ui.Insets.all(1.0)
+        color: .Some(ui.Color.srgb(120u8, 120u8, 140u8, 1.0))
+        font: ui.Font.sized(8.0, ui.FACE_MONO)
+        opacity: 1.0
+    })
+    v.col("pl_panel", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
+        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+        v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
+        v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
+        v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
+        v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
+        v.key(ui.KeyIn.Delete, ui.Mods {}, Msg.Remove)
+        v.key(ui.KeyIn.Up, ui.Mods {}, Msg.PlaylistUp)
+        v.key(ui.KeyIn.Down, ui.Mods {}, Msg.PlaylistDown)
+        v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.PlaylistEnter)
+        v.col("pl_content", ui.Box.fixed(265.0, 106.0)) { mut v =>
+            v.row("pl_header", ui.Box.fixed(265.0, 20.0)) { mut v =>
+                v.text("pl_title", "PLAYLIST", label)
+            }
+            v.col("pl_tracks_viewport", ui.Box.fixed(265.0, 66.0)) { mut v =>
+                v.scroll("pl_tracks", ui.Box.fixed(265.0, 66.0)) { mut v =>
+                    if s.tracks.is_empty() {
+                        v.button_box("pl_empty_add", "ADD FILES TO BEGIN", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 20.0 }, button, Msg.PickFiles)
+                    } else {
+                        let first = s.playlist.first_visible()
+                        let end = s.playlist.visible_end()
+                        loop (i: u64 = first) {
+                            if i >= end || i >= s.tracks.len() { break }
+                            let name = s.tracks.get_view(i)
+                            if name is .Some(n) {
+                                let selected = i == s.ix
+                                let row_bg = if selected {
+                                    if s.playlist_focus { blue } else { gray }
+                                } else { black }
+                                let row_style = v.style(ui.Style.plain()
+                                    .with_bg(row_bg)
+                                    .with_color(white)
+                                    .with_font(ui.Font.sized(10.0, ui.FACE_MONO)))
+                                v.text_box("track_${i}", macamp.file_label("${n}"), ui.Sizing.Fill, ui.Sizing.Fixed { pt: 20.0 }, row_style)
+                                v.on_input({ move ev =>
+                                    match ev.kind {
+                                        .Down { clicks } => {
+                                            if clicks >= 2u32 { .Send(Msg.PlayTrack { ix: i }) }
+                                            else { .Send(Msg.Select { ix: i }) }
+                                        }
+                                        _ => .Pass
+                                    }
+                                })
+                            }
+                            continue(i + 1u64)
+                        }
+                    }
                 }
-                continue(i + 1u64)
+            }
+            // The row window has no implicit Scroll range. Consume wheel input
+            // here and use the existing playlist messages to advance that window.
+            v.on_input({ move ev =>
+                match ev.kind {
+                    .Wheel { dy: d, .. } => {
+                        if d > 0.0 { .Send(Msg.PlaylistDown) }
+                        else if d < 0.0 { .Send(Msg.PlaylistUp) }
+                        else { .Pass }
+                    }
+                    _ => .Pass
+                }
+            })
+            v.row("pl_bottom", ui.Box.fixed(265.0, 20.0)) { mut v =>
+                v.button_box("pl_add", "ADD", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 20.0 }, button, Msg.PickFiles)
+                if s.tracks.is_empty() {
+                    macamp.disabled_button(mut v, "pl_rem_disabled", "REM", 40.0, 20.0, disabled)
+                } else {
+                    v.button_box("pl_rem", "REM", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 20.0 }, button, Msg.Remove)
+                }
+                v.button_box("pl_close", "CLOSE", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 20.0 }, button, Msg.Pl)
+                v.spacer("pl_bottom_gap", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 20.0 })
             }
         }
+    }
+}
+
+pub fn path_panel(s: State, mut v: ui.View<Msg>) {
+    if !s.entering || s.err != "" { return }
+    let chrome = ui.Color.srgb(43u8, 43u8, 60u8, 1.0)
+    let rim = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
+    let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+    let green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
+    let overlay = v.style(ui.Style {
+        overlay: true
+        blocks_input: true
+        bg: .Some(ui.Color.srgb(20u8, 20u8, 31u8, 1.0))
+    })
+    let panel = v.style(ui.Style.plain()
+        .with_bg(chrome).with_border(1.0, rim).with_pad_all(4.0))
+    let label = v.style(ui.Style.plain()
+        .with_color(white).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+    let error_label = v.style(ui.Style.plain()
+        .with_color(ui.Color.srgb(255u8, 80u8, 80u8, 1.0)).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+    let button = v.style(ui.Style.plain()
+        .with_bg(chrome).with_border(1.0, rim).with_color(white)
+        .with_hover_bg(ui.Color.srgb(70u8, 70u8, 90u8, 1.0))
+        .with_pressed_bg(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
+        .with_hover_border(white).with_pressed_border(rim)
+        .with_hover_color(white).with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
+        .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+    let open_button = v.style(ui.Style.plain()
+        .with_bg(ui.Color.srgb(0u8, 180u8, 0u8, 1.0)).with_border(1.0, white)
+        .with_hover_bg(ui.Color.srgb(0u8, 220u8, 0u8, 1.0))
+        .with_pressed_bg(ui.Color.srgb(0u8, 140u8, 0u8, 1.0))
+        .with_hover_border(white).with_pressed_border(white)
+        .with_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
+        .with_hover_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
+        .with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
+        .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+    let disabled_button = v.style(ui.Style {
+        bg: .Some(chrome)
+        border_w: 1.0
+        border: .Some(rim)
+        pad: ui.Insets.all(1.0)
+        color: .Some(white)
+        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Center)
+        opacity: 0.7
+    })
+    let field_style = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
+        border_w: 1.0
+        border: .Some(rim)
+        pressed_border: .Some(green)
+        pad: ui.Insets.all(2.0)
+        color: .Some(white)
+        font: ui.Font.sized(10.0, ui.FACE_MONO)
+    })
+    let error_field_style = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(255u8, 80u8, 80u8, 1.0))
+        pressed_border: .Some(green)
+        pad: ui.Insets.all(2.0)
+        color: .Some(white)
+        font: ui.Font.sized(10.0, ui.FACE_MONO)
+    })
+    v.col("path_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
+        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+        v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        v.col("path_top", ui.Box.fixed(275.0, 28.0)) { mut v =>
+            v.spacer("path_top_pad", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 4.0 })
+            v.row("path_hint_row", ui.Box.fixed(275.0, 10.0)) { mut v =>
+                v.spacer("path_hint_left", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.text_box("path_hint", "ABSOLUTE PATH  ENTER OPEN  ESC CANCEL", ui.Sizing.Fixed { pt: 267.0 }, ui.Sizing.Fixed { pt: 10.0 }, label)
+                v.spacer("path_hint_right", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 10.0 })
+            }
+            v.spacer("path_top_tail", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 14.0 })
+        }
+        v.row("path_row", ui.Box.fixed(275.0, 64.0)) { mut v =>
+            v.spacer("path_left", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 64.0 })
+            v.col("path_panel", ui.Box.fixed(195.0, 64.0).with_style(panel)) { mut v =>
+                v.text_box("path_title", if s.entry_invalid && s.entry_error != "" { s.entry_error.clone() } else if s.err == "" { "OPEN FILE" } else { "INVALID PATH" }, ui.Sizing.Fixed { pt: 179.0 }, ui.Sizing.Fixed { pt: 10.0 }, if s.entry_invalid || s.err != "" { error_label } else { label })
+                v.field("path_input", "PATH", s.entry,
+                    ui.FieldSpec { w: .Fixed(179.0), h: .Fixed(20.0), font: .Some(ui.Font.sized(10.0, ui.FACE_MONO)), style: if s.entry_invalid { error_field_style } else { field_style } },
+                    { move text => Msg.Entry { text: text } })
+                v.on_key(ui.KeyIn.Enter, ui.Mods {}, Msg.Path { text: s.entry.clone() })
+                v.row("path_buttons", ui.Box.fixed(187.0, 20.0)) { mut v =>
+                    if s.entry == "" || s.err != "" || s.entry_invalid {
+                        macamp.disabled_button(mut v, "path_open_disabled", "OPEN", 80.0, 20.0, disabled_button)
+                    } else {
+                        v.button_box("path_open", "OPEN", ui.Sizing.Fixed { pt: 80.0 }, ui.Sizing.Fixed { pt: 20.0 }, open_button, Msg.Path { text: s.entry.clone() })
+                    }
+                    v.spacer("path_button_gap", ui.Sizing.Fixed { pt: 19.0 }, ui.Sizing.Fixed { pt: 20.0 })
+                    v.button_box("path_cancel", "CANCEL", ui.Sizing.Fixed { pt: 80.0 }, ui.Sizing.Fixed { pt: 20.0 }, button, Msg.Escape)
+                }
+            }
+            v.spacer("path_right", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 64.0 })
+        }
+        v.row("path_bottom", ui.Box.fixed(275.0, 24.0)) { mut _v => {} }
+    }
+}
+
+pub fn help_panel(s: State, mut v: ui.View<Msg>) {
+    if !s.help_on || s.err != "" { return }
+    let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+    let green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
+    let rim = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
+    let overlay = v.style(ui.Style {
+        overlay: true
+        blocks_input: true
+        bg: .Some(ui.Color.srgb(20u8, 20u8, 31u8, 1.0))
+        border_w: 1.0
+        border: .Some(rim)
+        pad: ui.Insets.all(4.0)
+    })
+    let label = v.style(ui.Style.plain()
+        .with_color(white).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+    let title = v.style(ui.Style.plain()
+        .with_color(green).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+    let button = v.style(ui.Style.plain()
+        .with_bg(ui.Color.srgb(43u8, 43u8, 60u8, 1.0)).with_border(1.0, rim)
+        .with_hover_bg(ui.Color.srgb(70u8, 70u8, 90u8, 1.0))
+        .with_pressed_bg(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
+        .with_hover_border(white).with_pressed_border(rim)
+        .with_color(white).with_hover_color(white)
+        .with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
+        .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+    v.col("help_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
+        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+        v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
+        v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
+        v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
+        v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
+        v.col("help_content", ui.Box.fixed(265.0, 106.0)) { mut v =>
+            v.row("help_header", ui.Box.fixed(265.0, 20.0)) { mut v =>
+                v.text("help_title", "HELP", title)
+                v.spacer("help_header_gap", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 20.0 })
+                v.button_box("help_close", "CLOSE", ui.Sizing.Fixed { pt: 60.0 }, ui.Sizing.Fixed { pt: 20.0 }, button, Msg.Escape)
+            }
+            v.row("help_line_1", ui.Box.fixed(265.0, 12.0)) { mut v =>
+                v.text_box("help_text_1", "SPACE play/pause  LEFT/RIGHT seek  UP/DOWN vol", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, label)
+            }
+            v.row("help_line_2", ui.Box.fixed(265.0, 12.0)) { mut v =>
+                v.text_box("help_text_2", "E EQ  L playlist  ? help  * = ON", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, label)
+            }
+            v.row("help_line_3", ui.Box.fixed(265.0, 12.0)) { mut v =>
+                v.text_box("help_text_3", "1 Bars  2 Scope  3 Wave  4 Plasma", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, label)
+            }
+            v.row("help_line_4", ui.Box.fixed(265.0, 12.0)) { mut v =>
+                v.text_box("help_text_4", "ADD browse  CMD+P path  DELETE remove", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, label)
+            }
+            v.row("help_line_5", ui.Box.fixed(265.0, 12.0)) { mut v =>
+                v.text_box("help_text_5", "Click viz/mute; SHUF/REP; double-click plays", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, label)
+            }
+            v.row("help_line_6", ui.Box.fixed(265.0, 12.0)) { mut v =>
+                v.text_box("help_text_6", "CMD+W close  CMD+Q quit  ESC dismiss", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, label)
+            }
+            v.row("help_bottom", ui.Box.fixed(265.0, 14.0)) { mut _v => {} }
+        }
+    }
+}
+
+pub fn error_panel(s: State, mut v: ui.View<Msg>) {
+    if s.err == "" { return }
+    let chrome = ui.Color.srgb(43u8, 43u8, 60u8, 1.0)
+    let rim = ui.Color.srgb(168u8, 168u8, 188u8, 1.0)
+    let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+    let red = ui.Color.srgb(255u8, 80u8, 80u8, 1.0)
+    let overlay = v.style(ui.Style {
+        overlay: true
+        blocks_input: true
+        bg: .Some(ui.Color.srgb(20u8, 20u8, 31u8, 1.0))
+    })
+    let panel = v.style(ui.Style.plain()
+        .with_bg(chrome).with_border(1.0, rim).with_pad_all(4.0))
+    let label = v.style(ui.Style.plain()
+        .with_color(white).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+    let title = v.style(ui.Style.plain()
+        .with_color(red).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+    let button = v.style(ui.Style.plain()
+        .with_bg(chrome).with_border(1.0, rim).with_color(white)
+        .with_hover_bg(ui.Color.srgb(70u8, 70u8, 90u8, 1.0))
+        .with_pressed_bg(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
+        .with_hover_border(white).with_pressed_border(rim)
+        .with_hover_color(white).with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
+        .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+    v.col("error_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.DismissError)
+        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+        v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        v.row("error_top", ui.Box.fixed(275.0, 20.0)) { mut _v => {} }
+        v.row("error_row", ui.Box.fixed(275.0, 80.0)) { mut v =>
+            v.spacer("error_left", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 80.0 })
+            v.col("error_panel", ui.Box.fixed(195.0, 80.0).with_style(panel)) { mut v =>
+                v.text_box("error_title", "ERROR", ui.Sizing.Fixed { pt: 179.0 }, ui.Sizing.Fixed { pt: 10.0 }, title)
+                v.scroll("error_text_scroll", ui.Box.fixed(179.0, 42.0)) { mut v =>
+                    v.text("error_text", s.err.clone(), label)
+                }
+                v.row("error_buttons", ui.Box.fixed(187.0, 20.0)) { mut v =>
+                    v.button_box("error_dismiss", "DISMISS", ui.Sizing.Fixed { pt: 80.0 }, ui.Sizing.Fixed { pt: 20.0 }, button, Msg.DismissError)
+                    v.spacer("error_button_gap", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 20.0 })
+                }
+            }
+            v.spacer("error_right", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 80.0 })
+        }
+        v.row("error_bottom", ui.Box.fixed(275.0, 16.0)) { mut _v => {} }
     }
 }

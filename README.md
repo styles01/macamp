@@ -37,13 +37,13 @@ Current packaging: `packaging/MacAMP.app` is a verified wrapped macOS app with a
 | Mute | `250,40,20×20` | `500,80,40×40` | visible label `MUTE`; toggles mute; disjoint from volume hit rect and ADD |
 | `<<` / `PLAY` / `PAUSE` / `STOP` / `>>` | `16,88,23×24`; `39,88,23×24`; `62,88,23×24`; `85,88,23×24`; `108,88,23×24` | `32,176,46×48`; `78,176,46×48`; `124,176,46×48`; `170,176,46×48`; `216,176,46×48` | transport buttons; each `46×48 physical px` at 2×, meeting the 40 physical px minimum hit height |
 | `EQ` / `PL` / `SHUFFLE` / `REPEAT` | `145,88,23×24`; `170,88,23×24`; `195,88,23×24`; `220,88,23×24` | `290,176,46×48`; `340,176,46×48`; `390,176,46×48`; `440,176,46×48` | panel and mode buttons |
-| `ADD` | `250,88,20×20` | `500,176,40×40` | visible label `ADD`; opens the modal path-entry overlay |
+| `ADD` | `250,88,20×20` | `500,176,40×40` | visible label `ADD`; opens the native multi-select file picker |
 | Playlist panel (alternate view) | `0,0,275×116` | `0,0,550×232` | `#000000` background, focused selection `#0000bc`, unfocused `#5a5a6e`, text `#ffffff` |
 | Playlist list | `14,22,225×76` | `28,44,450×152` | row height `14 pt`; wheel scroll, double-click plays, Delete removes |
 | Playlist scrollbar | `239,22,8×76` | `478,44,16×152` | width `8 pt` |
-| Playlist `ADD` | `14,100,40×12` | `28,200,80×24` | visible label `ADD`; adds an entry |
+| Playlist `ADD` | `14,100,40×12` | `28,200,80×24` | visible label `ADD`; opens the native multi-select file picker |
 | Playlist `REM` | `58,100,40×12` | `116,200,80×24` | visible label `REM`; removes the selected entry |
-| Path-entry overlay | `40,32,195×52` | `80,64,390×104` | modal; underlying controls are disabled while open |
+| Path-entry overlay (CMD+P fallback) | `40,32,195×52` | `80,64,390×104` | modal; underlying controls are disabled while open |
 | Path input | `48,40,179×20` | `96,80,358×40` | type an absolute path; Enter loads |
 | Path Open | `48,64,80×12` | `96,128,160×24` | loads the entered path |
 | Path Cancel | `147,64,80×12` | `294,128,160×24` | dismisses the overlay; Escape does the same |
@@ -56,7 +56,7 @@ Every clickable control shows a pointer cursor and a pressed/active state. Mute,
 
 - **EQ** (toggled by `EQ`): `275 × 116 pt`; EQ ON/bypass + preamp slider (−12..+12 dB); 10 vertical `ui.kit.slider` controls with `SliderSpec { min: -12.0, max: 12.0, step: 1.0 }` at 31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 Hz; thumb `#00ff00`, track `#14141f`; PRESET dropdown: Flat, Bass, Less Bass, Vocal, Treble, Loud, Rock, Electronic, Acoustic, Classical, Podcast, Night.
 - **Playlist** (toggled by `PL`): alternate `0,0,275×116 pt` panel; list, scrollbar, and playlist ADD/REM rects are specified above. Wheel scroll, double-click plays, Delete removes.
-- **Path entry** (opened by the main `ADD`): modal overlay `40,32,195×52 pt`; input `48,40,179×20 pt`; Open `48,64,80×12 pt`; Cancel `147,64,80×12 pt`. Enter or Open loads an absolute path; Escape or Cancel dismisses.
+- **Path entry** (opened by `CMD+P` as the path-entry fallback): modal overlay `40,32,195×52 pt`; input `48,40,179×20 pt`; Open `48,64,80×12 pt`; Cancel `147,64,80×12 pt`. Enter or Open loads an absolute path; Escape or Cancel dismisses.
 
 ## Controls & keybindings
 
@@ -66,9 +66,10 @@ Every clickable control shows a pointer cursor and a pressed/active state. Mute,
 | `PLAY` (`39,88,23×24`), `PAUSE` (`62,88,23×24`), `STOP` (`85,88,23×24`) | play / pause / stop |
 | `EQ` (`145,88,23×24`) / `PL` (`170,88,23×24`) | toggle EQ / playlist panel |
 | `SHUFFLE` (`195,88,23×24`) / `REPEAT` (`220,88,23×24`) | shuffle / repeat |
-| `ADD` (`250,88,20×20`) | open path entry (absolute path, Enter to load) |
-| Playlist `ADD` (`14,100,40×12`) / `REM` (`58,100,40×12`) | add / remove selected playlist entry |
-| Path input (`48,40,179×20`) | type an absolute path |
+| `ADD` (`250,88,20×20`) | open the native multi-select file picker |
+| Playlist `ADD` (`14,100,40×12`) / `REM` (`58,100,40×12`) | open the native multi-select picker / remove selected playlist entry |
+| `CMD+P` | open the path-entry fallback (absolute path, Enter to load) |
+| Path input (`48,40,179×20`) | type an absolute path in the fallback |
 | Path Open (`48,64,80×12`) / Cancel (`147,64,80×12`) | load / dismiss path entry |
 | Mute (`250,40,20×20`) | toggle mute |
 | Volume (`190,64,76×20` hit, visible `190,68,76×12`) | drag to set 0.0–1.0; double-click resets 0.7 |
@@ -86,6 +87,8 @@ Every clickable control shows a pointer cursor and a pressed/active state. Mute,
 | Delete | remove selected playlist entry |
 | Double-click playlist row | play |
 
+The `?` Help overlay summarizes Space play/pause, Left/Right seek, Up/Down volume, E/L EQ/playlist, 1–4 visual modes, ADD native picker, CMD+P path entry, Delete remove, double-click playlist play, spectrum/mute clicks, SHUF/REP toggles, CMD+W/CMD+Q close/quit, and Escape dismissal.
+
 ## Worker protocol & Blood wiring
 
 `Order`: `Load(path)`, `Play`, `Pause`, `Stop`, `Seek(ms)`, `Volume(v)`, `Band(ix, db)`, `Preamp(db)`, `Preset(ix)`, `EqEnabled(on)`, `Quit`.
@@ -97,9 +100,16 @@ Unbounded `std.sync.Channel<Order>` / `Channel<Told>`; `fork { macamp.play_on(..
 
 Blood-side decoding borrowed from `awesamarth/bloodify` `sound` package (MIT), using macOS AudioToolbox FFI for local MP3/AAC/FLAC/WAV; `sound.Eq` DSP in the same worker; `sound.Speaker` output. No `afplay` subprocess.
 
-Input: CLI file args + M3U/PLS parsing (`#EXTINF`, relative paths, UTF-8, CRLF) + in-app path entry. A CLI `.milk` path loads the structural preset parser and visual settings; EEL/HLSL text is retained but not executed. Finder drag-drop is **not** in Phase 1 (no `ui.app` drop API in Blood 0.0.25); revisit via an explicit FFI drop host in a later phase.
+Input: CLI file args + M3U/PLS parsing (`#EXTINF`, relative paths, UTF-8, CRLF) + the native multi-select file picker (ADD) + the `CMD+P` in-app path-entry fallback. A CLI `.milk` path loads the structural preset parser and visual settings; EEL/HLSL text is retained but not executed. Finder drag-drop is **not** in Phase 1 (no `ui.app` drop API in Blood 0.0.25); revisit via an explicit FFI drop host in a later phase.
 
 Plugin contract: `plugins/` is a workspace member with a JSON manifest (`name`, `version`, `entry`, `permissions`), load/unload lifecycle, and `Order`/`Told` extension points. The Spotify adapter is an offline, credential-gated scaffold; no librespot connection or playback is claimed until James supplies credentials and the adapter is wired.
+
+## Remaining blockers
+
+- Native interaction testing is blocked by the locked screen; native picker interaction remains unverified.
+- Spotify credentials and the librespot adapter are not wired.
+- Startup audio rights are unresolved; the original Winamp clip or a cleared substitute is still required.
+- Full EEL/HLSL execution is not implemented; `.milk` text is retained but not executed.
 
 ## Phase roadmap (one at a time)
 

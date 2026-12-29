@@ -16,14 +16,17 @@ pub enum Order {
 
 pub enum Told {
     Position { ms: u64, rate: u64, kbps: u64 }
+    Duration { ms: u64 }
     State { playing: bool }
     Levels { levels: [f64; 20] }
     Wave { wave: [f64; 78] }
+    Ended
     Error { msg: str }
 }
 
 priv struct Rig {
     file: std.Option<sound.File> = .None
+    path: str = ""
     speaker: std.Option<sound.Speaker> = .None
     eq: sound.Eq = sound.Eq.new()
     eq_enabled: bool = true
@@ -87,6 +90,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                 .Quit => { rig.close(); return }
                 .Load { path: p } => {
                     rig.clear()
+                    rig.path = "${p}"
                     let _ = told.try_send(.State { playing: false })
                     let opened: std.Option<sound.File> = try { .Some(sound.File.open("${p}")?) } catch { e => {
                         let _ = told.try_send(.Error { msg: "cannot open file ${p}: $e" })
@@ -107,7 +111,13 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                             continue
                         }
                     }
+                    let duration_ms = sound.File.length(f) * 1000u64 / 44100u64
+                    // Capture metadata while f is still owned locally; moving
+                    // the linear File into the rig must not lose the readouts.
+                    let rate = sound.File.rate(f).to_u64()
+                    let kbps = sound.File.bit_rate(f)
                     rig.put_file(move f)
+                    let _ = told.try_send(.Duration { ms: duration_ms })
                     let old = std.mem.replace(mut rig.speaker, .Some(move s))
                     if move old is .Some(x) { sound.Speaker.close(move x) }
                     if rig.speaker is .Some(sp) {
@@ -117,11 +127,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     }
                     rig.playing = true
                     let _ = told.try_send(.State { playing: true })
-                    if rig.file is .Some(f) {
-                        let rate = sound.File.rate(f).to_u64()
-                        let kbps = sound.File.bit_rate(f)
-                        let _ = told.try_send(.Position { ms: 0, rate: rate, kbps: kbps })
-                    }
+                    let _ = told.try_send(.Position { ms: 0, rate: rate, kbps: kbps })
                 }
                 .Play => {
                     let has_file = rig.file is .Some(_)
@@ -211,7 +217,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     let got: std.Option<u64> = try {
                         .Some(sound.File.read(mut f, mut block.items.slice_mut(0, 4096))?)
                     } catch { e => {
-                        let _ = told.try_send(.Error { msg: "cannot read file: $e" })
+                        let _ = told.try_send(.Error { msg: "cannot read file ${rig.path}: $e" })
                         .None
                     } }
                     let n = match move got {
@@ -225,6 +231,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                         }
                     }
                     let rate = sound.File.rate(f).to_u64()
+                    let rate = if rate == 0u64 { 44100u64 } else { rate }
                     let kbps = sound.File.bit_rate(f)
                     let length = sound.File.length(f)
                     rig.put_file(move f)
@@ -238,6 +245,11 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                             kbps: kbps,
                         })
                         let _ = told.try_send(.State { playing: false })
+                        let heard = if rig.speaker is .Some(sp) { sound.Speaker.heard(sp) } else { 0u64 }
+                        if rig.origin + heard < length {
+                            std.tasks.sleep(std.time.Duration { ns: 250_000_000 }) ?? {}
+                        }
+                        let _ = told.try_send(.Ended)
                         continue
                     }
                     rig.have = n
@@ -245,7 +257,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     if rig.eq_enabled {
                         sound.Eq.process(mut rig.eq, mut block.items.slice_mut(0, n * 2u64))
                     }
-                    let levels = macamp.band_levels(block[..n * 2u64], rate, 0u64)
+                    let levels = macamp.band_levels(block[..n * 2u64], 44100u64, 0u64)
                     let _ = told.try_send(.Levels { levels: levels })
                     let wave = macamp.scope_waveform(block[..n * 2u64], 0u64)
                     let _ = told.try_send(.Wave { wave: wave })
@@ -256,10 +268,11 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     let took = sound.Speaker.write(sp, block[rig.sent * 2u64..rig.have * 2u64])
                     rig.sent += took
                     let heard = sound.Speaker.heard(sp)
-                    let ms = (rig.origin + heard) * 1000u64 / 44100u64
                     if rig.file is .Some(f) {
                         let rate = sound.File.rate(f).to_u64()
+                        let rate = if rate == 0u64 { 44100u64 } else { rate }
                         let kbps = sound.File.bit_rate(f)
+                        let ms = (rig.origin + heard) * 1000u64 / 44100u64
                         let _ = told.try_send(.Position { ms: ms, rate: rate, kbps: kbps })
                     }
                 }
