@@ -1,0 +1,201 @@
+namespace macamp
+
+@derive(Copy, Eq) pub enum Msg {
+    PlayPause, Stop, Next, Prev, Quit, Tick, Select { ix: u64 }, Volume { v: f32 }
+}
+
+pub struct State {
+    tracks: Vec<str> = Vec.new()
+    ix: u64 = 0
+    playing: bool = false
+    volume: f32 = 0.7
+    elapsed: u64 = 0
+    pid: u32 = 0
+}
+
+const LCD_BG: ui.Color = ui.Color.srgb(8, 22, 12, 1.0)
+const LCD_INK: ui.Color = ui.Color.srgb(88, 255, 140, 1.0)
+const LCD_DIM: ui.Color = ui.Color.srgb(30, 110, 60, 1.0)
+const AMBER: ui.Color = ui.Color.srgb(255, 176, 0, 1.0)
+const METAL: ui.Color = ui.Color.srgb(28, 30, 34, 1.0)
+const RIM: ui.Color = ui.Color.srgb(64, 68, 74, 1.0)
+
+fn mmss(sec: u64) -> str {
+    let m = sec / 60u64
+    let s = sec % 60u64
+    "${m}:${s / 10u64}${s % 10u64}"
+}
+
+fn title_of(s: State) -> str {
+    if s.tracks.is_empty() { "NO TRACK LOADED" }
+    else {
+        let p = s.tracks.get_view(s.ix)
+        if p is .Some(v) {
+            let name: str = "${v}"
+            let slash = name.find_from("/", 0u64) catch { _ => 0u64 }
+            let base = if slash > 0u64 { "${name[slash + 1u64..]}" } else { name }
+            base
+        } else { "NO TRACK LOADED" }
+    }
+}
+
+fn kill_child(mut s: State) needs { std.sys.Process } {
+    if s.pid > 0u32 {
+        let cmd = std.sys.command("kill")
+        std.sys.arg(mut cmd, "${s.pid}")
+        let _ = std.sys.Process.run(cmd) ?? std.sys.Output {
+            status: .Unknown, stdout: "", stderr: "", timed_out: false, elapsed_ms: 0
+        }
+        s.pid = 0u32
+    }
+}
+
+fn start_child(mut s: State) needs { std.sys.Process } {
+    kill_child(mut s)
+    let p = s.tracks.get_view(s.ix)
+    if p is .Some(v) {
+        let path: str = "${v}"
+        if path.starts_with("/") {
+            let cmd = std.sys.command("afplay")
+            std.sys.arg(mut cmd, path)
+            let pid = try {
+                let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+                    stdin: .Null, stdout: .Null, stderr: .Null,
+                    own_group: false, reset_sigpipe: true, detached: true
+                })?
+                match std.sys.IoChild.detach(move child) {
+                    .Ok(p) => p
+                    .Err(e) => { std.sys.IoChild.abort(move e.child); 0u32 }
+                }
+            } catch { std.sys.IoError { .. } => 0u32 }
+            s.pid = pid
+        }
+    }
+}
+
+fn spectrum(mut c: ui.canvas.Ctx, t: ui.Time, playing: bool) {
+    let bars: u64 = 24u64
+    let step: f32 = 16.0
+    let base: f32 = 74.0
+    let phase: f64 = (t.ns / 1000000u64).to_f64()
+    loop (i: u64 = 0u64) {
+        if i >= bars { break }
+        let x = 8.0 + (i.to_f64() * step.to_f64()).to_f32()
+        let wave = (phase * (0.004 + (i % 7u64).to_f64() * 0.0007)
+            + (i.to_f64() * 0.7)).sin()
+        let h = if playing {
+            8.0 + (wave * 0.5 + 0.5).to_f32() * (46.0 - (i % 5u64).to_f32() * 5.0)
+        } else { 3.0 + (i % 3u64).to_f32() * 2.0 }
+        let ink = if h > 38.0 { LCD_INK } else { LCD_DIM }
+        let a = ui.canvas.Pt.new(x, base)
+        let b = ui.canvas.Pt.new(x + 11.0, base)
+        let p = ui.canvas.Pt.new(x + 11.0, base - h)
+        let q = ui.canvas.Pt.new(x, base - h)
+        c.tri_solid(a, b, p, ink, 0u32)
+        c.tri_solid(a, p, q, ink, 0u32)
+        continue(i + 1u64)
+    }
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box.fill().with_pad_all(12.0)) { mut v =>
+        let bezel = v.style(ui.Style.plain().with_bg(METAL).with_border(1.0, RIM))
+        v.col("lcd", ui.Box.fixed(460.0, 112.0).with_style(bezel)) { mut v =>
+            v.text("brand", "MACAMP 1.0", v.style(ui.Style.plain()
+                .with_color(AMBER).with_font(ui.Font.sized(13.0, ui.FACE_BOLD))))
+            v.text("title", title_of(s), v.style(ui.Style.plain()
+                .with_color(LCD_INK).with_font(ui.Font.sized(18.0, ui.FACE_MONO))))
+            v.canvas("spectrum", ui.Size { w: 460.0, h: 74.0 }, |mut c: ui.canvas.Ctx, t: ui.Time| {
+                spectrum(mut c, t, s.playing)
+            })
+            let state_txt = if s.playing { "PLAY" } else { "STOP" }
+            v.text("clock", "${mmss(s.elapsed)}  ${state_txt}",
+                v.style(ui.Style.plain().with_color(LCD_INK)
+                    .with_font(ui.Font.sized(12.0, ui.FACE_MONO))))
+        }
+        v.row("transport", ui.Box.row(8.0).with_pad_xy(0.0, 10.0)) { mut v =>
+            v.button("prev", "<<", Msg.Prev)
+            v.button("play", if s.playing { "PAUSE" } else { "PLAY" }, Msg.PlayPause)
+            v.button("stop", "STOP", Msg.Stop)
+            v.button("next", ">>", Msg.Next)
+            ui.kit.slider(mut v, "volume", "VOL", s.volume,
+                ui.kit.SliderSpec { min: 0.0, max: 1.0, step: 0.05, width: 120.0 },
+                ui.tokens.Theme.Dark, |v: f32| Msg.Volume { v: v })
+        }
+        v.scroll("playlist", ui.Box.fill().with_style(bezel)) { mut v =>
+            loop (i: u64 = 0u64) {
+                if i >= s.tracks.len() { break }
+                let name = s.tracks.get_view(i)
+                if name is .Some(n) {
+                    let sel = i == s.ix
+                    let st = v.style(ui.Style.plain()
+                        .with_bg(if sel { LCD_BG } else { METAL })
+                        .with_color(if sel { LCD_INK } else { RIM })
+                        .with_font(ui.Font.sized(12.0, ui.FACE_MONO)))
+                    v.text("track_${i}", n, st)
+                    v.on_click(Msg.Select { ix: i })
+                }
+                continue(i + 1u64)
+            }
+        }
+        v.key(.Space, ui.Mods {}, Msg.PlayPause)
+        v.key(.Escape, ui.Mods {}, Msg.Quit)
+        v.key(.Left, ui.Mods {}, Msg.Prev)
+        v.key(.Right, ui.Mods {}, Msg.Next)
+    }
+}
+
+fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Process } {
+    match move msg {
+        Msg.PlayPause => {
+            s.playing = !s.playing
+            if s.playing { start_child(mut s); cmds.after(std.time.Duration { ns: 1000000000 }, Msg.Tick) }
+            else { kill_child(mut s) }
+        }
+        Msg.Stop => { s.playing = false; s.elapsed = 0u64; kill_child(mut s) }
+        Msg.Next => {
+            if !s.tracks.is_empty() {
+                s.ix = (s.ix + 1u64) % s.tracks.len()
+                s.elapsed = 0u64
+                if s.playing { start_child(mut s) }
+            }
+        }
+        Msg.Prev => {
+            if !s.tracks.is_empty() {
+                s.ix = if s.ix == 0u64 { s.tracks.len() - 1u64 } else { s.ix - 1u64 }
+                s.elapsed = 0u64
+                if s.playing { start_child(mut s) }
+            }
+        }
+        Msg.Select { ix: i } => {
+            s.ix = i
+            s.elapsed = 0u64
+            s.playing = true
+            start_child(mut s)
+            cmds.after(std.time.Duration { ns: 1000000000 }, Msg.Tick)
+        }
+        Msg.Volume { v: vol } => s.volume = vol
+        Msg.Tick => {
+            if s.playing {
+                s.elapsed += 1u64
+                cmds.after(std.time.Duration { ns: 1000000000 }, Msg.Tick)
+            }
+        }
+        Msg.Quit => { kill_child(mut s); cmds.quit() }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Env } {
+    provide { ui.WindowHost } {
+        let s = State {}
+        let args = std.os.args()
+        loop (i: u64 = 1u64) {
+            if i >= args.len() { break }
+            let a = args.get_view(i)
+            if a is .Some(p) { s.tracks.push("${p}") }
+            continue(i + 1u64)
+        }
+        if s.tracks.is_empty() { s.tracks.push("MacAmp Demo — Spectrum Idle") }
+        ui.app.run("MacAmp", 480.0, 320.0, s, draw, on)
+    }
+}

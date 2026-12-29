@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4a4d58"/>
+      <stop offset="0.45" stop-color="#252832"/>
+      <stop offset="1" stop-color="#11141b"/>
+    </linearGradient>
+    <linearGradient id="lcd" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#10251a"/>
+      <stop offset="1" stop-color="#020604"/>
+    </linearGradient>
+    <linearGradient id="button" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#555968"/>
+      <stop offset="1" stop-color="#20232d"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="180" fill="#252832" stroke="#090b10" stroke-width="16"/>
+  <rect x="64" y="64" width="896" height="896" rx="150" fill="none" stroke="#777b8c" stroke-width="4" opacity="0.65"/>
+  <rect x="100" y="100" width="824" height="104" rx="28" fill="#2b2b3c" stroke="#5a5a6e" stroke-width="4"/>
+  <g fill="#8b8fa3">
+    <circle cx="140" cy="152" r="8"/><circle cx="172" cy="152" r="8"/><circle cx="204" cy="152" r="8"/>
+    <circle cx="236" cy="152" r="8"/><circle cx="268" cy="152" r="8"/><circle cx="300" cy="152" r="8"/>
+  </g>
+  <text x="850" y="166" text-anchor="end" font-family="monospace" font-size="30" font-weight="700" fill="#c7c9d4">MACAMP</text>
+  <rect x="100" y="240" width="824" height="360" rx="24" fill="#050b08" stroke="#5a5a6e" stroke-width="8"/>
+  <rect x="120" y="260" width="784" height="320" rx="14" fill="none" stroke="#00ff66" stroke-width="2" opacity="0.35"/>
+  <text x="150" y="340" font-family="monospace" font-size="60" font-weight="700" fill="#00ff66">MACAMP</text>
+  <text x="150" y="405" font-family="monospace" font-size="30" fill="#88ff8c">NO TRACK LOADED</text>
+  <g fill="#00ff66">
+    <rect x="150" y="500" width="24" height="42" rx="4"/>
+    <rect x="190" y="470" width="24" height="72" rx="4"/>
+    <rect x="230" y="450" width="24" height="92" rx="4" fill="#ffff66"/>
+    <rect x="270" y="485" width="24" height="57" rx="4"/>
+    <rect x="310" y="460" width="24" height="82" rx="4"/>
+    <rect x="350" y="510" width="24" height="32" rx="4"/>
+    <rect x="390" y="475" width="24" height="67" rx="4"/>
+    <rect x="430" y="445" width="24" height="97" rx="4" fill="#ffff66"/>
+    <rect x="470" y="490" width="24" height="52" rx="4"/>
+    <rect x="510" y="465" width="24" height="77" rx="4"/>
+    <rect x="550" y="505" width="24" height="37" rx="4"/>
+    <rect x="590" y="480" width="24" height="62" rx="4"/>
+    <rect x="630" y="455" width="24" height="87" rx="4"/>
+    <rect x="670" y="500" width="24" height="42" rx="4"/>
+    <rect x="710" y="470" width="24" height="72" rx="4"/>
+    <rect x="750" y="490" width="24" height="52" rx="4"/>
+    <rect x="790" y="460" width="24" height="82" rx="4"/>
+  </g>
+  <g fill="#3a3e4b" stroke="#777b8c" stroke-width="4">
+    <rect x="100" y="660" width="140" height="100" rx="18"/>
+    <rect x="260" y="660" width="140" height="100" rx="18"/>
+    <rect x="420" y="660" width="140" height="100" rx="18"/>
+    <rect x="580" y="660" width="140" height="100" rx="18"/>
+    <rect x="740" y="660" width="184" height="100" rx="18"/>
+  </g>
+  <g font-family="monospace" font-size="30" font-weight="700" text-anchor="middle" fill="#e6e7ee">
+    <text x="170" y="725">&lt;&lt;</text>
+    <text x="330" y="725">PLAY</text>
+    <text x="490" y="725">STOP</text>
+    <text x="650" y="725">&gt;&gt;</text>
+    <text x="832" y="725">EQ / PL</text>
+  </g>
+  <text x="512" y="850" text-anchor="middle" font-family="monospace" font-size="28" fill="#aeb2c2">NATIVE MACOS PLAYER</text>
+  <rect x="100" y="890" width="824" height="8" rx="4" fill="#00ff66" opacity="0.7"/>
+</svg>

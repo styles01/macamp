@@ -1,0 +1,349 @@
+/// The equalizer: ten bands an octave apart, a preamp, and a limiter behind them. Pure: nothing here
+/// touches the machine. It works in place on interleaved stereo `f32` at 44.1 kHz.
+///
+/// Each band is a bell (Andrew Simper's state-variable form of the RBJ peaking filter), which stays
+/// stable while its gain moves. Gains glide to where they're set, so nothing clicks. When every band
+/// and the preamp rest at 0 dB, samples aren't touched at all.
+namespace sound
+
+/// Frames in a second, for everything in this package.
+pub const RATE: u64 = 44_100
+
+/// The middle of each band, in Hz.
+pub const BANDS: [f64; 10] = [31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
+
+/// How each band is named in an interface.
+pub const BAND_NAMES: [str; 10] = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
+
+/// Bands and preamp go from minus this to plus this, in dB.
+pub const MAX_DB: f64 = 12.0
+
+/// One octave wide.
+priv const Q: f64 = 1.414_213_562_373_095
+
+priv const RATE_F: f64 = 44_100.0
+
+/// Where the limiter holds peaks. Above it a soft knee bends what is left, never past 1.0.
+priv const CEILING: f64 = 0.95
+/// Frames a peak is held before the limiter lets go: longer than half a wave of 31 Hz, so that a
+/// steady bass note isn't bent.
+priv const HOLD: u32 = 1100
+
+/// A value that eases to its target without a jump or a corner (a critically damped spring).
+@derive(Copy)
+priv struct Glide {
+    now: f64 = 0.0
+    speed: f64 = 0.0
+    target: f64 = 0.0
+}
+
+@inline
+priv fn Glide.moving(g: Glide) -> bool { g.now != g.target || g.speed != 0.0 }
+
+/// One frame on. `w` is one over the time constant in frames.
+@inline
+priv fn Glide.step(mut g: Glide, w: f64) {
+    let gap = g.target - g.now
+    if gap.abs() < 0.0001 && g.speed.abs() < 0.000_001 {
+        g.now = g.target
+        g.speed = 0.0
+    } else {
+        g.speed += w * (w * gap - 2.0 * g.speed)
+        g.now += g.speed
+    }
+}
+
+/// 4 ms: a band is where it was set after about 30 ms.
+priv const GAIN_W: f64 = 1.0 / (0.004 * RATE_F)
+/// 2 ms, for switching the limiter in and out.
+priv const DEPTH_W: f64 = 1.0 / (0.002 * RATE_F)
+
+priv struct Bell {
+    db: Glide = Glide {}
+    /// `tan(pi * hz / rate)`
+    g: f64
+    a1: f64 = 0.0
+    a2: f64 = 0.0
+    a3: f64 = 0.0
+    m1: f64 = 0.0
+    l1: f64 = 0.0
+    l2: f64 = 0.0
+    r1: f64 = 0.0
+    r2: f64 = 0.0
+}
+
+@inline
+priv fn Bell.on(b: Bell) -> bool { b.db.moving() || b.db.now != 0.0 }
+
+priv fn Bell.tune(mut b: Bell) {
+    let a = db_to_gain(b.db.now * 0.5)
+    let k = 1.0 / (Q * a)
+    b.a1 = 1.0 / (1.0 + b.g * (b.g + k))
+    b.a2 = b.g * b.a1
+    b.a3 = b.g * b.a2
+    b.m1 = k * (a * a - 1.0)
+}
+
+/// Moves the gain one frame on. A band that arrives at 0 dB forgets its past: its part of the sound
+/// is already nothing by then.
+@inline(never)
+priv fn Bell.glide(mut b: Bell) {
+    b.db.step(GAIN_W)
+    b.tune()
+    if !b.on() {
+        b.l1 = 0.0
+        b.l2 = 0.0
+        b.r1 = 0.0
+        b.r2 = 0.0
+    }
+}
+
+@derive(Copy)
+priv struct Limiter {
+    peak: f64 = 0.0
+    hold: u32 = 0
+    gain: f64 = 1.0
+    /// How much of the limiter is heard: 0 when the equalizer is flat.
+    depth: Glide = Glide {}
+}
+
+/// Straight up to the ceiling, then a curve that nears 1.0.
+@inline
+priv fn soft(x: f64) -> f64 {
+    let size = x.abs()
+    if size <= CEILING { return x }
+    let e = ((size - CEILING) * (-2.0 / (1.0 - CEILING))).exp()
+    let y = CEILING + (1.0 - CEILING) * (1.0 - e) / (1.0 + e)
+    if x < 0.0 { -y } else { y }
+}
+
+@inline
+priv fn clamp_unit(x: f64) -> f64 { if x > 1.0 { 1.0 } else if x < -1.0 { -1.0 } else { x } }
+
+/// The gain for one frame whose louder side is `size`.
+@inline
+priv fn Limiter.ride(mut m: Limiter, size: f64) -> f64 {
+    // A little less counts as the same peak: samples rarely meet a wave at its very top.
+    if size >= m.peak * 0.99 {
+        m.peak = std.f64.max(m.peak, size)
+        m.hold = HOLD
+    } else if m.hold > 0 {
+        m.hold -= 1
+    } else {
+        // Falls by 1/e in 150 ms.
+        m.peak *= 0.999_848_85
+    }
+    let want = if m.peak > CEILING { CEILING / m.peak } else { 1.0 }
+    // 1 ms each way: letting go is slowed by `peak`.
+    m.gain += (want - m.gain) * 0.022_4
+    m.gain
+}
+
+/// The equalizer. Make one for a stream of sound and pass every block through it, in order.
+pub struct Eq {
+    priv pre: Glide
+    /// The preamp as a factor.
+    priv pre_gain: f64
+    priv bells: [Bell; 10]
+    priv limiter: Limiter
+}
+
+/// `10 ^ (db / 20)`
+pub fn db_to_gain(db: f64) -> f64 { (db * 0.115_129_254_649_702_28).exp() }
+
+pub fn gain_to_db(gain: f64) -> f64 { 20.0 * gain.log10() }
+
+priv fn limit_db(db: f64) -> f64 {
+    if db > MAX_DB { MAX_DB } else if db < -MAX_DB { -MAX_DB } else if db.is_nan() { 0.0 } else { db }
+}
+
+/// A flat equalizer.
+pub fn Eq.new() -> Eq {
+    let bells = [
+        bell(0, 0.0), bell(1, 0.0), bell(2, 0.0), bell(3, 0.0), bell(4, 0.0),
+        bell(5, 0.0), bell(6, 0.0), bell(7, 0.0), bell(8, 0.0), bell(9, 0.0),
+    ]
+    Eq { pre: Glide {}, pre_gain: 1.0, bells, limiter: Limiter {} }
+}
+
+/// Band `i` at rest at `db`.
+priv fn bell(i: u64, db: f64) -> Bell {
+    let b = Bell { db: Glide { now: db, target: db }, g: (std.f64.PI * BANDS[i] / RATE_F).tan() }
+    b.tune()
+    b
+}
+
+/// Sets one band, 0 to 9, in dB. It gets there in about 30 ms.
+pub fn Eq.set_band(mut eq: Eq, band: u64, db: f64) { eq.bells[band].db.target = limit_db(db) }
+
+pub fn Eq.band(eq: Eq, band: u64) -> f64 { eq.bells[band].db.target }
+
+/// Sets the gain before the bands, in dB.
+pub fn Eq.set_preamp(mut eq: Eq, db: f64) { eq.pre.target = limit_db(db) }
+
+pub fn Eq.preamp(eq: Eq) -> f64 { eq.pre.target }
+
+pub fn Eq.set_curve(mut eq: Eq, curve: Curve) {
+    eq.set_preamp(curve.preamp)
+    for i in 0..10 { eq.set_band(i, curve.bands[i]) }
+}
+
+pub fn Eq.curve(eq: Eq) -> Curve {
+    let c = Curve { preamp: eq.pre.target, bands: [0.0; 10] }
+    for i in 0..10 { c.bands[i] = eq.bells[i].db.target }
+    c
+}
+
+/// Goes to where it was set at once, and forgets the sound so far. For the start of a new stream.
+pub fn Eq.settle(mut eq: Eq) {
+    eq.pre = Glide { now: eq.pre.target, target: eq.pre.target }
+    eq.pre_gain = db_to_gain(eq.pre.target)
+    let flat = eq.pre.target == 0.0
+    for i in 0..10 {
+        let db = eq.bells[i].db.target
+        eq.bells[i] = bell(i, db)
+        flat = flat && db == 0.0
+    }
+    let depth = if flat { 0.0 } else { 1.0 }
+    eq.limiter = Limiter { depth: Glide { now: depth, target: depth } }
+}
+
+/// All gains rest at 0 dB.
+priv fn Eq.gains_flat(eq: Eq) -> bool {
+    if eq.pre.moving() || eq.pre.now != 0.0 { return false }
+    for i in 0..10 {
+        if eq.bells[i].on() { return false }
+    }
+    true
+}
+
+/// Whether sound passes through untouched now: every gain is 0 dB and has come to rest.
+pub fn Eq.is_flat(eq: Eq) -> bool {
+    !eq.limiter.depth.moving() && eq.limiter.depth.now == 0.0 && eq.gains_flat()
+}
+
+/// Equalizes a block of whole frames in place. Where a stream is cut into blocks makes no
+/// difference. While it isn't flat, what comes out never passes 1.0.
+pub fn Eq.process(mut eq: Eq, mut samples: [f32]) requires samples.len() % 2 == 0 {
+    let n = samples.len() / 2
+    let at: u64 = 0
+    while at < n {
+        if eq.is_flat() { return }
+        // Between glides nothing has to be looked at per frame but the sound.
+        let still = eq.resting()
+        let end = if still { n } else { std.num.min<u64>(n, at + 32) }
+        if still {
+            eq.run_still(mut samples[at * 2..end * 2])
+        } else {
+            for i in at..end { eq.frame_moving(mut samples, i * 2) }
+        }
+        at = end
+    }
+}
+
+priv fn Eq.resting(eq: Eq) -> bool {
+    if eq.pre.moving() || eq.limiter.depth.now != 1.0 || eq.limiter.depth.moving() { return false }
+    for i in 0..10 {
+        if eq.bells[i].db.moving() { return false }
+    }
+    !eq.gains_flat()
+}
+
+@inline
+priv fn clean(x: f32) -> f64 {
+    let v = x.to_f64()
+    // A broken sample (NaN, infinity) would stay in the filters for good.
+    if v.abs() < 1_000_000.0 { v } else { 0.0 }
+}
+
+/// One frame while something glides.
+priv fn Eq.frame_moving(mut eq: Eq, mut samples: [f32], i: u64) {
+    if eq.pre.moving() {
+        eq.pre.step(GAIN_W)
+        eq.pre_gain = db_to_gain(eq.pre.now)
+    }
+    let l = clean(samples[i]) * eq.pre_gain
+    let r = clean(samples[i + 1]) * eq.pre_gain
+    for b in 0..10 {
+        if eq.bells[b].db.moving() { eq.bells[b].glide() }
+        if eq.bells[b].on() {
+            let out = eq.bells[b].pass(l, r)
+            l = out.0
+            r = out.1
+        }
+    }
+    // Leave only when the last band has: until then a boost may still need holding.
+    eq.limiter.depth.target = if eq.gains_flat() { 0.0 } else { 1.0 }
+    if eq.limiter.depth.moving() { eq.limiter.depth.step(DEPTH_W) }
+    let d = eq.limiter.depth.now
+    if d == 0.0 && !eq.limiter.depth.moving() {
+        eq.limiter = Limiter {}
+        return
+    }
+    let gain = eq.limiter.ride(std.f64.max(l.abs(), r.abs()))
+    let hold = 1.0 + d * (gain - 1.0)
+    l *= hold
+    r *= hold
+    samples[i] = clamp_unit(l + d * (soft(l) - l)).to_f32()
+    samples[i + 1] = clamp_unit(r + d * (soft(r) - r)).to_f32()
+}
+
+@inline
+priv fn Bell.pass(mut b: Bell, l: f64, r: f64) -> (f64, f64) {
+    let l3 = l - b.l2
+    let lv1 = b.a1 * b.l1 + b.a2 * l3
+    let lv2 = b.l2 + b.a2 * b.l1 + b.a3 * l3
+    b.l1 = 2.0 * lv1 - b.l1
+    b.l2 = 2.0 * lv2 - b.l2
+    let r3 = r - b.r2
+    let rv1 = b.a1 * b.r1 + b.a2 * r3
+    let rv2 = b.r2 + b.a2 * b.r1 + b.a3 * r3
+    b.r1 = 2.0 * rv1 - b.r1
+    b.r2 = 2.0 * rv2 - b.r2
+    (l + b.m1 * lv1, r + b.m1 * rv1)
+}
+
+/// The same as `frame_moving` with nothing gliding.
+priv fn Eq.run_still(mut eq: Eq, mut samples: [f32]) {
+    let on: [bool; 10] = [false; 10]
+    for b in 0..10 { on[b] = eq.bells[b].on() }
+    let i: u64 = 0
+    while i + 1 < samples.len() {
+        let l = clean(samples[i]) * eq.pre_gain
+        let r = clean(samples[i + 1]) * eq.pre_gain
+        for b in 0..10 {
+            if on[b] {
+                let out = eq.bells[b].pass(l, r)
+                l = out.0
+                r = out.1
+            }
+        }
+        let gain = eq.limiter.ride(std.f64.max(l.abs(), r.abs()))
+        samples[i] = clamp_unit(soft(l * gain)).to_f32()
+        samples[i + 1] = clamp_unit(soft(r * gain)).to_f32()
+        i += 2
+    }
+}
+
+/// What the curve does to a tone of `hz`, in dB: the exact formula, for drawing it and for tests.
+/// The limiter isn't in it.
+pub fn Curve.response_db(c: Curve, hz: f64) -> f64 {
+    let sum = c.preamp
+    for i in 0..10 {
+        if c.bands[i] != 0.0 { sum += bell_db(BANDS[i], c.bands[i], hz) }
+    }
+    sum
+}
+
+/// The RBJ peaking filter's gain at `hz`.
+priv fn bell_db(middle: f64, db: f64, hz: f64) -> f64 {
+    let a = db_to_gain(db * 0.5)
+    let w0 = std.f64.TAU * middle / RATE_F
+    let alpha = w0.sin() / (2.0 * Q)
+    let w = std.f64.TAU * hz / RATE_F
+    // Both polynomials are symmetric but for `alpha`: |H|^2 = (e^2 + (alpha*a*s)^2) / (e^2 + (alpha/a*s)^2)
+    let e = w.cos() - w0.cos()
+    let up = alpha * a * w.sin()
+    let down = alpha / a * w.sin()
+    10.0 * ((e * e + up * up) / (e * e + down * down)).log10()
+}

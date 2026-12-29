@@ -1,0 +1,331 @@
+/// `tone`: looks at sound files, turns them into WAV, and plays them.
+namespace tone
+
+priv const GUIDE: str = """
+    Reads MP3, AAC, ALAC, FLAC, WAV and AIFF. Inside, everything is stereo at 44.1 kHz.
+    Only 'play' makes a sound. While it plays, Enter (or p and Enter) pauses and plays on, and
+    Ctrl-C ends. When the headphones go away it pauses; Enter plays on.
+
+    Equalizer presets:
+      flat, bass, less-bass, vocal, treble, loud, rock, electronic, acoustic, classical,
+      podcast, night
+
+    Examples:
+      tone info song.mp3
+      tone info song.mp3 --cover cover.jpg
+      tone decode song.flac -o out.wav --eq vocal
+      tone folder ~/Music
+      tone play song.m4a --eq bass --volume 0.3 --from 60
+    """
+
+/// Sound files on this Mac: what they are, as samples, or out loud.
+@derive(cli.Command)
+enum Command {
+    /// Print title, length, format, lyrics and whether there is a cover.
+    Info {
+        @cli.Command(positional: true, help: "The sound file")
+        file: str
+        @cli.Command(help: "Save the cover to this file")
+        cover: Option<str>
+    }
+    /// Write the samples as a WAV file (32-bit float, 44.1 kHz, stereo).
+    Decode {
+        @cli.Command(positional: true, help: "The sound file")
+        file: str
+        @cli.Command(short: "o", help: "The WAV file to write")
+        out: str
+        @cli.Command(help: "An equalizer preset", default: "flat")
+        eq: str
+    }
+    /// List the sound files in a folder and the folders in it.
+    Folder {
+        @cli.Command(positional: true, help: "The folder")
+        dir: str
+    }
+    /// Play a file on the Mac's current output. Enter pauses and plays on, Ctrl-C ends.
+    Play {
+        @cli.Command(positional: true, help: "The sound file")
+        file: str
+        @cli.Command(help: "An equalizer preset", default: "flat")
+        eq: str
+        @cli.Command(help: "From 0 to 1", default: "0.3")
+        volume: f64
+        @cli.Command(help: "Begin at this second", default: "0")
+        from: f64
+    }
+}
+
+/// What the person typed can't be done, and why.
+struct Refused { why: str }
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Poll, std.sys.Stdio } {
+    let why = try {
+        let command = cli.parse_spec<Command>(cli.with_after_help(cli.describe<Command>("tone"), GUIDE), std.os.args())?
+        provide { sound.Mac, std.tasks.PoolTasks } { run(command)? }
+        return 0
+    } catch {
+        cli.Usage { message, usage, code, kind } => return cli.report(cli.Usage { message, usage, code, kind })
+        Refused { why } => why
+        std.sys.IoError { path, kind } => if path.is_empty() { kind.message() } else { "$path: ${kind.message()}" }
+    }
+    std.sys.Stdio.eprintln("tone: $why")
+    1
+}
+
+fn run(command: Command) needs { sound.Mac, std.sys.Clock, std.sys.Fs, std.sys.Poll, std.sys.Stdio, std.tasks.Tasks }
+    fails { Refused, std.sys.IoError } {
+    match command {
+        .Info { file, cover } => info(file, cover)?
+        .Decode { file, out, eq } => decode(file, out, preset(eq)?)?
+        .Folder { dir } => folder(dir)?
+        .Play { file, eq, volume, from } => play(file, preset(eq)?, volume, from)?
+    }
+}
+
+fn preset(name: str) -> sound.Preset fails { Refused } {
+    if sound.Preset.named(name) is .Some(p) { return p }
+    let names = std.text.join([p.name() for p in sound.PRESETS], ", ")
+    fail Refused { why: "no preset is called $name; there are $names" }
+}
+
+fn open(path: str) -> sound.File needs { sound.Mac } fails { Refused } {
+    try { sound.File.open(path)? } catch { e => fail Refused { why: "$path: $e" } }
+}
+
+/// `3:07`
+fn clock(seconds: f64) -> str {
+    let s = (seconds + 0.5).to_u64()
+    let gap = if s % 60 < 10 { "0" } else { "" }
+    "${s / 60}:$gap${s % 60}"
+}
+
+fn row(mut page: str, name: str, value: str) {
+    if value.is_empty() { return }
+    page.push(name)
+    for _ in name.len()..10 { page.push(" ") }
+    page.push("$value\n")
+}
+
+fn info(path: str, cover: Option<str>) needs { sound.Mac, std.sys.Fs, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+    let t = sound.read_tags(path)?
+    let f = open(path)?
+    let seconds = f.length().to_f64() / sound.RATE.to_f64()
+    let format = if t.format is .Other { f.format().name() } else { t.format.name() }
+    let bits = if f.bits() > 0 { ", ${f.bits()} bit" } else { "" }
+    let page = ""
+    row(mut page, "title", t.title)
+    row(mut page, "artist", t.artist)
+    row(mut page, "album", t.album)
+    row(mut page, "by", t.album_artist)
+    row(mut page, "year", t.year)
+    if t.track > 0 { row(mut page, "track", "${t.track}") }
+    row(mut page, "length", "${clock(seconds)} (${f.length()} frames at 44.1 kHz)")
+    row(mut page, "format", "$format, ${f.rate().to_u64()} Hz, ${f.channels()} channels$bits, ${f.bit_rate() / 1000} kbit/s")
+    f.close()
+    if t.cover is .Some(c) {
+        row(mut page, "cover", "${c.mime}, ${c.bytes.len()} bytes")
+        if cover is .Some(to) { std.sys.Fs.write(to, c.bytes)? }
+    } else if cover is .Some(_) {
+        fail Refused { why: "$path has no cover" }
+    }
+    if !t.lyrics.is_empty() {
+        let timed = if t.lines.is_empty() { "" } else { " (with times)" }
+        page.push("lyrics$timed\n")
+        for line in t.lyrics.lines() { page.push("  $line\n") }
+    }
+    std.sys.Stdio.write_out(page)?
+}
+
+fn folder(dir: str) needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
+    let f = sound.read_folder(dir)?
+    let page = ""
+    let seconds: f64 = 0.0
+    for s in f.songs {
+        seconds += s.tags.seconds
+        let time = if s.tags.seconds > 0.0 { clock(s.tags.seconds) } else { "?:??" }
+        let by = if s.tags.artist.is_empty() { "" } else { "${s.tags.artist} - " }
+        page.push("$time  $by${s.title()}  [${s.tags.format.name()}] ${s.path}\n")
+    }
+    page.push("${f.songs.len()} files, ${clock(seconds)}\n")
+    std.sys.Stdio.write_out(page)?
+    for path in f.unread { std.sys.Stdio.eprintln("tone: couldn't read $path") }
+}
+
+fn wav_header(frames: u64) -> std.bytes.Bytes {
+    // A WAV counts its bytes in 32 bits; a longer one says "to the end".
+    let data = std.num.min<u64>(frames * 8, 0xFFFF_FFFF - 50).to_u32()
+    let b = std.bytes.Bytes.with_capacity(58)
+    b.push_str("RIFF")
+    b.push_u32_le(data + 50)
+    b.push_str("WAVEfmt ")
+    b.push_u32_le(18)
+    b.push_u16_le(3) // float
+    b.push_u16_le(2)
+    b.push_u32_le(44_100)
+    b.push_u32_le(44_100 * 8)
+    b.push_u16_le(8)
+    b.push_u16_le(32)
+    b.push_u16_le(0)
+    b.push_str("fact")
+    b.push_u32_le(4)
+    b.push_u32_le(std.num.min<u64>(frames, 0xFFFF_FFFF).to_u32())
+    b.push_str("data")
+    b.push_u32_le(data)
+    b
+}
+
+fn next(mut f: sound.File, mut block: Vec<f32>) -> u64 needs { sound.Mac } fails { Refused } {
+    try { f.read(mut block)? } catch { e => fail Refused { why: "$e" } }
+}
+
+fn decode(path: str, to: str, preset: sound.Preset) needs { sound.Mac, std.sys.Fs } fails { Refused, std.sys.IoError } {
+    let f = open(path)?
+    defer f.close()
+    if std.path.normalize(path) == std.path.normalize(to) { fail Refused { why: "that would write over $path" } }
+    let fd = std.sys.Fs.open(to, std.sys.OpenHow.Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, wav_header(f.length()))?
+    let eq = sound.Eq.new()
+    eq.set_preset(preset)
+    eq.settle()
+    let block: Vec<f32> = Vec.filled(2 * 8192, 0.0)
+    let bytes = std.bytes.Bytes.with_capacity(8 * 8192)
+    loop {
+        let n = next(mut f, mut block)?
+        if n == 0 { break }
+        eq.process(mut block.items.slice_mut(0, n * 2))
+        bytes.clear()
+        for x in block[..n * 2] { bytes.push_u32_le(x.to_bits()) }
+        std.sys.Fs.write_all(fd, bytes)?
+    }
+}
+
+/// What stands between the file and the speaker.
+struct Feed {
+    eq: sound.Eq
+    block: Vec<f32>
+    /// Frames in `block`, and how many of them the speaker has taken.
+    have: u64 = 0
+    sent: u64 = 0
+    /// Frames the speaker has taken in all.
+    written: u64 = 0
+    ended: bool = false
+}
+
+fn Feed.new(preset: sound.Preset) -> Feed {
+    let eq = sound.Eq.new()
+    eq.set_preset(preset)
+    eq.settle()
+    Feed { eq, block: Vec.filled(2 * 2048, 0.0) }
+}
+
+/// Fills the speaker as far as it goes.
+fn Feed.fill(mut d: Feed, mut f: sound.File, s: sound.Speaker) needs { sound.Mac } fails { Refused } {
+    while !d.ended {
+        if d.sent == d.have {
+            d.have = next(mut f, mut d.block)?
+            d.sent = 0
+            d.eq.process(mut d.block.items.slice_mut(0, d.have * 2))
+            if d.have == 0 {
+                d.ended = true
+                s.finish()
+                return
+            }
+        }
+        let took = s.write(d.block[d.sent * 2..d.have * 2])
+        d.sent += took
+        d.written += took
+        if d.sent < d.have { return }
+    }
+}
+
+/// The lines typed while it plays.
+struct Keys {
+    poll: std.sys.Poller
+    closed: bool = false
+}
+
+fn Keys.open() -> Keys needs { std.sys.Poll } fails { std.sys.IoError } {
+    let keys = Keys { poll: std.sys.Poll.open()? }
+    // Not every standard input can be waited on; then there are no keys.
+    try { std.sys.Poll.register(mut keys.poll, 0, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))? } catch {
+        std.sys.IoError { .. } => keys.closed = true
+    }
+    keys
+}
+
+fn Keys.close(mut k: Keys) needs { std.sys.Poll } {
+    std.sys.Poll.close(mut k.poll) ?? {}
+}
+
+/// Whether Enter or p was typed since it was last asked; it doesn't wait.
+fn Keys.pressed(mut k: Keys) -> bool needs { std.sys.Poll, std.sys.Stdio } fails { std.sys.IoError } {
+    if k.closed { return false }
+    let events: Vec<std.sys.PollEvent> = []
+    if std.sys.Poll.wait(mut k.poll, mut events, .Some(0))? == 0 { return false }
+    let typed = std.bytes.Bytes.new()
+    if std.sys.Stdio.read_in(mut typed)? == 0 {
+        k.closed = true
+        return false
+    }
+    is_toggle(typed)
+}
+
+fn is_toggle(line: [u8]) -> bool { line[0] == '\n' || line[0] == 'p' || line[0] == 'P' }
+
+fn play(path: str, preset: sound.Preset, volume: f64, from: f64)
+    needs { sound.Mac, std.sys.Clock, std.sys.Fs, std.sys.Poll, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+    if !(volume >= 0.0 && volume <= 1.0) { fail Refused { why: "the volume goes from 0 to 1" } }
+    let tags = sound.read_tags(path)?
+    let f = open(path)?
+    defer f.close()
+    let start = (std.f64.max(from, 0.0) * sound.RATE.to_f64()).to_u64()
+    try { f.seek(start)? } catch { e => fail Refused { why: "$path: $e" } }
+    start = f.position()
+    let s = try { sound.Speaker.open(sound.ROOM)? } catch { e => fail Refused { why: "$e" } }
+    defer s.close()
+    s.volume(volume)
+    let feed = Feed.new(preset)
+    let total = clock(f.length().to_f64() / sound.RATE.to_f64())
+    let started = false
+    let told = false
+    let keys = Keys.open()?
+    defer keys.close()
+    let shown: u64 = std.u64.MAX
+    let line: u64 = 0
+    while line < tags.lines.len() && tags.lines[line].ms * 441 / 10 < start { line += 1 }
+    loop {
+        feed.fill(mut f, s)?
+        // Asked again and again it would undo the pause of pulled-out headphones.
+        if !started { s.resume() }
+        started = true
+        let now = s.state()
+        if now.error != 0 { fail Refused { why: "macOS wouldn't start the output (error ${now.error})" } }
+        if now.unplugged && !told {
+            told = true
+            std.sys.Stdio.write_out("\rpaused: the headphones are gone. Enter plays on, Ctrl-C ends.\n")?
+        }
+        if keys.pressed()? {
+            if now.playing { s.pause() } else {
+                told = false
+                s.resume()
+            }
+            std.sys.Stdio.write_out(if now.playing { "paused. Enter plays on, Ctrl-C ends.\n" } else { "playing\n" })?
+        }
+        if keys.closed && now.unplugged { fail Refused { why: "nobody is there to press Enter" } }
+        let at = start + now.heard
+        while line < tags.lines.len() && tags.lines[line].ms * 441 / 10 <= at {
+            std.sys.Stdio.write_out("\r${tags.lines[line].text}            \n")?
+            line += 1
+        }
+        if at / sound.RATE != shown {
+            shown = at / sound.RATE
+            std.sys.Stdio.write_out("\r${clock(shown.to_f64())} / $total ")?
+        }
+        if feed.ended && now.heard >= feed.written { break }
+        std.sys.Clock.sleep(std.time.millis(10))
+    }
+    let end = s.state()
+    let dry = if end.underruns > 0 { ", ran dry ${end.underruns} times (${end.missing} frames)" } else { "" }
+    std.sys.Stdio.write_out("\nplayed ${feed.written} frames$dry\n")?
+}

@@ -1,0 +1,8 @@
+/// `tone`: `sound` on the command line.
+Package {
+    name: "tone"
+    entry: "tone.main"
+    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    test_caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]
+    deps: [Dep { name: "sound", allow_ffi: true }]
+}

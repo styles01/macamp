@@ -1,0 +1,331 @@
+/// MP3: ID3 tags of every version, and the length from the first frame's headers.
+namespace sound
+
+/// Four bytes of seven bits.
+priv fn id3_size(b: [u8], i: u64) -> u64 {
+    (b[i] & 127).to_u64() << 21 | (b[i + 1] & 127).to_u64() << 14 | (b[i + 2] & 127).to_u64() << 7 | (b[i + 3] & 127).to_u64()
+}
+
+/// Reads the tag that starts at `start`, in an MP3 or in a chunk of a WAV or AIFF file.
+priv fn read_id3(mut r: Reader, fd: std.os.Fd, start: u64, mut t: Tags) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !fetch(mut r, fd, start, 10)? { return }
+    let version = got(r, start, 10)[3]
+    let flags = got(r, start, 10)[5]
+    let size = std.num.min<u64>(id3_size(got(r, start, 10), 6), r.size - start - 10)
+    if version < 2 || version > 4 { return }
+    if (flags & 0x80) != 0 && version < 4 {
+        // The whole tag has a zero after each 0xFF. Take them out, then read it as a file of its own.
+        if !fetch(mut r, fd, start + 10, size)? { return }
+        let whole = Reader { size, bytes: without_stuffing(got(r, start + 10, size)), all: r.all }
+        whole.size = whole.bytes.len()
+        read_frames(mut whole, fd, 0, whole.size, version, (flags & 0x40) != 0, mut t)?
+        return
+    }
+    read_frames(mut r, fd, start + 10, start + 10 + size, version, (flags & 0x40) != 0, mut t)?
+}
+
+priv fn without_stuffing(b: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(b.len())
+    for i in 0..b.len() {
+        if b[i] != 0 || i == 0 || b[i - 1] != 0xFF { out.push_byte(b[i]) }
+    }
+    out
+}
+
+priv fn is_frame_name(b: [u8]) -> bool {
+    for c in b {
+        if !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { return false }
+    }
+    true
+}
+
+priv fn read_frames(mut r: Reader, fd: std.os.Fd, from: u64, end: u64, version: u8, extended: bool, mut t: Tags)
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let at = from
+    if extended && version > 2 {
+        if !fetch(mut r, fd, at, 4)? { return }
+        at += if version == 4 { std.num.max<u64>(id3_size(got(r, at, 4), 0), 6) } else { be32(got(r, at, 4), 0) + 4 }
+    }
+    let head: u64 = if version == 2 { 6 } else { 10 }
+    let name_len: u64 = if version == 2 { 3 } else { 4 }
+    while at + head < end && fetch(mut r, fd, at, head)? {
+        let h = got(r, at, head)
+        if !is_frame_name(h[0..name_len]) { return }
+        let name = std.text.from_utf8_lossy(h[0..name_len])
+        let flags = if version == 2 { 0 } else { h[9] }
+        let size = if version == 2 { be24(h, 3) } else { be32(h, 4) }
+        if version == 4 {
+            let plain = size
+            size = id3_size(h, 4)
+            // Some writers (old iTunes) forget the seven bits. Then the next frame isn't where it should be.
+            if plain != size && !frame_follows(mut r, fd, at + 10 + size, end)? && frame_follows(mut r, fd, at + 10 + plain, end)? {
+                size = plain
+            }
+        }
+        let body = at + head
+        at = body + size
+        if at > end { return }
+        // Compressed or encrypted: nobody writes these.
+        let sealed = if version == 4 { (flags & 0x0C) != 0 } else { (flags & 0xC0) != 0 }
+        if sealed || size < 2 { continue }
+        let cover = name == "APIC" || name == "PIC"
+        let words = name == "USLT" || name == "ULT" || name == "SYLT" || name == "SLT"
+        if cover && !r.all {
+            t.has_cover = true
+            continue
+        }
+        if !(name.starts_with("T") || cover || (words && r.all)) || !fetch(mut r, fd, body, size)? { continue }
+        if version == 4 && (flags & 3) != 0 && size > 4 {
+            let data = if (flags & 1) != 0 { got(r, body, size)[4..] } else { got(r, body, size) }
+            if (flags & 2) != 0 {
+                let clean = without_stuffing(data)
+                read_frame(name, clean, r.all, mut t)
+            } else {
+                read_frame(name, data, r.all, mut t)
+            }
+        } else {
+            read_frame(name, got(r, body, size), r.all, mut t)
+        }
+    }
+}
+
+/// Whether a frame, the padding or the end is at `at`.
+priv fn frame_follows(mut r: Reader, fd: std.os.Fd, at: u64, end: u64) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if at == end { return true }
+    if at + 4 > end || !fetch(mut r, fd, at, 4)? { return false }
+    let b = got(r, at, 4)
+    be32(b, 0) == 0 || is_frame_name(b)
+}
+
+priv fn read_frame(name: str, b: [u8], all: bool, mut t: Tags) {
+    if b.len() < 2 { return }
+    let coding = b[0]
+    if name.starts_with("T") {
+        let text = id3_text(coding, b[1..])
+        match name {
+            "TIT2" | "TT2" => set_text(mut t.title, move text)
+            "TPE1" | "TP1" => set_text(mut t.artist, move text)
+            "TALB" | "TAL" => set_text(mut t.album, move text)
+            "TPE2" | "TP2" => set_text(mut t.album_artist, move text)
+            "TDRC" | "TYER" | "TYE" => set_text(mut t.year, move text)
+            "TRCK" | "TRK" => t.track = first_number(text)
+            "TPOS" | "TPA" => t.disc = first_number(text)
+            _ => {}
+        }
+    } else if name == "USLT" || name == "ULT" {
+        if b.len() < 5 { return }
+        // Language, then a description, then the words.
+        let from = 4 + text_end(coding, b[4..])
+        if from < b.len() { set_text(mut t.lyrics, id3_text(coding, b[from..])) }
+    } else if name == "SYLT" || name == "SLT" {
+        read_sylt(b, mut t)
+    } else if name == "APIC" {
+        let mime_end = 1 + text_end(0, b[1..])
+        if mime_end + 1 >= b.len() { return }
+        let from = mime_end + 1 + text_end(coding, b[mime_end + 1..])
+        if from >= b.len() { return }
+        set_cover(mut t, all, b[mime_end] == 3, latin(b[1..mime_end - 1]), b[from..])
+    } else if name == "PIC" && b.len() > 6 {
+        let from = 5 + text_end(coding, b[5..])
+        if from >= b.len() { return }
+        set_cover(mut t, all, b[4] == 3, "image/${latin(b[1..4])}", b[from..])
+    }
+}
+
+/// Synchronized lyrics: pieces of text, each ending in a zero and followed by its time.
+priv fn read_sylt(b: [u8], mut t: Tags) {
+    // Only times in milliseconds, and only words sung.
+    if b.len() < 7 || b[4] != 2 || b[5] > 2 || !t.lines.is_empty() { return }
+    let coding = b[0]
+    let at = 6 + text_end(coding, b[6..])
+    let pieces: Vec<Line> = []
+    let breaks = false
+    while at < b.len() {
+        let end = at + text_end(coding, b[at..])
+        if end + 4 > b.len() { break }
+        let text = id3_text(coding, b[at..end])
+        breaks = breaks || text.starts_with("\n")
+        pieces.push(Line { ms: be32(b, end), text: move text })
+        at = end + 4
+    }
+    // Who times every syllable marks a new line with a line break; who times lines mostly doesn't.
+    let lines: Vec<Line> = []
+    for p in pieces {
+        if lines.is_empty() || !breaks || p.text.starts_with("\n") {
+            lines.push(Line { ms: p.ms, text: p.text.trim() })
+        } else {
+            let last = lines.len() - 1
+            lines[last].text.push(p.text)
+        }
+    }
+    t.lines = move lines
+}
+
+/// How far the first text in `b` goes, its closing zero included.
+priv fn text_end(coding: u8, b: [u8]) -> u64 {
+    if coding == 1 || coding == 2 {
+        let i: u64 = 0
+        while i + 1 < b.len() {
+            if b[i] == 0 && b[i + 1] == 0 { return i + 2 }
+            i += 2
+        }
+    } else {
+        for i in 0..b.len() {
+            if b[i] == 0 { return i + 1 }
+        }
+    }
+    b.len()
+}
+
+/// Latin-1, UTF-16 with or without a mark, or UTF-8. Several values become a list with commas.
+priv fn id3_text(coding: u8, b: [u8]) -> str {
+    let s = ""
+    let at: u64 = 0
+    while at < b.len() {
+        let end = at + text_end(coding, b[at..])
+        let part = if coding == 1 || coding == 2 { wide(b[at..end], coding == 2) } else if coding == 3 { utf8(b[at..end]) } else { latin(b[at..end]) }
+        if !part.is_empty() {
+            if !s.is_empty() { s.push(", ") }
+            s.push(part)
+        }
+        at = end
+    }
+    s
+}
+
+priv fn without_zeros(b: [u8]) -> u64 {
+    let n = b.len()
+    while n > 0 && b[n - 1] == 0 { n -= 1 }
+    n
+}
+
+priv fn utf8(b: [u8]) -> str { std.text.from_utf8_lossy(b[..without_zeros(b)]) }
+
+/// Bytes marked Latin-1. Many are UTF-8 all the same, and what reads as UTF-8 nearly always is.
+priv fn latin(b: [u8]) -> str {
+    let n = without_zeros(b)
+    if std.bytes.is_valid_utf8(b[..n]) { return std.text.from_utf8_lossy(b[..n]) }
+    let s = ""
+    std.text.push_windows_1252(mut s, b[..n])
+    s
+}
+
+priv fn wide(b: [u8], big_said: bool) -> str {
+    let big = big_said
+    let i: u64 = 0
+    if b.len() >= 2 && b[0] == 0xFF && b[1] == 0xFE {
+        big = false
+        i = 2
+    } else if b.len() >= 2 && b[0] == 0xFE && b[1] == 0xFF {
+        big = true
+        i = 2
+    }
+    let units: Vec<u16> = Vec.with_capacity(b.len() / 2)
+    while i + 1 < b.len() {
+        let u = if big { b[i].to_u16() << 8 | b[i + 1].to_u16() } else { b[i + 1].to_u16() << 8 | b[i].to_u16() }
+        if u != 0 { units.push(u) }
+        i += 2
+    }
+    std.utf16.utf16_to_utf8_lossy(units)
+}
+
+/// kbit/s for MPEG 1 and for 2 and 2.5, Layer III.
+priv const KBITS_1: [u64; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+priv const KBITS_2: [u64; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]
+priv const HZ_1: [u64; 3] = [44100, 48000, 32000]
+
+/// The length of an MP3, and its old tag at the end if it had none in front.
+priv fn read_mpeg(mut r: Reader, fd: std.os.Fd, start: u64, mut t: Tags) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let end = r.size
+    if r.size > 128 && fetch(mut r, fd, r.size - 128, 128)? {
+        let b = got(r, r.size - 128, 128)
+        if b[0..3] == b"TAG" {
+            end -= 128
+            set_text(mut t.title, latin(b[3..33]))
+            set_text(mut t.artist, latin(b[33..63]))
+            set_text(mut t.album, latin(b[63..93]))
+            set_text(mut t.year, latin(b[93..97]))
+            if t.track == 0 && b[125] == 0 { t.track = b[126].to_u64() }
+        }
+    }
+    // The first frame, after whatever padding there is.
+    let at = start
+    let head: u64 = 0
+    loop {
+        if at >= start + 65_536 || !fetch(mut r, fd, at, 4)? { return }
+        head = be32(got(r, at, 4), 0)
+        // Bare AAC frames look alike, but for a layer of zero.
+        if (head >> 20) == 0xFFF && (head >> 17 & 3) == 0 {
+            t.format = .Aac
+            t.seconds = reckoned_seconds(mut r, fd, at, end)?
+            return
+        }
+        if (head >> 21) == 0x7FF && (head >> 17 & 3) == 1 && (head >> 19 & 3) != 1 && (head >> 12 & 15) != 15
+            && (head >> 12 & 15) != 0 && (head >> 10 & 3) != 3 {
+            break
+        }
+        at += 1
+    }
+    t.format = .Mp3
+    let version = head >> 19 & 3
+    let hz = HZ_1[head >> 10 & 3] / (if version == 3 { 1u64 } else if version == 2 { 2 } else { 4 })
+    let per_frame: u64 = if version == 3 { 1152 } else { 576 }
+    let mono = (head >> 6 & 3) == 3
+    let xing = at + 4 + (if version == 3 { if mono { 17u64 } else { 32 } } else { if mono { 9 } else { 17 } })
+    if fetch(mut r, fd, xing, 144)? {
+        let b = got(r, xing, 144)
+        if (b[0..4] == b"Xing" || b[0..4] == b"Info") && (b[7] & 1) != 0 {
+            let samples = be32(b, 8) * per_frame
+            let lame = 8 + 4 + (if (b[7] & 2) != 0 { 4u64 } else { 0 }) + (if (b[7] & 4) != 0 { 100u64 } else { 0 })
+                + (if (b[7] & 8) != 0 { 4u64 } else { 0 })
+            // Silence the encoder added before and after.
+            let extra = be24(b, lame + 21)
+            let added = (extra >> 12) + (extra & 0xFFF)
+            if b[lame] != 0 && added < samples { samples -= added }
+            t.seconds = samples.to_f64() / hz.to_f64()
+            return
+        }
+    }
+    if fetch(mut r, fd, at + 36, 18)? && got(r, at + 36, 4) == b"VBRI" {
+        t.seconds = (be32(got(r, at + 36, 18), 14) * per_frame).to_f64() / hz.to_f64()
+        return
+    }
+    t.seconds = reckoned_seconds(mut r, fd, at, end)?
+}
+
+priv const HZ_AAC: [u64; 13] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350]
+
+/// One frame of MP3 or bare AAC: its bytes and its seconds, or zeros.
+priv fn frame_size(b: [u8], i: u64) -> (u64, f64) {
+    let head = be32(b, i)
+    if (head >> 20) == 0xFFF && (head >> 17 & 3) == 0 {
+        let hz = HZ_AAC[std.num.min<u64>(head >> 10 & 15, 12)]
+        return ((head & 3) << 11 | b[i + 4].to_u64() << 3 | b[i + 5].to_u64() >> 5, 1024.0 / hz.to_f64())
+    }
+    let version = head >> 19 & 3
+    let rate = head >> 12 & 15
+    if (head >> 21) != 0x7FF || (head >> 17 & 3) != 1 || version == 1 || rate == 0 || rate == 15 || (head >> 10 & 3) == 3 {
+        return (0, 0.0)
+    }
+    let hz = HZ_1[head >> 10 & 3] / (if version == 3 { 1u64 } else if version == 2 { 2 } else { 4 })
+    let samples: u64 = if version == 3 { 1152 } else { 576 }
+    let kbits = if version == 3 { KBITS_1[rate] } else { KBITS_2[rate] }
+    (samples * 125 * kbits / hz + (head >> 9 & 1), samples.to_f64() / hz.to_f64())
+}
+
+/// A length from the first frames, as if the rest were like them. Right to a frame where every
+/// frame has one size, a guess where they vary.
+priv fn reckoned_seconds(mut r: Reader, fd: std.os.Fd, from: u64, end: u64) -> f64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let len = std.num.min<u64>(end - from, 131_072)
+    if !fetch(mut r, fd, from, len)? { return 0.0 }
+    let b = got(r, from, len)
+    let at: u64 = 0
+    let seconds: f64 = 0.0
+    while at + 6 <= len {
+        let one = frame_size(b, at)
+        if one.0 < 7 { break }
+        at += one.0
+        seconds += one.1
+    }
+    if at == 0 { 0.0 } else { seconds * (end - from).to_f64() / at.to_f64() }
+}

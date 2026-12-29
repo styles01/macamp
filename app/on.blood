@@ -1,0 +1,177 @@
+namespace macamp
+
+priv fn drain(mut s: State, told: std.sync.Channel<Told>) -> std.Option<[f64; 20]> {
+    let fresh: [f64; 20] = [0.0; 20]
+    let has_fresh = false
+    let ts: Vec<Told> = []
+    let _ = told.drain(mut ts)
+    for t in move ts {
+        match t {
+            .Position { ms, rate, kbps } => { s.pos_ms = ms; s.rate = rate; s.kbps = kbps }
+            .State { playing } => s.playing = playing
+            .Levels { levels } => {
+                for b in 0..macamp.BANDS {
+                    fresh[b] = std.f64.max(fresh[b], levels[b])
+                }
+                has_fresh = true
+            }
+            .Error { msg } => s.err = msg
+        }
+    }
+    if has_fresh { .Some(fresh) } else { .None }
+}
+
+priv fn tick(mut cmds: ui.Cmds<Msg>) {
+    cmds.after(std.time.Duration { ns: 83_000_000 }, Msg.Tick)
+}
+
+priv fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) {
+    s.err = ""
+    s.pos_ms = 0u64
+    s.spectrum.reset()
+    s.playing = true
+    let _ = orders.try_send(.Load { path: "${path}" })
+}
+
+priv fn set_volume(mut s: State, orders: std.sync.Channel<Order>, v: f64) {
+    let level = std.num.clamp(v, 0.0, 1.0)
+    s.volume = level
+    s.muted = false
+    let _ = orders.try_send(.Volume { v: level })
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs } {
+    match move msg {
+        Msg.Boot => {
+            let paths = macamp.files_from_args(std.os.args())
+            if !paths.is_empty() {
+                let first = macamp.replace_playlist(mut s, paths)
+                if first is .Some(p) {
+                    macamp.load(mut s, orders, "${p}")
+                    macamp.tick(mut cmds)
+                }
+            }
+        }
+        Msg.PlayPause => {
+            if s.playing {
+                let _ = orders.try_send(.Pause)
+                s.playing = false
+            } else {
+                if s.playlist.current() is .Some(p) {
+                    if s.pos_ms == 0u64 {
+                        macamp.load(mut s, orders, "${p}")
+                    } else {
+                        let _ = orders.try_send(.Play)
+                        s.playing = true
+                    }
+                } else {
+                    let _ = orders.try_send(.Play)
+                    s.playing = true
+                }
+                macamp.tick(mut cmds)
+            }
+        }
+        Msg.Play => { let _ = orders.try_send(.Play); s.playing = true; macamp.tick(mut cmds) }
+        Msg.Pause => { let _ = orders.try_send(.Pause); s.playing = false }
+        Msg.Stop => { let _ = orders.try_send(.Stop); s.playing = false; s.pos_ms = 0u64 }
+        Msg.Prev => {
+            if s.playlist.previous() is .Some(p) {
+                macamp.sync_playlist(mut s)
+                macamp.load(mut s, orders, "${p}")
+                macamp.tick(mut cmds)
+            }
+        }
+        Msg.Next => {
+            if s.playlist.next() is .Some(p) {
+                macamp.sync_playlist(mut s)
+                macamp.load(mut s, orders, "${p}")
+                macamp.tick(mut cmds)
+            }
+        }
+        Msg.Seek { delta_ms: d } => {
+            let want = s.pos_ms.to_i64() + d
+            let ms = if want < 0i64 { 0u64 } else { want.to_u64() }
+            s.pos_ms = ms
+            let _ = orders.try_send(.Seek { ms: ms })
+        }
+        Msg.Volume { v: v } => macamp.set_volume(mut s, orders, v)
+        Msg.VolUp => macamp.set_volume(mut s, orders, s.volume + 0.05)
+        Msg.VolDown => macamp.set_volume(mut s, orders, s.volume - 0.05)
+        Msg.Mute => {
+            s.muted = !s.muted
+            let v = if s.muted { 0.0 } else { s.volume }
+            let _ = orders.try_send(.Volume { v: v })
+        }
+        Msg.Eq => s.eq_on = !s.eq_on
+        Msg.Pl => s.pl_on = !s.pl_on
+        Msg.Shuffle => {
+            s.playlist.toggle_shuffle()
+            macamp.sync_playlist(mut s)
+        }
+        Msg.Repeat => {
+            s.playlist.toggle_repeat()
+            macamp.sync_playlist(mut s)
+        }
+        Msg.Scope => s.scope_on = !s.scope_on
+        Msg.Help => { s.help_on = !s.help_on; if s.help_on { s.entering = false } }
+        Msg.Escape => { s.help_on = false; s.entering = false }
+        Msg.Close => { let _ = orders.try_send(.Quit); cmds.quit() }
+        Msg.Quit => { let _ = orders.try_send(.Quit); cmds.quit() }
+        Msg.Add => { s.entering = true; s.help_on = false; s.entry = "" }
+        Msg.Path { text } => {
+            let args: Vec<str> = []
+            args.push("")
+            args.push("${text}")
+            let paths = macamp.files_from_args(args)
+            if !paths.is_empty() {
+                let first = macamp.replace_playlist(mut s, paths)
+                if first is .Some(p) {
+                    macamp.load(mut s, orders, "${p}")
+                    macamp.tick(mut cmds)
+                }
+            }
+            s.entering = false
+        }
+        Msg.Select { ix: i } => {
+            if i < s.playlist.tracks.len() {
+                s.playlist.select(i)
+                if s.playlist.current() is .Some(p) {
+                    macamp.sync_playlist(mut s)
+                    macamp.load(mut s, orders, "${p}")
+                    macamp.tick(mut cmds)
+                }
+            }
+        }
+        Msg.Remove => {
+            if !s.playlist.tracks.is_empty() {
+                s.playlist.remove(s.playlist.ix)
+                macamp.sync_playlist(mut s)
+                if s.playlist.current() is .Some(p) {
+                    macamp.load(mut s, orders, "${p}")
+                } else {
+                    let _ = orders.try_send(.Stop)
+                    s.playing = false
+                }
+            }
+        }
+        Msg.Band { ix: i, db: d } => {
+            if i < 10u64 { s.eq[i.to_u32()] = d }
+            let _ = orders.try_send(.Band { ix: i, db: d })
+        }
+        Msg.Poll => {
+            let fresh = macamp.drain(mut s, told)
+            if fresh is .Some(levels) {
+                let _ = s.spectrum.push(levels, 0u64)
+            }
+        }
+        Msg.Tick => {
+            let fresh = macamp.drain(mut s, told)
+            if fresh is .Some(levels) {
+                let _ = s.spectrum.push(levels, macamp.TICK_MS)
+            } else {
+                let _ = s.spectrum.decay(macamp.TICK_MS)
+            }
+            macamp.tick(mut cmds)
+        }
+    }
+}

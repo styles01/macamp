@@ -1,0 +1,151 @@
+namespace macamp
+
+/// Messages emitted by buttons, keybindings and the 83 ms tick.
+@derive(Eq) pub enum Msg {
+    Boot
+    PlayPause
+    Play
+    Pause
+    Stop
+    Prev
+    Next
+    Seek { delta_ms: i64 }
+    Volume { v: f64 }
+    VolUp
+    VolDown
+    Mute
+    Eq
+    Pl
+    Shuffle
+    Repeat
+    Scope
+    Help
+    Escape
+    Close
+    Quit
+    Add
+    Path { text: str }
+    Select { ix: u64 }
+    Remove
+    Band { ix: u64, db: f64 }
+    Poll
+    Tick
+}
+
+pub struct State {
+    /// Authoritative playlist state. The tracks/ix/shuffle/repeat fields below
+    /// are UI snapshots kept in sync for the existing panels.
+    pub playlist: Playlist = Playlist.new()
+    pub tracks: Vec<str> = []
+    pub ix: u64 = 0
+    pub playing: bool = false
+    pub volume: f64 = 0.7
+    pub muted: bool = false
+    pub pos_ms: u64 = 0
+    pub kbps: u64 = 0
+    pub rate: u64 = 0
+    pub err: str = ""
+    pub eq_on: bool = false
+    pub pl_on: bool = false
+    pub help_on: bool = false
+    pub scope_on: bool = false
+    pub entering: bool = false
+    pub entry: str = ""
+    pub shuffle: bool = false
+    pub repeat: bool = false
+    pub eq: [f64; 10] = [0.0; 10]
+    pub spectrum: Spectrum = Spectrum.new()
+}
+
+/// CLI file arguments; M3U/PLS playlists expand into paths.
+pub fn files_from_args(args: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let i: u64 = 0u64
+    while i < args.len() {
+        let p: str = "${args[i]}"
+        if p == "--headless-render" || p == "--frames" {
+            i += 2u64
+            continue
+        }
+        if p == "--headless-daemon" {
+            i += 1u64
+            continue
+        }
+        if p.ends_with(".m3u") || p.ends_with(".m3u8") || p.ends_with(".pls") {
+            let text = std.sys.Fs.read_text(p) ?? ""
+            let base = macamp.base_of(p)
+            for path in move macamp.parse_playlist(text, base) {
+                out.push(path)
+            }
+        } else { out.push(p) }
+        i += 1u64
+    }
+    out
+}
+
+/// Keep the existing UI snapshots aligned with the authoritative Playlist.
+pub fn sync_playlist(mut s: State) {
+    s.tracks = s.playlist.tracks.slice(0u64, s.playlist.tracks.len())
+    s.ix = s.playlist.ix
+    s.shuffle = s.playlist.shuffle
+    s.repeat = s.playlist.repeat
+}
+
+/// Replace the playlist from CLI or path-entry input and return its first track.
+pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> {
+    s.playlist = Playlist.new()
+    s.playlist.add_many(paths.clone())
+    macamp.sync_playlist(mut s)
+    s.playlist.current()
+}
+
+pub fn shell(_s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    sh.window_with(ui.app.Main {}, "MacAMP", ui.app.WindowSpec {
+        kind: .FloatingPanel {
+            size: ui.app.Size { w: 275.0, h: 116.0 }
+            focus: .NonActivating
+            close: .Hide
+            visible: true
+        }
+    })
+    sh.on_close(Msg.Quit)
+    sh.on_quit(Msg.Quit)
+    sh.every("tick", std.time.Duration { ns: 83_000_000 }, Msg.Tick)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, sound.Mac, ui.WindowHost } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        let quit = orders.sink()
+        let s = State {}
+        let paths = macamp.files_from_args(std.os.args())
+        if !paths.is_empty() {
+            let first = macamp.replace_playlist(mut s, paths)
+            if first is .Some(p) {
+                let _ = orders.try_send(.Load { path: "${p}" })
+            }
+        }
+        let runner = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer runner.close()
+        scope {
+            let worker = fork { macamp.play_on(orders, told) }
+            loop {
+                if !runner.next(
+                    mut s,
+                    macamp.shell,
+                    macamp.draw,
+                    { mut s, move msg, mut cmds => {
+                        macamp.on(mut s, move msg, mut cmds, orders, told)
+                    } },
+                ) { break }
+            }
+            let _ = quit.try_send(.Quit)
+            std.sync.Sink.release(move quit)
+            let _ = worker.join()
+            std.sync.Channel.release(move orders)
+            std.sync.Channel.release(move told)
+        }
+        0u8
+    }
+}

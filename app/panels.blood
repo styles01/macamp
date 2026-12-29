@@ -1,0 +1,83 @@
+namespace macamp
+
+priv fn eq_frequency(ix: u64) -> str {
+    match ix {
+        0u64 => "60"
+        1u64 => "170"
+        2u64 => "310"
+        3u64 => "600"
+        4u64 => "1k"
+        5u64 => "3k"
+        6u64 => "6k"
+        7u64 => "12k"
+        8u64 => "14k"
+        9u64 => "16k"
+        _ => ""
+    }
+}
+
+pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
+    if !s.eq_on { return }
+    let chrome = ui.Color.srgb(43u8, 43u8, 60u8, 1.0)
+    let rim = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
+    let green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
+    let panel = v.style(ui.Style.plain()
+        .with_bg(chrome).with_border(1.0, rim).with_pad_all(4.0))
+    let label = v.style(ui.Style.plain()
+        .with_color(green).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+    v.col("eq_panel", ui.Box.fixed(275.0, 116.0).with_style(panel)) { mut v =>
+        v.row("eq_header", ui.Box.row(4.0)) { mut v =>
+            v.text("eq_title", "EQUALIZER", label)
+            v.button("eq_close", "EQ", Msg.Eq)
+        }
+        v.row("eq_bands", ui.Box.row(1.0)) { mut v =>
+            loop (i: u64 = 0u64) {
+                if i >= 10u64 { break }
+                let db = s.eq[i.to_u32()]
+                v.col("eq_band_col_${i}", ui.Box.fixed(25.0, 52.0)) { mut v =>
+                    ui.kit.slider(mut v, "eq_band_${i}", macamp.eq_frequency(i), db.to_f32(),
+                        ui.kit.SliderSpec { min: -12.0, max: 12.0, step: 1.0, width: 22.0 },
+                        ui.tokens.Theme.Dark, |value: f32| Msg.Band { ix: i, db: value.to_f64() })
+                    v.text("eq_freq_${i}", macamp.eq_frequency(i), label)
+                }
+                continue(i + 1u64)
+            }
+        }
+    }
+}
+
+pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
+    if !s.pl_on { return }
+    let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+    let blue = ui.Color.srgb(0u8, 0u8, 188u8, 1.0)
+    let gray = ui.Color.srgb(90u8, 90u8, 110u8, 1.0)
+    let panel = v.style(ui.Style.plain()
+        .with_bg(black).with_border(1.0, gray).with_pad_all(4.0))
+    let label = v.style(ui.Style.plain()
+        .with_color(white).with_font(ui.Font.sized(10.0, ui.FACE_MONO)))
+    v.col("pl_panel", ui.Box.fixed(275.0, 116.0).with_style(panel)) { mut v =>
+        v.row("pl_header", ui.Box.row(4.0)) { mut v =>
+            v.text("pl_title", "PLAYLIST", label)
+            v.button("pl_add", "ADD", Msg.Add)
+            v.button("pl_rem", "REM", Msg.Remove)
+            v.button("pl_close", "PL", Msg.Pl)
+        }
+        v.scroll("pl_tracks", ui.Box.fixed(267.0, 82.0)) { mut v =>
+            loop (i: u64 = 0u64) {
+                if i >= s.tracks.len() { break }
+                let name = s.tracks.get_view(i)
+                if name is .Some(n) {
+                    let selected = i == s.ix
+                    let row_style = v.style(ui.Style.plain()
+                        .with_bg(if selected { blue } else { black })
+                        .with_color(white)
+                        .with_font(ui.Font.sized(10.0, ui.FACE_MONO)))
+                    v.text_box("track_${i}", n, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 }, row_style)
+                    v.on_click(Msg.Select { ix: i })
+                }
+                continue(i + 1u64)
+            }
+        }
+    }
+}

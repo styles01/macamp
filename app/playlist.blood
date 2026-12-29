@@ -1,0 +1,200 @@
+namespace macamp
+
+/// Playlist state: ordered track paths, selection, shuffle and repeat.
+pub struct Playlist {
+    tracks: Vec<str> = Vec.new()
+    ix: u64 = 0
+    shuffle: bool = false
+    repeat: bool = false
+    seed: u64 = 1
+    order: Vec<u64> = Vec.new()
+    pos: u64 = 0
+}
+
+priv fn strip_bom(move s: str) -> str {
+    if s.len() >= 3u64 && std.text.byte(s, 0u64) == 0xefu8
+        && std.text.byte(s, 1u64) == 0xbbu8 && std.text.byte(s, 2u64) == 0xbfu8 {
+        "${s[3u64..]}"
+    } else { s }
+}
+
+priv fn is_digits(s: str) -> bool {
+    if s.is_empty() { return false }
+    for c in s.chars() {
+        if c < '0' || c > '9' { return false }
+    }
+    true
+}
+
+/// Resolve an entry against the playlist's directory; keep absolute/URL/drive paths.
+pub fn resolve(base: str, path: str) -> str {
+    let p = path.trim()
+    if p.is_empty() || base.is_empty() || std.path.is_abs(p) || p.contains("://")
+        || (p.len() >= 2u64 && std.text.byte(p, 1u64) == ':') { p }
+    else { std.path.join(base, p) }
+}
+
+pub fn base_of(path: str) -> str {
+    match std.path.parent_view(path) { .Some(d) => "${d}", .None => "" }
+}
+
+/// Parse M3U (UTF-8, LF/CRLF): skip #EXTM3U/#EXTINF/comments, resolve relative paths.
+pub fn parse_m3u(move text: str, base: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for raw in std.text.lines(strip_bom(text)) {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        out.push(resolve(base, line))
+    }
+    out
+}
+
+/// Parse PLS ([playlist], FileN=path) in numeric FileN order, resolve relative paths.
+pub fn parse_pls(move text: str, base: str) -> Vec<str> {
+    let entries: Vec<(u64, str)> = Vec.new()
+    let anon: u64 = 0u64
+    for raw in std.text.lines(strip_bom(text)) {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("[") { continue }
+        let eq = match std.text.find_sub_in(line, 0u64, line.len(), "=") {
+            .Some(i) => i, .None => continue,
+        }
+        let key = std.text.lower(line[0..eq].trim())
+        let val = line[eq + 1u64..].trim()
+        if key.starts_with("file") {
+            let num = key[4u64..].trim()
+            if num.is_empty() {
+                anon += 1u64
+                entries.push((anon, val))
+            } else if is_digits(num) {
+                let n = std.text.parse_u64(num) ?? 0u64
+                if n > 0u64 { entries.push((n, val)) }
+            }
+        }
+    }
+    entries.sort()
+    let out: Vec<str> = Vec.new()
+    for e in entries {
+        let path: str = "${e.1}"
+        if !path.is_empty() { out.push(resolve(base, path)) }
+    }
+    out
+}
+
+pub fn parse_playlist(move text: str, base: str) -> Vec<str> {
+    let src = strip_bom(text)
+    if std.text.lower(src).contains("[playlist]") { parse_pls(src, base) }
+    else { parse_m3u(src, base) }
+}
+
+priv fn Playlist.rebuild(mut p: Playlist) {
+    p.order.clear()
+    p.pos = 0u64
+    if p.shuffle && !p.tracks.is_empty() {
+        let n = p.tracks.len()
+        loop (i: u64 = 0u64) {
+            if i >= n { break }
+            p.order.push(i)
+            continue(i + 1u64)
+        }
+        let rng = std.rand.seeded(p.seed + n)
+        loop (i: u64 = n - 1u64) {
+            if i == 0u64 { break }
+            let j = rng.below(i + 1u64)
+            p.order.swap(i, j)
+            continue(i - 1u64)
+        }
+        p.pos = p.order.index_of(p.ix) ?? 0u64
+    }
+}
+
+pub fn Playlist.new() -> Playlist { Playlist {} }
+
+pub fn Playlist.add(mut p: Playlist, move path: str) {
+    let t = path.trim()
+    if !t.is_empty() {
+        p.tracks.push(t)
+        p.rebuild()
+        if !p.tracks.is_empty() {
+            p.ix = std.num.min(p.ix, p.tracks.len() - 1u64)
+        }
+    }
+}
+
+pub fn Playlist.add_many(mut p: Playlist, move paths: Vec<str>) {
+    for path in paths { p.add("${path}") }
+}
+
+pub fn Playlist.remove(mut p: Playlist, i: u64) {
+    if i < p.tracks.len() {
+        let _ = p.tracks.try_remove(i)
+        if i < p.ix {
+            p.ix -= 1u64
+        }
+        p.ix = if p.tracks.is_empty() { 0u64 }
+               else { std.num.min(p.ix, p.tracks.len() - 1u64) }
+        p.rebuild()
+    }
+}
+
+pub fn Playlist.toggle_shuffle(mut p: Playlist) {
+    p.shuffle = !p.shuffle
+    p.seed += 1u64
+    p.rebuild()
+}
+
+pub fn Playlist.toggle_repeat(mut p: Playlist) { p.repeat = !p.repeat }
+
+pub fn Playlist.select(mut p: Playlist, i: u64) {
+    if !p.tracks.is_empty() {
+        p.ix = std.num.min(i, p.tracks.len() - 1u64)
+        if p.shuffle { p.pos = p.order.index_of(p.ix) ?? 0u64 }
+    }
+}
+
+pub fn Playlist.current(p: Playlist) -> std.Option<str> {
+    if p.tracks.is_empty() { .None } else { p.tracks.get_cloned(p.ix) }
+}
+
+/// Advance one track; wraps when repeat is on, else .None at the end.
+pub fn Playlist.next(mut p: Playlist) -> std.Option<str> {
+    if p.tracks.is_empty() { return .None }
+    if p.shuffle {
+        if p.pos + 1u64 < p.order.len() {
+            p.pos += 1u64
+            p.ix = p.order[p.pos]
+            return p.current()
+        }
+        if p.repeat {
+            p.seed += 1u64
+            p.rebuild()
+            p.ix = p.order[0u64]
+            return p.current()
+        }
+        return .None
+    }
+    if p.ix + 1u64 < p.tracks.len() { p.ix += 1u64; return p.current() }
+    if p.repeat { p.ix = 0u64; return p.current() }
+    .None
+}
+
+/// Step back one track; wraps when repeat is on, else .None at the start.
+pub fn Playlist.previous(mut p: Playlist) -> std.Option<str> {
+    if p.tracks.is_empty() { return .None }
+    if p.shuffle {
+        if p.pos > 0u64 {
+            p.pos -= 1u64
+            p.ix = p.order[p.pos]
+            return p.current()
+        }
+        if p.repeat {
+            p.pos = p.order.len() - 1u64
+            p.ix = p.order[p.pos]
+            return p.current()
+        }
+        return .None
+    }
+    if p.ix > 0u64 { p.ix -= 1u64; return p.current() }
+    if p.repeat { p.ix = p.tracks.len() - 1u64; return p.current() }
+    .None
+}

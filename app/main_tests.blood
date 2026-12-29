@@ -1,0 +1,19 @@
+namespace macamp
+
+test "files from args keep mp3" {
+    provide { std.sys.MemFs } {
+        let args: Vec<str> = ["/tmp/song.mp3"]
+        let got = macamp.files_from_args(args)
+        assert got.len() == 1u64
+        assert got[0u64] == "/tmp/song.mp3"
+    }
+}
+
+test "files from args ignore headless flags" {
+    provide { std.sys.MemFs } {
+        let args: Vec<str> = ["--headless-render", "/tmp/out.png", "--frames", "2", "--headless-daemon", "/tmp/song.mp3"]
+        let got = macamp.files_from_args(args)
+        assert got.len() == 1u64
+        assert got[0u64] == "/tmp/song.mp3"
+    }
+}

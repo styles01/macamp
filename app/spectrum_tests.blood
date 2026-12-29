@@ -1,0 +1,132 @@
+namespace macamp
+
+/// Stereo PCM with one tone of `hz` at amplitude `amp`, `frames` frames long.
+priv fn spec_tone(frames: u64, hz: f64, amp: f64) -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity(frames * 2u64)
+    for i in 0..frames {
+        let x = ((std.f64.TAU * hz * i.to_f64() / RATE.to_f64()).sin() * amp).to_f32()
+        v.push(x)
+        v.push(x)
+    }
+    v
+}
+
+priv fn spec_silence(frames: u64) -> Vec<f32> { Vec.filled(frames * 2u64, 0.0f32) }
+
+priv fn spec_flat(x: f64) -> [f64; 20] { [x; 20] }
+
+test "edges are log spaced from 40 Hz to 16 kHz" {
+    let e = band_edges()
+    assert (e[0] - 40.0).abs() < 0.000_001
+    assert (e[20] - 16_000.0).abs() < 0.000_001
+    let ratio = e[1] / e[0]
+    for i in 1..20 {
+        assert ((e[i] / e[i - 1u64]) - ratio).abs() < 0.000_001
+    }
+}
+
+test "hann window starts and ends near zero and peaks in the middle" {
+    assert hann(0u64) == 0.0
+    assert (hann(512u64) - 1.0).abs() < 0.000_001
+    assert hann(1023u64) < 0.000_01
+    assert (hann(256u64) - hann(768u64)).abs() < 0.000_001
+}
+
+test "silence gives zero magnitudes and zero bars" {
+    let v = spec_silence(2048u64)
+    let m = band_magnitudes(v, RATE, 0u64)
+    let b = band_levels(v, RATE, 0u64)
+    for i in 0..BANDS {
+        assert m[i] == 0.0
+        assert b[i] == 0.0
+    }
+}
+
+test "a full-scale 1 kHz tone lights band 10 and leaves the others quiet" {
+    let v = spec_tone(2048u64, 1000.0, 1.0)
+    let m = band_magnitudes(v, RATE, 0u64)
+    let b = band_levels(v, RATE, 0u64)
+    assert m[10] > 0.9
+    assert b[10] > 19.0
+    let quiet: f64 = 0.0
+    for i in 0..BANDS {
+        if i != 10u64 { quiet = std.f64.max(quiet, b[i]) }
+    }
+    assert quiet < 8.0
+}
+
+test "an 8 kHz tone lights band 17" {
+    let v = spec_tone(2048u64, 8000.0, 0.5)
+    let b = band_levels(v, RATE, 0u64)
+    assert b[17] > b[16]
+    assert b[17] > b[18]
+    assert b[17] > 12.0
+}
+
+test "peak holds 500 ms then decays at 60 px per second" {
+    let s = Spectrum.new()
+    let high = spec_flat(20.0)
+    let zero = spec_flat(0.0)
+    let bars = s.push(high, TICK_MS)
+    assert bars[0] == 20.0
+    let held = s.push(zero, TICK_MS * 4u64)
+    assert held[0] == 20.0
+    let falling = s.push(zero, TICK_MS * 3u64)
+    assert falling[0] < 20.0
+    assert falling[0] > 0.0
+    let gone = s.decay(TICK_MS * 20u64)
+    assert gone[0] == 0.0
+}
+
+test "peak decay uses only elapsed time beyond the hold" {
+    let s = Spectrum.new()
+    let high = spec_flat(20.0)
+    let zero = spec_flat(0.0)
+    let initial = s.push(high, 0u64)
+    assert initial[0] == 20.0
+    let held = s.push(zero, HOLD_MS)
+    assert held[0] == 20.0
+    let falling = s.push(zero, 100u64)
+    assert (falling[0] - 14.0).abs() < 0.000_001
+    let later = s.push(zero, 100u64)
+    assert (later[0] - 8.0).abs() < 0.000_001
+
+    let crossing = Spectrum.new()
+    let crossing_initial = crossing.push(high, 0u64)
+    assert crossing_initial[0] == 20.0
+    let crossed = crossing.push(zero, HOLD_MS + 100u64)
+    assert (crossed[0] - 14.0).abs() < 0.000_001
+}
+
+test "decay without fresh levels uses only elapsed time beyond the hold" {
+    let s = Spectrum.new()
+    let high = spec_flat(20.0)
+    let initial = s.push(high, 0u64)
+    assert initial[0] == 20.0
+    let falling = s.decay(HOLD_MS + 100u64)
+    assert (falling[0] - 14.0).abs() < 0.000_001
+    let later = s.decay(100u64)
+    assert (later[0] - 8.0).abs() < 0.000_001
+}
+
+test "empty bands do not fall back to an out-of-band FFT bin" {
+    let bin_hz = RATE.to_f64() / WINDOW.to_f64()
+    let v = spec_tone(2048u64, bin_hz, 1.0)
+    let m = band_magnitudes(v, RATE, 0u64)
+    assert m[0] > 0.9
+    assert m[1] == 0.0
+}
+
+test "fresh levels lift the peak and reset the hold" {
+    let s = Spectrum.new()
+    let bars = s.push(spec_flat(12.0), TICK_MS)
+    assert bars[0] == 12.0
+    let held = s.push(spec_flat(0.0), TICK_MS * 5u64)
+    assert held[0] == 12.0
+    let lifted = s.push(spec_flat(15.0), TICK_MS)
+    assert lifted[0] == 15.0
+    let still = s.push(spec_flat(0.0), TICK_MS * 5u64)
+    assert still[0] == 15.0
+    s.reset()
+    assert s.at(0u64) == 0.0
+}

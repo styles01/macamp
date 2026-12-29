@@ -1,0 +1,78 @@
+/// A folder of music as a list.
+namespace sound
+
+pub struct Song {
+    pub path: str
+    /// Without cover and lyrics: `read_tags` has those.
+    pub tags: Tags
+}
+
+/// Its title, or its file's name without the ending.
+pub fn Song.title(s: Song) -> str {
+    if !s.tags.title.is_empty() { return s.tags.title.clone() }
+    let name = std.path.file_name(s.path) ?? s.path.clone()
+    let dot = std.bytes.rfind_byte(name, '.') ?? name.len()
+    let stem: view str = name[..dot]
+    stem.to_owned()
+}
+
+pub struct Folder {
+    pub songs: Vec<Song>
+    /// Files and folders that couldn't be read.
+    pub unread: Vec<str>
+}
+
+/// Whether the name ends like a sound file's.
+pub fn is_sound_name(name: str) -> bool {
+    let ending = (std.path.extension(name) ?? "").lower()
+    match ending {
+        "mp3" | "m4a" | "m4b" | "aac" | "flac" | "wav" | "wave" | "aif" | "aiff" | "aifc" | "caf" => true
+        _ => false
+    }
+}
+
+priv struct Look { priv song: Option<Song>, priv path: str }
+
+/// Every sound file in `dir` and the folders in it, in the order of their paths, read on all cores.
+/// Hidden files and links to other folders are left out.
+pub fn read_folder(dir: str) -> Folder needs { std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError } {
+    let paths: Vec<str> = []
+    let unread: Vec<str> = []
+    add_folder(dir, std.sys.Fs.list(dir)?, mut paths, mut unread)
+    paths.sort()
+    let looks = std.tasks.par_map_dynamic(paths, 8) { path => look_at(path) }
+    let songs: Vec<Song> = Vec.with_capacity(looks.len())
+    for look in move looks {
+        match move look.song {
+            .Some(song) => songs.push(move song)
+            .None => unread.push(look.path.clone())
+        }
+    }
+    Folder { songs, unread }
+}
+
+priv fn look_at(path: str) -> Look needs { std.sys.Fs } {
+    try {
+        Look { song: .Some(Song { path: path.clone(), tags: scan(path, false)? }), path: "" }
+    } catch {
+        std.sys.IoError { .. } => Look { song: .None, path: path.clone() }
+    }
+}
+
+priv fn add_folder(dir: str, entries: Vec<std.sys.DirEntry>, mut paths: Vec<str>, mut unread: Vec<str>) needs { std.sys.Fs } {
+    for e in entries {
+        if e.hidden || e.name.starts_with(".") { continue }
+        let path = std.path.join(dir, e.name)
+        if e.kind is .Dir {
+            let inner = try { std.sys.Fs.list(path)? } catch {
+                std.sys.IoError { .. } => {
+                    unread.push(move path)
+                    continue
+                }
+            }
+            add_folder(path, inner, mut paths, mut unread)
+        } else if is_sound_name(e.name) {
+            paths.push(move path)
+        }
+    }
+}

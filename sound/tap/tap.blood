@@ -1,0 +1,144 @@
+/// The sound of another process and its children, for playing through Spotify's Soloist: taken before
+/// it is heard, and its own output muted. Then it goes where a song of ours goes: equalizer, speaker,
+/// pictures. It is only passed on; nothing keeps it.
+///
+/// macOS asks the person first, and a refusal is silence without an error. So `CaptureCheck` comes
+/// before every `Tap`: only when it says `.Allowed` may the process be muted.
+///
+/// Nothing here waits, and nothing runs before `Tap.open`. The app's Info.plist needs
+/// `NSAudioCaptureUsageDescription`.
+namespace sound
+
+pub linear struct Tap {
+    priv handle: u64
+    /// Until the cushion has come: at first, and whenever the speaker ran dry.
+    priv filling: bool = true
+    priv underruns: u64 = 0
+}
+
+/// Frames that lie in the speaker at best, 80 ms: call `flow` every 20 ms or so.
+pub const CUSHION: u64 = 3528
+
+@derive(Copy, Show)
+pub struct TapState {
+    /// The process is there and its sound comes to us, muted there. If not, it is heard by itself.
+    pub open: bool
+    pub open_ms: u64
+    /// Since anything but plain silence came. When Soloist says that it plays and this passes some
+    /// seconds, the permission is gone: close the tap, and it is heard by itself.
+    pub quiet_ms: u64
+    /// Frames taken and not passed on yet.
+    pub waiting: u64
+    /// Why macOS wouldn't, or 0. It is tried again every second.
+    pub error: i32
+}
+
+/// `struct sm_tap_state`
+@repr(C) @derive(Copy)
+struct RawTap {
+    priv waiting: u64 = 0
+    priv quiet_ms: u64 = 0
+    priv open_ms: u64 = 0
+    priv error: i32 = 0
+    priv open: u8 = 0
+}
+
+/// Taps `pid` and what it starts, as soon as they touch sound, and mutes them.
+pub fn Tap.open(pid: i32) -> Tap needs { Mac } fails { Error } { tap_on(pid, true)? }
+
+priv fn tap_on(pid: i32, mute: bool) -> Tap needs { Mac } fails { Error } {
+    let handle = Mac.tap_new(pid, if mute { 1 } else { 0 })
+    if handle == 0 { fail Error.NoSpeaker { code: -108 } }
+    Tap { handle }
+}
+
+/// Ends it within a moment; what was tapped is heard by itself again, if it still plays.
+pub fn Tap.close(move t: Tap) needs { Mac } {
+    let Tap { handle, .. } = t
+    Mac.tap_free(handle)
+}
+
+pub fn Tap.state(t: Tap) -> TapState needs { Mac } {
+    let r = RawTap {}
+    Mac.tap_state(t.handle, mut r)
+    TapState { open: r.open != 0, open_ms: r.open_ms, quiet_ms: r.quiet_ms, waiting: r.waiting, error: r.error }
+}
+
+/// Passes on what has come, equalized: into `s`, and in `block` for the pictures (before the volume).
+/// While `s` is paused what comes is dropped, as Soloist plays on until it is told, too.
+pub fn Tap.flow(mut t: Tap, s: Speaker, mut eq: Eq, mut block: Vec<f32>) needs { Mac } {
+    let st = s.state()
+    // The two clocks may differ a little: too much waiting is dropped, with a fade.
+    if !st.playing || st.queued > 3 * CUSHION {
+        if !t.filling || st.queued > 0 { s.flush() }
+        t.filling = true
+        while tap_read(t, mut block) > 0 {}
+        block.clear()
+        return
+    }
+    if st.underruns != t.underruns { t.filling = true }
+    t.underruns = st.underruns
+    block.clear()
+    if t.filling && t.state().waiting < CUSHION { return }
+    t.filling = false
+    let _ = tap_read(t, mut block)
+    eq.process(mut block)
+    let _ = s.write(block)
+}
+
+/// Reads up to 100 ms into `block`.
+priv fn tap_read(t: Tap, mut block: Vec<f32>) -> u64 needs { Mac } {
+    block.clear()
+    block.reserve(2 * 4410)
+    while block.len() < 2 * 4410 { block.push(0.0) }
+    let n = Mac.tap_read(t.handle, mut block)
+    block.truncate(2 * n)
+    n
+}
+
+/// How long after Soloist sent it a sound is heard, in nanoseconds: take it off the place it tells.
+pub fn Tap.delay_ns(t: Tap, s: Speaker) -> u64 needs { Mac } {
+    let st = s.state()
+    (t.state().waiting + st.queued) * 1_000_000_000 / RATE + st.latency_ns
+}
+
+/// Whether macOS lets us hear another process. It hears ourselves, playing a hum of -100 dB that
+/// nobody else can. The first time in a Mac's life this makes macOS ask, so say before what it's for.
+pub linear struct CaptureCheck {
+    priv tap: Tap
+    priv hum: Speaker
+}
+
+@derive(Copy, std.Eq, Show)
+pub enum Capture {
+    /// macOS is asking, or it is still being tried.
+    Waiting
+    Allowed
+    Refused
+}
+
+pub fn CaptureCheck.open(own_pid: i32) -> CaptureCheck needs { Mac } fails { Error } {
+    let hum = Speaker.open(ROOM)?
+    hum.resume()
+    let tap = try { tap_on(own_pid, false)? } catch { e => {
+        hum.close()
+        fail e
+    } }
+    CaptureCheck { tap, hum }
+}
+
+/// Ask it every 50 ms or so until it isn't `.Waiting`, then close it.
+pub fn CaptureCheck.look(c: CaptureCheck) -> Capture needs { Mac } {
+    let hum: Vec<f32> = Vec.filled(2 * 4410, 0.000_01)
+    let _ = c.hum.write(hum)
+    let st = c.tap.state()
+    if st.open && st.quiet_ms < 1000 { .Allowed } else if st.open_ms > 3000 { .Refused } else { .Waiting }
+}
+
+pub fn CaptureCheck.tap_state(c: CaptureCheck) -> TapState needs { Mac } { c.tap.state() }
+
+pub fn CaptureCheck.close(move c: CaptureCheck) needs { Mac } {
+    let CaptureCheck { tap, hum } = c
+    tap.close()
+    hum.close()
+}

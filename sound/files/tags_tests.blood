@@ -1,0 +1,195 @@
+namespace sound
+
+priv const NAMED: [str; 12] = [
+    "-metadata", "title=Tröst & 夜", "-metadata", "artist=Ann O'Neil", "-metadata", "album=Long Player",
+    "-metadata", "track=3/12", "-metadata", "date=1999", "-metadata", "album_artist=Everyone",
+]
+
+test "tags, cover and lyrics come out of every format" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sound-tags")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let picture = dir.join("cover.jpg")?
+        ffmpeg(["-f", "lavfi", "-i", "testsrc=s=300x300", "-frames:v", "1", picture.clone()])?
+        let jpeg = std.sys.Fs.read(picture)?
+        for name in ["a.mp3", "b.mp3", "c.m4a", "d.m4a", "e.flac", "f.wav", "g.aiff"] {
+            let path = dir.join(name)?
+            let args: Vec<str> = ["-f", "lavfi", "-i", "sine=440:d=1.5"]
+            let pictured = name.ends_with(".mp3") || name.ends_with(".m4a") || name.ends_with(".flac")
+            if pictured {
+                for a in ["-i", picture.clone(), "-map", "0:a", "-map", "1:v", "-c:v", "copy", "-disposition:v", "attached_pic"] {
+                    args.push(a.clone())
+                }
+            }
+            for a in NAMED { args.push(a.clone()) }
+            let more: Vec<str> = match name {
+                "a.mp3" => ["-id3v2_version", "3", "-metadata", "lyrics=[00:01.50]one\n[00:00.20]two"]
+                "b.mp3" => ["-id3v2_version", "4", "-metadata", "lyrics=plain\nwords"]
+                "c.m4a" => ["-c:a", "alac", "-metadata", "lyrics=plain\nwords"]
+                "e.flac" => ["-metadata", "lyrics=plain\nwords"]
+                "g.aiff" => ["-write_id3v2", "1"]
+                _ => []
+            }
+            for a in more { args.push(a.clone()) }
+            args.push(path.clone())
+            ffmpeg(args)?
+
+            let t = read_tags(path)?
+            assert t.title == "Tröst & 夜"
+            assert t.artist == "Ann O'Neil"
+            assert t.album == "Long Player"
+            assert t.year == "1999"
+            assert t.track == 3
+            if name != "f.wav" { assert t.album_artist == "Everyone" }
+            assert (t.seconds - 1.5).abs() < 0.03
+            assert t.has_cover == pictured
+            if t.cover is .Some(c) {
+                assert c.mime == "image/jpeg"
+                assert c.bytes == jpeg
+            } else {
+                assert !pictured
+            }
+            match name {
+                "a.mp3" => {
+                    assert t.lines == [Line { ms: 200, text: "two" }, Line { ms: 1500, text: "one" }]
+                    assert t.lyrics == "two\none"
+                }
+                "b.mp3" | "c.m4a" | "e.flac" => assert t.lyrics == "plain\nwords"
+                _ => assert t.lyrics.is_empty()
+            }
+            let quick = scan(path, false)?
+            assert quick.title == t.title && quick.has_cover == pictured && quick.cover.is_none() && quick.lyrics.is_empty()
+        }
+    }
+}
+
+priv fn frame(name: str, body: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_str(name)
+    b.push_u32_be(body.len().to_u32())
+    b.push_byte(0)
+    b.push_byte(0)
+    b.push_bytes(body)
+    b.into_vec()
+}
+
+priv fn tag(version: u8, flags: u8, frames: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_bytes(b"ID3")
+    b.push_byte(version)
+    b.push_byte(0)
+    b.push_byte(flags)
+    let n = frames.len()
+    for shift in [21u64, 14, 7, 0] { b.push_byte((n >> shift & 127).to_u8()) }
+    b.push_bytes(frames)
+    // Something to go on with: a tag alone is a file too, but not much of one.
+    b.push_bytes(b"................")
+    b.into_vec()
+}
+
+priv fn tags_of(move file: Vec<u8>) -> Tags fails { std.sys.IoError } {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("/x.mp3", file)?
+        read_tags("/x.mp3")?
+    }
+}
+
+test "ID3 in its odder forms" {
+    // UTF-16 with a mark, and a zero stuffed after 0xFF
+    let stuffed = tags_of(tag(3, 0x80, frame("TIT2", b"\x01\xFF\x00\xFEH\x00i\x00")))?
+    assert stuffed.title == ""
+    let sized: Vec<u8> = b"TIT2\x00\x00\x00\x07\x00\x00\x01\xFF\x00\xFEH\x00i\x00"
+    assert tags_of(tag(3, 0x80, sized))?.title == "Hi"
+    // Latin-1 that is no UTF-8, and Latin-1 that is
+    assert tags_of(tag(3, 0, frame("TIT2", b"\x00Caf\xE9")))?.title == "Café"
+    assert tags_of(tag(3, 0, frame("TIT2", b"\x00Caf\xC3\xA9")))?.title == "Café"
+    // Two artists
+    assert tags_of(tag(4, 0, frame("TPE1", b"\x03A\x00B")))?.artist == "A, B"
+    // Version 2.2
+    assert tags_of(tag(2, 0, b"TT2\x00\x00\x03\x00Yo"))?.title == "Yo"
+    // Timed lines, then timed syllables
+    let lines = tags_of(tag(3, 0, frame("SYLT", b"\x00eng\x02\x01\x00one\x00\x00\x00\x00\x0Atwo\x00\x00\x00\x01\x00")))?
+    assert lines.lines == [Line { ms: 10, text: "one" }, Line { ms: 256, text: "two" }]
+    assert lines.lyrics == "one\ntwo"
+    let parts = tags_of(tag(3, 0, frame("SYLT", b"\x00eng\x02\x01\x00o\x00\x00\x00\x00\x0Ane\x00\x00\x00\x00\x14\ntwo\x00\x00\x00\x01\x00")))?
+    assert parts.lines == [Line { ms: 10, text: "one" }, Line { ms: 256, text: "two" }]
+}
+
+test "LRC" {
+    let l = parse_lrc("[ar:Someone]\n[00:01]a\n[01:02.5][00:00.250] b c \nno time\n[x")
+    assert l == [Line { ms: 250, text: "b c" }, Line { ms: 1000, text: "a" }, Line { ms: 62_500, text: "b c" }]
+}
+
+test "damaged files give fewer answers and never a trap" (seed: u64) {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sound-hurt")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let picture = dir.join("p.png")?
+        ffmpeg(["-f", "lavfi", "-i", "testsrc=s=32x32", "-frames:v", "1", picture.clone()])?
+        let dice = Noise { s: seed * 977 + 5 }
+        for name in ["a.mp3", "b.m4a", "c.flac", "d.wav", "e.aiff"] {
+            let path = dir.join(name)?
+            let args: Vec<str> = ["-f", "lavfi", "-i", "sine=440:d=0.1"]
+            if name == "a.mp3" || name == "b.m4a" || name == "c.flac" {
+                for a in ["-i", picture.clone(), "-map", "0:a", "-map", "1:v", "-c:v", "copy", "-disposition:v", "attached_pic"] { args.push(a.clone()) }
+            }
+            for a in NAMED { args.push(a.clone()) }
+            for a in ["-metadata", "lyrics=[00:01]a\n[00:02]b", "-write_id3v2", "1"] {
+                if name == "e.aiff" || !(a == "-write_id3v2" || a == "1") { args.push(a.clone()) }
+            }
+            args.push(path.clone())
+            ffmpeg(args)?
+            let good = std.sys.Fs.read(path)?
+            let head = std.num.min<u64>(good.len(), 6000)
+            for round in 0..300 {
+                let bad = good.clone()
+                for _ in 0..1 + round % 8 {
+                    let tail = name == "b.m4a" && round % 2 == 0
+                    let at = (next_noise(mut dice).abs().to_f64() * (head - 1).to_f64()).to_u64()
+                    let value = (next_noise(mut dice).abs() * 255.0).to_u8()
+                    bad[if tail { good.len() - 1 - at } else { at }] = if round % 3 == 0 { 255 } else { value }
+                }
+                if round % 5 == 0 { bad.truncate((next_noise(mut dice).abs().to_f64() * bad.len().to_f64()).to_u64()) }
+                provide { std.sys.MemFs } {
+                    std.sys.Fs.write("/f", bad)?
+                    let t = read_tags("/f")?
+                    assert t.seconds >= 0.0
+                }
+            }
+        }
+    }
+}
+
+test "a folder is read in order, with its folders" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("sound-folder")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        std.sys.Fs.make_dir_all(dir.join("in/deep")?)?
+        let one = dir.join("b.mp3")?
+        ffmpeg(["-f", "lavfi", "-i", "sine=440:d=0.2", "-metadata", "title=B", one.clone()])?
+        let bytes = std.sys.Fs.read(one)?
+        std.sys.Fs.write(dir.join("in/deep/c.MP3")?, bytes)?
+        std.sys.Fs.write(dir.join("A song.flac")?, b"nothing")?
+        std.sys.Fs.write(dir.join(".hidden.mp3")?, bytes)?
+        std.sys.write_text(dir.join("notes.txt")?, "no")?
+        let f = read_folder(dir.path())?
+        assert [s.title() for s in f.songs] == ["A song", "B", "B"]
+        assert f.songs[2].path.ends_with("in/deep/c.MP3")
+        assert f.unread.is_empty()
+    }
+}
+
+test "a length without a header is reckoned from the first frames" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sound-length")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        for name in ["a.mp3", "b.aac"] {
+            let path = dir.join(name)?
+            let args: Vec<str> = ["-f", "lavfi", "-i", "sine=440:d=20"]
+            if name == "a.mp3" { for a in ["-b:a", "128k", "-write_xing", "0", "-id3v2_version", "0"] { args.push(a.clone()) } }
+            args.push(path.clone())
+            ffmpeg(args)?
+            assert (read_tags(path)?.seconds - 20.0).abs() < 0.5
+        }
+    }
+}

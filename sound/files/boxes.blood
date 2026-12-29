@@ -1,0 +1,201 @@
+/// The other containers: MP4 (AAC and ALAC), FLAC, WAV and AIFF.
+namespace sound
+
+/// Walks the boxes of an MP4 from `from` to `end`. `depth` keeps a file of boxes in boxes in bounds.
+priv fn read_mp4(mut r: Reader, fd: std.os.Fd, from: u64, end: u64, depth: u64, mut t: Tags)
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let at = from
+    while at + 8 <= end && fetch(mut r, fd, at, 8)? {
+        let size = be32(got(r, at, 8), 0)
+        let name = be32(got(r, at, 8), 4)
+        let head: u64 = 8
+        if size == 1 {
+            if !fetch(mut r, fd, at, 16)? { return }
+            size = be64(got(r, at, 16), 8)
+            head = 16
+        } else if size == 0 {
+            size = end - at
+        }
+        if size < head || size > end - at { return }
+        let body = at + head
+        let stop = at + size
+        at = stop
+        match name {
+            // moov, trak, mdia, minf, stbl, udta, ilst
+            0x6D6F_6F76 | 0x7472_616B | 0x6D64_6961 | 0x6D69_6E66 | 0x7374_626C | 0x7564_7461 | 0x696C_7374 => {
+                if depth < 8 { read_mp4(mut r, fd, body, stop, depth + 1, mut t)? }
+            }
+            // meta: four bytes, then boxes
+            0x6D65_7461 => if depth < 8 && body + 4 <= stop { read_mp4(mut r, fd, body + 4, stop, depth + 1, mut t)? }
+            // mvhd
+            0x6D76_6864 => if stop - body >= 32 && fetch(mut r, fd, body, 32)? {
+                let b = got(r, body, 32)
+                let scale = if b[0] == 1 { be32(b, 20) } else { be32(b, 12) }
+                let length = if b[0] == 1 { be64(b, 24) } else { be32(b, 16) }
+                if scale > 0 { t.seconds = length.to_f64() / scale.to_f64() }
+            }
+            // stsd: the first description's name says which codec
+            0x7374_7364 => if stop - body >= 16 && fetch(mut r, fd, body, 16)? {
+                let codec = got(r, body, 16)[12..16]
+                if codec == b"alac" { t.format = .Alac } else if codec == b"mp4a" { t.format = .Aac } else if codec == b"fLaC" {
+                    t.format = .Flac
+                } else if codec == b".mp3" {
+                    t.format = .Mp3
+                }
+            }
+            _ => if depth > 1 { read_mp4_item(mut r, fd, name, body, stop, mut t)? }
+        }
+    }
+}
+
+priv fn read_mp4_item(mut r: Reader, fd: std.os.Fd, name: u64, body: u64, stop: u64, mut t: Tags)
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let cover = name == 0x636F_7672 // covr
+    let words = name == 0xA96C_7972 // (c)lyr
+    let known = cover || words
+        || name == 0xA96E_616D || name == 0xA941_5254 || name == 0xA961_6C62 || name == 0x6141_5254
+        || name == 0xA964_6179 || name == 0x7472_6B6E || name == 0x6469_736B
+    if !known || stop - body <= 16 || !fetch(mut r, fd, body, 16)? || got(r, body, 16)[4..8] != b"data" { return }
+    if cover && !r.all {
+        t.has_cover = true
+        return
+    }
+    if words && !r.all { return }
+    let size = std.num.min<u64>(be32(got(r, body, 16), 0), stop - body)
+    if size <= 16 || !fetch(mut r, fd, body, size)? { return }
+    let b = got(r, body, size)[16..]
+    match name {
+        0xA96E_616D => set_text(mut t.title, utf8(b))
+        0xA941_5254 => set_text(mut t.artist, utf8(b))
+        0xA961_6C62 => set_text(mut t.album, utf8(b))
+        0x6141_5254 => set_text(mut t.album_artist, utf8(b))
+        0xA964_6179 => set_text(mut t.year, utf8(b))
+        0xA96C_7972 => set_text(mut t.lyrics, utf8(b))
+        0x7472_6B6E => if b.len() >= 4 { t.track = be16(b, 2) }
+        0x6469_736B => if b.len() >= 4 { t.disc = be16(b, 2) }
+        _ => set_cover(mut t, r.all, false, "", b)
+    }
+}
+
+priv fn read_flac(mut r: Reader, fd: std.os.Fd, from: u64, mut t: Tags) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let at = from
+    while fetch(mut r, fd, at, 4)? {
+        let kind = got(r, at, 4)[0]
+        let size = be24(got(r, at, 4), 1)
+        let body = at + 4
+        at = body + size
+        match kind & 127 {
+            0 => if size >= 18 && fetch(mut r, fd, body, 18)? {
+                let b = got(r, body, 18)
+                let hz = be24(b, 10) >> 4
+                if hz > 0 { t.seconds = ((b[13] & 15).to_u64() << 32 | be32(b, 14)).to_f64() / hz.to_f64() }
+            }
+            4 => if fetch(mut r, fd, body, size)? { read_comments(got(r, body, size), r.all, mut t) }
+            6 => {
+                if !r.all { t.has_cover = true } else if size > 32 && fetch(mut r, fd, body, size)? {
+                    read_flac_picture(got(r, body, size), mut t)
+                }
+            }
+            _ => {}
+        }
+        if (kind & 128) != 0 { return }
+    }
+}
+
+priv fn read_flac_picture(b: [u8], mut t: Tags) {
+    let mime = be32(b, 4)
+    if mime > b.len() - 32 { return }
+    let about = be32(b, 8 + mime)
+    if about > b.len() - 32 - mime { return }
+    let from = 32 + mime + about
+    let size = std.num.min<u64>(be32(b, from - 4), b.len() - from)
+    set_cover(mut t, true, be32(b, 0) == 3, latin(b[8..8 + mime]), b[from..from + size])
+}
+
+/// `NAME=value`, each with its length in front.
+priv fn read_comments(b: [u8], all: bool, mut t: Tags) {
+    if b.len() < 8 { return }
+    let maker = le32(b, 0)
+    if maker > b.len() - 8 { return }
+    let count = le32(b, 4 + maker)
+    let at = 8 + maker
+    for _ in 0..count {
+        if b.len() - at < 4 { return }
+        let size = le32(b, at)
+        at += 4
+        if size > b.len() - at { return }
+        let line = b[at..at + size]
+        at += size
+        let .Some(eq) = std.bytes.find_byte_opt(line, '=') else { continue }
+        if eq > 24 { continue }
+        let name = latin(line[..eq]).upper()
+        let words = name == "LYRICS" || name == "UNSYNCEDLYRICS" || name == "SYNCEDLYRICS"
+        if words && !all { continue }
+        let value = utf8(line[eq + 1..])
+        match name {
+            "TITLE" => set_text(mut t.title, move value)
+            // One comment for each artist.
+            "ARTIST" => if t.artist.is_empty() { t.artist = value.trim() } else { t.artist.push(", ${value.trim()}") }
+            "ALBUM" => set_text(mut t.album, move value)
+            "ALBUMARTIST" | "ALBUM ARTIST" => set_text(mut t.album_artist, move value)
+            "DATE" | "YEAR" => set_text(mut t.year, move value)
+            "TRACKNUMBER" => t.track = first_number(value)
+            "DISCNUMBER" => t.disc = first_number(value)
+            // Lyrics with times win.
+            "SYNCEDLYRICS" => if !value.is_empty() { t.lyrics = move value }
+            "LYRICS" | "UNSYNCEDLYRICS" => set_text(mut t.lyrics, move value)
+            _ => {}
+        }
+    }
+}
+
+/// The chunks of a WAV (little ends first) or an AIFF file (big).
+priv fn read_chunks(mut r: Reader, fd: std.os.Fd, from: u64, big: bool, mut t: Tags) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let at = from
+    let rate: u64 = 0
+    while fetch(mut r, fd, at, 8)? {
+        let name = std.text.from_utf8_lossy(got(r, at, 4))
+        let size = if big { be32(got(r, at, 8), 4) } else { le32(got(r, at, 8), 4) }
+        let body = at + 8
+        // A length that was never filled in means: to the end.
+        size = std.num.min<u64>(size, r.size - body)
+        at = body + size + size % 2
+        match name {
+            "fmt " => if size >= 16 && fetch(mut r, fd, body, 16)? { rate = le32(got(r, body, 16), 8) }
+            "data" => if rate > 0 { t.seconds = size.to_f64() / rate.to_f64() }
+            "COMM" => if size >= 18 && fetch(mut r, fd, body, 18)? {
+                let b = got(r, body, 18)
+                // The rate is an 80-bit float; for whole rates its top bits, shifted down, are the number.
+                let power = be16(b, 8) & 0x7FFF
+                if power >= 16383 && power < 16383 + 32 {
+                    let hz = be32(b, 10) >> (16383 + 31 - power)
+                    if hz > 0 { t.seconds = be32(b, 2).to_f64() / hz.to_f64() }
+                }
+            }
+            "NAME" => if fetch(mut r, fd, body, size)? { set_text(mut t.title, latin(got(r, body, size))) }
+            "AUTH" => if fetch(mut r, fd, body, size)? { set_text(mut t.artist, latin(got(r, body, size))) }
+            "id3 " | "ID3 " => if size > 10 { read_id3(mut r, fd, body, mut t)? }
+            "LIST" => if size > 4 && size < 1 << 20 && fetch(mut r, fd, body, size)? && got(r, body, 4) == b"INFO" {
+                read_info(got(r, body, size)[4..], mut t)
+            }
+            _ => {}
+        }
+    }
+}
+
+priv fn read_info(b: [u8], mut t: Tags) {
+    let at: u64 = 0
+    while at + 8 <= b.len() {
+        let size = std.num.min<u64>(le32(b, at + 4), b.len() - at - 8)
+        let value = latin(b[at + 8..at + 8 + size])
+        match std.text.from_utf8_lossy(b[at..at + 4]) {
+            "INAM" => set_text(mut t.title, move value)
+            "IART" => set_text(mut t.artist, move value)
+            "IPRD" => set_text(mut t.album, move value)
+            "ICRD" => set_text(mut t.year, move value)
+            "IPRT" | "ITRK" => t.track = first_number(value)
+            _ => {}
+        }
+        at += 8 + size + size % 2
+    }
+}

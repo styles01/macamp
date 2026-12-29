@@ -1,0 +1,74 @@
+/// Ready-made curves.
+namespace sound
+
+/// A preamp and ten bands, in dB.
+@derive(std.Eq, Show)
+pub struct Curve {
+    pub preamp: f64
+    pub bands: [f64; 10]
+}
+
+@derive(Copy, std.Eq, Show)
+pub enum Preset {
+    Flat
+    Bass
+    LessBass
+    Vocal
+    Treble
+    Loud
+    Rock
+    Electronic
+    Acoustic
+    Classical
+    Podcast
+    Night
+}
+
+pub const PRESETS: [Preset; 12] = [
+    .Flat, .Bass, .LessBass, .Vocal, .Treble, .Loud, .Rock, .Electronic, .Acoustic, .Classical, .Podcast, .Night,
+]
+
+/// Its name on a command line and in settings.
+pub fn Preset.name(p: Preset) -> str {
+    match p {
+        .Flat => "flat"
+        .Bass => "bass"
+        .LessBass => "less-bass"
+        .Vocal => "vocal"
+        .Treble => "treble"
+        .Loud => "loud"
+        .Rock => "rock"
+        .Electronic => "electronic"
+        .Acoustic => "acoustic"
+        .Classical => "classical"
+        .Podcast => "podcast"
+        .Night => "night"
+    }
+}
+
+pub fn Preset.named(name: str) -> Option<Preset> {
+    for p in PRESETS {
+        if p.name() == name { return .Some(p) }
+    }
+    .None
+}
+
+/// The preamps take back about half of what the bands add; the limiter holds the rest.
+pub fn Preset.curve(p: Preset) -> Curve {
+    match p {
+        .Flat => Curve { preamp: 0.0, bands: [0.0; 10] }
+        .Bass => Curve { preamp: -3.0, bands: [5.0, 5.0, 4.0, 2.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0] }
+        .LessBass => Curve { preamp: 0.0, bands: [-6.0, -5.0, -4.0, -2.0, -0.5, 0.0, 0.0, 0.0, 0.0, 0.0] }
+        .Vocal => Curve { preamp: -2.0, bands: [-3.0, -3.0, -2.0, 0.0, 2.0, 3.5, 4.0, 3.0, 1.0, 0.0] }
+        .Treble => Curve { preamp: -3.0, bands: [0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 2.0, 3.5, 5.0, 5.0] }
+        .Loud => Curve { preamp: -3.0, bands: [5.0, 4.0, 2.0, 0.0, -1.0, -1.0, 0.0, 2.0, 4.0, 5.0] }
+        .Rock => Curve { preamp: -2.5, bands: [4.0, 3.5, 2.0, 0.0, -1.0, -0.5, 1.0, 2.5, 3.5, 3.5] }
+        .Electronic => Curve { preamp: -2.5, bands: [4.5, 4.0, 1.5, 0.0, -1.5, 1.0, 0.5, 1.5, 3.5, 4.0] }
+        .Acoustic => Curve { preamp: -2.0, bands: [2.5, 2.5, 2.0, 0.5, 1.0, 1.0, 2.0, 2.5, 2.0, 1.0] }
+        .Classical => Curve { preamp: -1.5, bands: [2.5, 2.0, 1.5, 1.0, -0.5, -0.5, 0.0, 1.5, 2.0, 2.5] }
+        .Podcast => Curve { preamp: -2.0, bands: [-8.0, -5.0, -1.0, 0.0, 1.0, 3.0, 4.0, 2.5, 0.0, -2.0] }
+        .Night => Curve { preamp: -3.0, bands: [-8.0, -6.0, -3.0, 0.0, 1.0, 1.5, 1.5, 0.0, -2.0, -3.0] }
+    }
+}
+
+pub fn Eq.set_preset(mut eq: Eq, p: Preset) { eq.set_curve(p.curve()) }

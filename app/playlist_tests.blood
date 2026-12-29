@@ -1,0 +1,75 @@
+namespace macamp
+
+test "m3u extinf comments and relative paths" {
+    let txt = "#EXTM3U\r\n#EXTINF:213,Café - Song\nMusic/Café - Song.mp3\r\n#EXTINF:180,Second\n/absolute/second.flac\r\n\r\n"
+    let got = parse_m3u(txt, "/Users/clawdio/Music")
+    assert got.len() == 2u64
+    assert got[0u64] == "/Users/clawdio/Music/Music/Café - Song.mp3"
+    assert got[1u64] == "/absolute/second.flac"
+}
+
+test "pls numbered file entries in numeric order" {
+    let txt = "[playlist]\r\nNumberOfEntries=3\r\nFile2=two.mp3\r\nTitle2=Two\r\nLength2=120\r\nFile1=one.mp3\r\nFile3=/abs/three.wav\r\n"
+    let got = parse_pls(txt, "/Volumes/Music")
+    assert got.len() == 3u64
+    assert got[0u64] == "/Volumes/Music/one.mp3"
+    assert got[1u64] == "/Volumes/Music/two.mp3"
+    assert got[2u64] == "/abs/three.wav"
+}
+
+test "crlf bom utf8 and dispatch" {
+    let raw = std.text.from_utf8_slice(
+        b"\xef\xbb\xbf[playlist]\r\nFile1=Caf\xc3\xa9.mp3\r\nFile2=/abs/track.flac\r\n")?
+    let got = parse_playlist(raw, "/Music")
+    assert got.len() == 2u64
+    assert got[0u64] == "/Music/Café.mp3"
+    assert got[1u64] == "/abs/track.flac"
+    let m3u = parse_playlist("#EXTM3U\r\n#EXTINF:5,Café\nCafé.mp3\r\n", "/Music")
+    assert m3u.len() == 1u64
+    assert m3u[0u64] == "/Music/Café.mp3"
+}
+
+test "navigation linear and repeat" {
+    let p = Playlist.new()
+    p.add_many(parse_m3u("a.mp3\nb.mp3\nc.mp3\n", ""))
+    assert (p.current() ?? "") == "a.mp3"
+    assert (p.next() ?? "") == "b.mp3"
+    assert (p.next() ?? "") == "c.mp3"
+    assert p.next().is_none()
+    assert (p.previous() ?? "") == "b.mp3"
+    p.toggle_repeat()
+    assert (p.next() ?? "") == "c.mp3"
+    assert (p.next() ?? "") == "a.mp3"
+    assert (p.previous() ?? "") == "c.mp3"
+}
+
+test "select remove shuffle and repeat wrap" {
+    let p = Playlist.new()
+    p.add_many(parse_m3u("a.mp3\nb.mp3\nc.mp3\nd.mp3\n", ""))
+    p.select(2u64)
+    assert (p.current() ?? "") == "c.mp3"
+    p.remove(1u64)
+    assert p.tracks.len() == 3u64
+    assert (p.current() ?? "") == "c.mp3"
+    assert p.ix == 1u64
+    p.toggle_shuffle()
+    assert p.shuffle
+    assert p.order.len() == 3u64
+    let start: str = p.current() ?? ""
+    assert (p.next() ?? "") != start
+    p.toggle_repeat()
+    loop (i: u64 = 0u64) {
+        if i >= p.order.len() { break }
+        let _ = p.next() ?? ""
+        continue(i + 1u64)
+    }
+    assert (p.current() ?? "") == start
+    p.toggle_shuffle()
+    assert !p.shuffle
+    p.remove(0u64)
+    p.remove(0u64)
+    p.remove(0u64)
+    assert p.tracks.is_empty()
+    assert p.current().is_none()
+    assert p.next().is_none()
+}

@@ -1,0 +1,208 @@
+/// What a sound file says about itself: title, artist, album, length, cover and lyrics. Only the few
+/// bytes that hold them are read, so a folder of thousands goes quickly. Files are strangers: a
+/// broken one gives fewer answers, never a trap.
+namespace sound
+
+@derive(Copy, std.Eq, Show)
+pub enum Format { Mp3, Aac, Alac, Flac, Wav, Aiff, Other }
+
+pub fn Format.name(f: Format) -> str {
+    match f {
+        .Mp3 => "MP3"
+        .Aac => "AAC"
+        .Alac => "ALAC"
+        .Flac => "FLAC"
+        .Wav => "WAV"
+        .Aiff => "AIFF"
+        .Other => "other"
+    }
+}
+
+/// A picture inside the file, as it lies there: JPEG or PNG bytes mostly.
+pub struct Cover {
+    pub mime: str
+    pub bytes: Vec<u8>
+}
+
+/// One line of lyrics and when it is sung.
+@derive(std.Eq, Show)
+pub struct Line {
+    pub ms: u64
+    pub text: str
+}
+
+/// Empty text and zeros mean: the file doesn't say.
+pub struct Tags {
+    pub format: Format = .Other
+    pub title: str = ""
+    pub artist: str = ""
+    pub album: str = ""
+    pub album_artist: str = ""
+    pub year: str = ""
+    pub track: u64 = 0
+    pub disc: u64 = 0
+    /// From the file's headers. An MP3 without a Xing header and a bare `.aac` don't say: theirs is
+    /// reckoned from their first frames. `File.length` is always exact.
+    pub seconds: f64 = 0.0
+    pub has_cover: bool = false
+    /// Only from `read_tags`, not from a folder.
+    pub cover: Option<Cover> = .None
+    pub lyrics: str = ""
+    /// Lyrics with times, when the file has them.
+    pub lines: Vec<Line> = []
+}
+
+/// Nothing in a file that is larger than this is read: no cover or text is.
+priv const LARGEST: u64 = 64 << 20
+
+/// A window that moves over the file.
+priv struct Reader {
+    size: u64
+    base: u64 = 0
+    bytes: std.bytes.Bytes
+    /// Whether covers and lyrics are wanted too.
+    all: bool
+}
+
+/// Brings `len` bytes from `at` into the window; false when the file has no such place.
+priv fn fetch(mut r: Reader, fd: std.os.Fd, at: u64, len: u64) -> bool
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    if at > r.size || len > r.size - at || len > LARGEST { return false }
+    if at >= r.base && at + len <= r.base + r.bytes.len() { return true }
+    r.bytes.clear()
+    r.base = at
+    let want = std.num.min<u64>(std.num.max<u64>(len, 8192), r.size - at)
+    std.sys.Fs.read_at(fd, at, want, mut r.bytes)? >= len
+}
+
+@inline
+priv fn got(r: Reader, at: u64, len: u64) -> [u8] { r.bytes.view_range(at - r.base, at - r.base + len) }
+
+priv fn be16(b: [u8], i: u64) -> u64 { b[i].to_u64() << 8 | b[i + 1].to_u64() }
+priv fn be24(b: [u8], i: u64) -> u64 { b[i].to_u64() << 16 | be16(b, i + 1) }
+priv fn be32(b: [u8], i: u64) -> u64 { be16(b, i) << 16 | be16(b, i + 2) }
+priv fn be64(b: [u8], i: u64) -> u64 { be32(b, i) << 32 | be32(b, i + 4) }
+priv fn le32(b: [u8], i: u64) -> u64 {
+    b[i].to_u64() | b[i + 1].to_u64() << 8 | b[i + 2].to_u64() << 16 | b[i + 3].to_u64() << 24
+}
+
+/// Everything the file says, with cover and lyrics.
+pub fn read_tags(path: str) -> Tags needs { std.sys.Fs } fails { std.sys.IoError } { scan(path, true)? }
+
+/// `all` false leaves cover and lyrics where they are.
+priv fn scan(path: str, all: bool) -> Tags needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let r = Reader { size: std.sys.Fs.size(fd)?, bytes: std.bytes.Bytes.with_capacity(8192), all }
+    let t = Tags {}
+    let start: u64 = 0
+    if fetch(mut r, fd, 0, 10)? && got(r, 0, 3) == b"ID3" {
+        start = 10 + id3_size(got(r, 0, 10), 6)
+        read_id3(mut r, fd, 0, mut t)?
+    }
+    if fetch(mut r, fd, start, 12)? {
+        let head = got(r, start, 12)
+        if head[0..4] == b"fLaC" {
+            t.format = .Flac
+            read_flac(mut r, fd, start + 4, mut t)?
+        } else if head[0..4] == b"RIFF" && head[8..12] == b"WAVE" {
+            t.format = .Wav
+            read_chunks(mut r, fd, start + 12, false, mut t)?
+        } else if head[0..4] == b"FORM" && (head[8..12] == b"AIFF" || head[8..12] == b"AIFC") {
+            t.format = .Aiff
+            read_chunks(mut r, fd, start + 12, true, mut t)?
+        } else if head[4..8] == b"ftyp" {
+            read_mp4(mut r, fd, start, r.size, 0, mut t)?
+        } else {
+            read_mpeg(mut r, fd, start, mut t)?
+        }
+    }
+    if t.lines.is_empty() && t.lyrics.contains("[") {
+        t.lines = parse_lrc(t.lyrics)
+        if !t.lines.is_empty() { t.lyrics = plain_lines(t.lines) }
+    } else if t.lyrics.is_empty() {
+        t.lyrics = plain_lines(t.lines)
+    }
+    t
+}
+
+priv fn plain_lines(lines: Vec<Line>) -> str {
+    let s = ""
+    for i in 0..lines.len() {
+        if i > 0 { s.push("\n") }
+        s.push(lines[i].text)
+    }
+    s
+}
+
+/// Lyrics in LRC form, `[01:23.45]words`, in the order they are sung. Lines without a time are left out.
+pub fn parse_lrc(text: str) -> Vec<Line> {
+    let out: Vec<Line> = []
+    for line in text.lines() {
+        let rest: view str = line.trim_view()
+        let times: Vec<u64> = []
+        while rest.starts_with("[") {
+            let end = rest.find("]") ?? break
+            let .Some(ms) = lrc_time(rest[1..end]) else { break }
+            times.push(ms)
+            rest = rest[end + 1..]
+        }
+        for ms in times { out.push(Line { ms, text: rest.trim() }) }
+    }
+    out.sort_by { a, b => a.ms.cmp(b.ms) }
+    out
+}
+
+/// `mm:ss`, `mm:ss.x`, `.xx` or `.xxx`
+priv fn lrc_time(b: [u8]) -> Option<u64> {
+    let parts: [u64; 3] = [0; 3]
+    let digits: u64 = 0
+    let part: u64 = 0
+    for c in b {
+        if c >= '0' && c <= '9' {
+            if digits == 6 { return .None }
+            parts[part] = parts[part] * 10 + (c - '0').to_u64()
+            digits += 1
+        } else if digits > 0 && ((part == 0 && c == ':') || (part == 1 && (c == '.' || c == ':'))) {
+            part += 1
+            digits = 0
+        } else {
+            return .None
+        }
+    }
+    if part == 0 || digits == 0 { return .None }
+    let ms = parts[2]
+    if part == 2 {
+        if digits == 1 { ms *= 100 } else if digits == 2 { ms *= 10 } else if digits > 3 { return .None }
+    }
+    .Some((parts[0] * 60 + parts[1]) * 1000 + ms)
+}
+
+/// The number before a slash: `3/12` is 3.
+priv fn first_number(s: str) -> u64 {
+    let n: u64 = 0
+    let b: [u8] = s
+    for i in 0..b.len() {
+        if i == 9 || b[i] < '0' || b[i] > '9' { break }
+        n = n * 10 + (b[i] - '0').to_u64()
+    }
+    n
+}
+
+priv fn set_text(mut slot: str, move value: str) {
+    if slot.is_empty() { slot = value.trim() }
+}
+
+/// `keep` is for a cover: a front cover wins over whatever came first.
+priv fn set_cover(mut t: Tags, all: bool, front: bool, move mime: str, bytes: [u8]) {
+    if bytes.is_empty() { return }
+    if all && (front || !t.has_cover) { t.cover = .Some(Cover { mime: picture_kind(bytes, move mime), bytes: bytes.to_vec() }) }
+    t.has_cover = true
+}
+
+/// By its first bytes: files are often wrong about it.
+priv fn picture_kind(b: [u8], move said: str) -> str {
+    if b.len() > 3 && b[0] == 0xFF && b[1] == 0xD8 { return "image/jpeg" }
+    if b.len() > 4 && b[1..4] == b"PNG" { return "image/png" }
+    said
+}

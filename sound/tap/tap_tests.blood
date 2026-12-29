@@ -1,0 +1,81 @@
+/// No real tap here: it would make macOS ask the person. Samples are put in by hand, for nobody's pid.
+namespace sound
+
+priv fn put(t: Tap, samples: [f32]) needs { Mac } { Mac.tap_put(t.handle, samples) }
+
+test "what is tapped goes through equalizer and speaker whole and in order" {
+    provide { Mac } {
+        let t = tap_on(0, true)?
+        defer t.close()
+        let s = Speaker.silent(ROOM * 2)?
+        defer s.close()
+        s.resume()
+        let eq = Eq.new()
+        let v = noise(88_200, 0.5)
+        let seen: Vec<f32> = []
+        let out: Vec<f32> = []
+        let block: Vec<f32> = []
+        let part: Vec<f32> = Vec.filled(882, 0.0)
+        for i in 0..200 {
+            put(t, v[i * 882..(i + 1) * 882])
+            if i % 2 == 0 { t.flow(s, mut eq, mut block) } else { block.clear() }
+            for x in block { seen.push(x) }
+            s.pull(mut part, 0)
+            for x in part { out.push(x) }
+        }
+        // The pictures get all of it, and the speaker the same, later by the cushion.
+        assert same_bits(seen[..170_000], v[..170_000])
+        let from: u64 = 0
+        while out[from] == 0.0 { from += 2 }
+        dbg(from / 2)
+        assert from / 2 <= CUSHION + 1000
+        assert same_bits(out[from + 1000..160_000], v[1000..160_000 - from])
+        assert s.state().underruns == 0
+        let late = t.delay_ns(s) / 1_000_000
+        dbg(late)
+        assert late >= 60 && late <= 110
+        assert t.state().quiet_ms < 5000 && !t.state().open
+    }
+}
+
+test "a gap makes a new cushion, a pause drops, and a faster clock never piles up" {
+    provide { Mac } {
+        let t = tap_on(0, true)?
+        defer t.close()
+        let s = Speaker.silent(ROOM * 2)?
+        defer s.close()
+        let eq = Eq.new()
+        let block: Vec<f32> = []
+        let part: Vec<f32> = Vec.filled(882, 0.0)
+        // Paused: nothing waits for later.
+        for _ in 0..50 {
+            put(t, steady(441, 0.5))
+            t.flow(s, mut eq, mut block)
+            assert block.is_empty()
+        }
+        assert s.state().queued == 0 && t.state().waiting == 0
+        s.resume()
+        for i in 0..100 {
+            // Nothing comes for 200 ms in the middle.
+            if i < 40 || i >= 60 { put(t, steady(441, 0.5)) }
+            t.flow(s, mut eq, mut block)
+            s.pull(mut part, 0)
+        }
+        assert s.state().underruns == 1
+        assert s.state().queued >= CUSHION - 900 && part[881] == 0.5
+        // A tenth faster, for ten seconds.
+        let most: u64 = 0
+        for _ in 0..1000 {
+            put(t, steady(485, 0.5))
+            t.flow(s, mut eq, mut block)
+            s.pull(mut part, 0)
+            most = std.num.max<u64>(most, s.state().queued)
+        }
+        dbg(most)
+        assert most <= 3 * CUSHION + 485
+        // Soloist's end: silence, and it can go on.
+        s.pause()
+        t.flow(s, mut eq, mut block)
+        assert block.is_empty()
+    }
+}

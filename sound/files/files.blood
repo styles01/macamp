@@ -1,0 +1,80 @@
+/// Local sound files as samples: MP3, AAC, ALAC, FLAC, WAV, AIFF and whatever else macOS reads.
+/// Always stereo at 44.1 kHz: mono is doubled, surround is mixed down, other rates are resampled.
+namespace sound
+
+@repr(C) @derive(Copy)
+struct FileInfo {
+    priv frames: u64 = 0
+    priv rate: f64 = 0.0
+    priv channels: u32 = 0
+    priv format: u32 = 0
+    priv bits: u32 = 0
+    priv bit_rate: u32 = 0
+}
+
+/// An open file. End it with `close`.
+pub linear struct File {
+    priv handle: u64
+    priv info: FileInfo
+    priv at: u64
+}
+
+pub fn File.open(path: str) -> File needs { Mac } fails { Error } {
+    let info = FileInfo {}
+    let handle: u64 = 0
+    let code = Mac.file_open(path, mut info, mut handle)
+    if code == NO_ENTRY { fail Error.Missing }
+    if code != 0 { fail Error.NotSound }
+    File { handle, info, at: 0 }
+}
+
+pub fn File.close(move f: File) needs { Mac } {
+    let File { handle, info: _, at: _ } = f
+    Mac.file_close(handle)
+}
+
+/// Fills `out` with the next samples and says how many frames it got: fewer than fit only near the
+/// end, and 0 at the end.
+pub fn File.read(mut f: File, mut out: [f32]) -> u64 needs { Mac } fails { Error } {
+    let got = Mac.file_read(f.handle, mut out)
+    if got < 0 { fail Error.Damaged { code: (-got).to_i32() } }
+    f.at += got.to_u64()
+    got.to_u64()
+}
+
+/// Goes to a frame. What is read then is what reading up to there would have come to, bit for bit
+/// (AAC: but for a rounding of the last bit).
+pub fn File.seek(mut f: File, frame: u64) needs { Mac } fails { Error } {
+    let to = std.num.min<u64>(frame, f.info.frames)
+    let code = Mac.file_seek(f.handle, to)
+    if code != 0 { fail Error.Damaged { code } }
+    f.at = to
+}
+
+/// The next frame to be read.
+pub fn File.position(f: File) -> u64 { f.at }
+
+/// The whole length in frames (at 44.1 kHz).
+pub fn File.length(f: File) -> u64 { f.info.frames }
+
+/// The file's own rate in Hz, before it became 44,100.
+pub fn File.rate(f: File) -> f64 { f.info.rate }
+
+pub fn File.channels(f: File) -> u64 { f.info.channels.to_u64() }
+
+/// Bits per sample, or 0 for MP3 and AAC, which have none.
+pub fn File.bits(f: File) -> u64 { f.info.bits.to_u64() }
+
+/// Bits per second.
+pub fn File.bit_rate(f: File) -> u64 { f.info.bit_rate.to_u64() }
+
+pub fn File.format(f: File) -> Format {
+    match f.info.format {
+        0x2E6D_7033 => .Mp3 // ".mp3"
+        0x6161_6320 | 0x6161_6368 | 0x6161_6370 => .Aac // "aac ", and with its extensions
+        0x616C_6163 => .Alac // "alac"
+        0x666C_6163 => .Flac // "flac"
+        0x6C70_636D => .Wav // plain samples: also AIFF
+        _ => .Other
+    }
+}

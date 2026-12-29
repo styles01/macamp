@@ -1,0 +1,153 @@
+namespace macamp
+
+pub enum Order {
+    Load { path: str }
+    Play
+    Pause
+    Stop
+    Seek { ms: u64 }
+    Volume { v: f64 }
+    Band { ix: u64, db: f64 }
+    Quit
+}
+
+pub enum Told {
+    Position { ms: u64, rate: u64, kbps: u64 }
+    State { playing: bool }
+    Levels { levels: [f64; 20] }
+    Error { msg: str }
+}
+
+priv struct Rig {
+    file: std.Option<sound.File> = .None
+    speaker: std.Option<sound.Speaker> = .None
+    eq: sound.Eq = sound.Eq.new()
+    volume: f64 = 0.7
+    playing: bool = false
+}
+
+priv fn Rig.put_file(mut r: Rig, move f: sound.File) needs { sound.Mac } {
+    let old = std.mem.replace(mut r.file, .Some(move f))
+    if move old is .Some(x) { sound.File.close(move x) }
+}
+
+priv fn Rig.close(move r: Rig) needs { sound.Mac } {
+    let Rig { file, speaker, .. } = move r
+    if move speaker is .Some(s) { sound.Speaker.close(move s) }
+    if move file is .Some(f) { sound.File.close(move f) }
+}
+
+pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
+    needs { sound.Mac, std.tasks.Tasks } {
+    let rig = Rig {}
+    let block: Vec<f32> = Vec.filled(4096, 0.0)
+    loop {
+        let wait = orders.recv_timeout(3_600_000_000_000)
+        if wait is .Err(.Closed) { rig.close(); return }
+        let first = std.Result.ok(move wait)
+        if first is .None { continue }
+        let path = ""
+        let quit = false
+        match move first {
+            .Some(.Quit) => quit = true
+            .Some(.Load { path: p }) => path = "${p}"
+            _ => {}
+        }
+        if quit { rig.close(); return }
+        if path == "" { continue }
+        let opened: std.Option<sound.File> = try { .Some(sound.File.open(path)?) } catch { e => {
+            let _ = told.try_send(.Error { msg: "cannot open file $path: $e" })
+            .None
+        } }
+        let f = match move opened {
+            .Some(v) => v
+            .None => continue
+        }
+        let old = std.mem.replace(mut rig.file, .Some(move f))
+        if move old is .Some(x) { sound.File.close(move x) }
+        let spk: std.Option<sound.Speaker> = try { .Some(sound.Speaker.open(sound.ROOM)?) } catch { e => {
+            let _ = told.try_send(.Error { msg: "cannot open speaker: $e" })
+            .None
+        } }
+        let s = match move spk {
+            .Some(v) => v
+            .None => {
+                let gone = std.mem.replace(mut rig.file, .None)
+                if move gone is .Some(x) { sound.File.close(move x) }
+                continue
+            }
+        }
+        let old2 = std.mem.replace(mut rig.speaker, .Some(move s))
+        if move old2 is .Some(x) { sound.Speaker.close(move x) }
+        if rig.speaker is .Some(sp) { sound.Speaker.volume(sp, rig.volume) }
+        rig.playing = true
+        let _ = told.try_send(.State { playing: true })
+        loop {
+            let pending = orders.try_recv()
+            if pending is .Err(.Closed) { break }
+            if pending is .Ok(o) {
+                match move o {
+                    .Quit => { rig.close(); return }
+                    .Load { path: p } => {
+                        rig.playing = false
+                        let _ = told.try_send(.State { playing: false })
+                        let gone1 = std.mem.replace(mut rig.speaker, .None)
+                        if move gone1 is .Some(x) { sound.Speaker.close(move x) }
+                        let gone2 = std.mem.replace(mut rig.file, .None)
+                        if move gone2 is .Some(x) { sound.File.close(move x) }
+                        let _ = orders.try_send(.Load { path: "${p}" })
+                        continue
+                    }
+                    .Play => { if rig.speaker is .Some(sp) { sound.Speaker.resume(sp) }; rig.playing = true }
+                    .Pause => { if rig.speaker is .Some(sp) { sound.Speaker.pause(sp) }; rig.playing = false }
+                    .Stop => {
+                        if rig.speaker is .Some(sp) { sound.Speaker.flush(sp) }
+                        let maybe = std.mem.replace(mut rig.file, .None)
+                        if move maybe is .Some(v) {
+                            sound.File.seek(mut v, 0u64) ?? {}
+                            rig.put_file(move v)
+                        }
+                        rig.playing = false
+                    }
+                    .Seek { ms: t } => {
+                        if rig.speaker is .Some(sp) { sound.Speaker.flush(sp) }
+                        let maybe = std.mem.replace(mut rig.file, .None)
+                        if move maybe is .Some(v) {
+                            sound.File.seek(mut v, t * 44100u64 / 1000u64) ?? {}
+                            rig.put_file(move v)
+                        }
+                    }
+                    .Volume { v: v } => { rig.volume = v; if rig.speaker is .Some(sp) { sound.Speaker.volume(sp, v) } }
+                    .Band { ix: i, db: d } => sound.Eq.set_band(mut rig.eq, i, d)
+                }
+            }
+            if rig.playing {
+                let maybe = std.mem.replace(mut rig.file, .None)
+                if move maybe is .Some(f) {
+                    let n = try { sound.File.read(mut f, mut block.items.slice_mut(0, 4096))? } catch { e => {
+                        let _ = told.try_send(.Error { msg: "cannot read file: $e" })
+                        0u64
+                    } }
+                    let ms = sound.File.position(f) * 1000u64 / 44100u64
+                    let rate = sound.File.rate(f).to_u64()
+                    let kbps = sound.File.bit_rate(f)
+                    rig.put_file(move f)
+                    if rig.speaker is .Some(sp) {
+                        if n == 0u64 {
+                            sound.Speaker.finish(sp)
+                            rig.playing = false
+                            let _ = told.try_send(.State { playing: false })
+                            continue
+                        }
+                        sound.Eq.process(mut rig.eq, mut block.items.slice_mut(0, n * 2u64))
+                        let levels = macamp.band_levels(block[..n * 2u64], rate, 0u64)
+                        let _ = sound.Speaker.write(sp, block[..n * 2u64])
+                        let _ = told.try_send(.Position { ms: ms, rate: rate, kbps: kbps })
+                        let _ = told.try_send(.Levels { levels: levels })
+                    }
+                }
+            }
+            std.tasks.sleep(std.time.Duration { ns: 20_000_000 }) ?? {}
+        }
+    }
+}

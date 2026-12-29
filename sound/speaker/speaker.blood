@@ -1,0 +1,123 @@
+/// The speaker: samples in, sound out of whatever the Mac plays on. Nothing here waits: `write`
+/// takes what fits, and wishes such as `pause` are granted by the audio callback a moment later.
+///
+/// When another output is chosen it goes there after a second; for that long the old one plays on, as
+/// it may be going away. When the output vanishes, such as headphones switched off, it pauses
+/// (`unplugged`) and nothing sounds anywhere until `resume`, which takes the output of that moment and
+/// goes on with the first frame that wasn't heard. An output that comes back starts nothing.
+///
+/// Use one from one thread at a time.
+namespace sound
+
+pub linear struct Speaker { priv handle: u64 }
+
+/// How things stand, all read at once.
+@derive(Copy, Show)
+pub struct SpeakerState {
+    /// Frames that have really been heard since the last `flush`: the device's delay is taken off. It
+    /// only grows, but for a small step back when the output vanished and it turns out to have
+    /// played less.
+    pub heard: u64
+    /// Frames written and still waiting. After a vanished output these can be more than the room.
+    pub queued: u64
+    /// How often the speaker ran dry, and how many frames of silence that made.
+    pub underruns: u64
+    pub missing: u64
+    /// From handing a sample over to hearing it, in nanoseconds: long on Bluetooth.
+    pub latency_ns: u64
+    pub playing: bool
+    /// It paused by itself because its device went away. `resume` plays on, wherever that is now.
+    pub unplugged: bool
+    /// Why macOS wouldn't start any output, tried for six seconds, or 0. It is paused then. A device
+    /// that vanished is never an error.
+    pub error: i32
+}
+
+/// `struct sm_speaker_state`
+@repr(C) @derive(Copy)
+struct RawState {
+    priv heard: u64 = 0
+    priv queued: u64 = 0
+    priv underruns: u64 = 0
+    priv missing: u64 = 0
+    priv latency_ns: u64 = 0
+    priv error: i32 = 0
+    priv playing: u8 = 0
+    priv unplugged: u8 = 0
+}
+
+/// Frames that wait by default: 200 ms. What is written is heard that much later, so an equalizer
+/// in front of the speaker answers that much later too; less is quicker, and runs dry sooner.
+pub const ROOM: u64 = 8820
+
+/// Opens the Mac's current output, paused, with place for `room` frames. Nothing sounds before `resume`.
+pub fn Speaker.open(room: u64) -> Speaker needs { Mac } fails { Error } {
+    let s = Speaker.silent(room)?
+    let code = Mac.speaker_connect(s.handle)
+    if code != 0 {
+        s.close()
+        fail Error.NoSpeaker { code }
+    }
+    s
+}
+
+/// The same without a device: `pull` takes the samples out. For tests and for writing to a file.
+pub fn Speaker.silent(room: u64) -> Speaker needs { Mac } fails { Error } {
+    let handle = Mac.speaker_new(room)
+    if handle == 0 { fail Error.NoSpeaker { code: -108 } }
+    Speaker { handle }
+}
+
+/// Fades out if it is playing, and lets the device go.
+pub fn Speaker.close(move s: Speaker) needs { Mac } {
+    let Speaker { handle } = s
+    Mac.speaker_free(handle)
+}
+
+/// Takes as many frames as there is room for, at once, and says how many: write the rest later.
+pub fn Speaker.write(s: Speaker, samples: [f32]) -> u64 needs { Mac } { Mac.speaker_write(s.handle, samples) }
+
+/// Fades out in 10 ms and stays where it is.
+pub fn Speaker.pause(s: Speaker) needs { Mac } { Mac.speaker_play(s.handle, 0) }
+
+/// Plays, or plays on.
+pub fn Speaker.resume(s: Speaker) needs { Mac } { Mac.speaker_play(s.handle, 1) }
+
+/// Drops everything written so far, fading out if it is sounding, and counts `heard` from 0 again.
+/// For a seek or another song: write the new sound right after. The room comes back within 10 ms.
+pub fn Speaker.flush(s: Speaker) needs { Mac } { Mac.speaker_flush(s.handle) }
+
+/// Says that nothing follows what was written: running dry then is the end, not an underrun.
+/// Another `write` takes it back.
+pub fn Speaker.finish(s: Speaker) needs { Mac } { Mac.speaker_finish(s.handle) }
+
+/// From 0.0, silent, to 1.0, untouched. It gets there within 20 ms.
+pub fn Speaker.volume(s: Speaker, volume: f64) needs { Mac } { Mac.speaker_volume(s.handle, volume.to_f32()) }
+
+/// Frames really played since the last `flush`, for lyrics and pictures.
+pub fn Speaker.heard(s: Speaker) -> u64 needs { Mac } { s.state().heard }
+
+pub fn Speaker.state(s: Speaker) -> SpeakerState needs { Mac } { speaker_state_at(s, 0) }
+
+/// The state at a time on the clock of `pull`; 0 is now.
+priv fn speaker_state_at(s: Speaker, now_ns: u64) -> SpeakerState needs { Mac } {
+    let r = RawState {}
+    Mac.speaker_state(s.handle, now_ns, mut r)
+    SpeakerState {
+        heard: r.heard,
+        queued: r.queued,
+        underruns: r.underruns,
+        missing: r.missing,
+        latency_ns: r.latency_ns,
+        playing: r.playing != 0,
+        unplugged: r.unplugged != 0,
+        error: r.error,
+    }
+}
+
+/// Does the audio callback's work on a `silent` speaker: fills `out` with what would sound from
+/// `at_ns` on. Never call it on an open one.
+pub fn Speaker.pull(s: Speaker, mut out: [f32], at_ns: u64) needs { Mac } { Mac.speaker_pull(s.handle, mut out, at_ns) }
+
+/// Makes a `silent` speaker believe that its headphones were pulled out.
+pub fn Speaker.pretend_unplugged(s: Speaker) needs { Mac } { Mac.speaker_unplug(s.handle) }

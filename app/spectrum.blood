@@ -1,0 +1,179 @@
+namespace macamp
+
+/// Spectrum analysis over decoded stereo PCM: a 1024-point Hann window, a radix-2 FFT, and
+/// 20 log-spaced bands from 40 Hz to 16 kHz. Pure: no FFI, no audio device.
+///
+/// Levels are bar heights in logical px (0..20). A fresh level lifts its peak immediately;
+/// that peak holds for 500 ms and then falls at 60 px/s. Ticks are 83 ms apart.
+pub const BANDS: u64 = 20
+pub const WINDOW: u64 = 1024
+pub const RATE: u64 = 44_100
+pub const LO_HZ: f64 = 40.0
+pub const HI_HZ: f64 = 16_000.0
+pub const HOLD_MS: u64 = 500
+pub const DECAY_PX_S: f64 = 60.0
+pub const TICK_MS: u64 = 83
+pub const BAR_PX: f64 = 20.0
+
+/// The 21 log-spaced edges bounding the 20 bands.
+pub fn band_edges() -> [f64; 21] {
+    let ratio = (HI_HZ / LO_HZ).pow(1.0 / BANDS.to_f64())
+    let out: [f64; 21] = [0.0; 21]
+    for i in 0..=20 { out[i] = LO_HZ * ratio.pow(i.to_f64()) }
+    out
+}
+
+/// Periodic Hann weight for sample `i` of the 1024-point window.
+pub fn hann(i: u64) -> f64 {
+    0.5 - 0.5 * (std.f64.TAU * i.to_f64() / WINDOW.to_f64()).cos()
+}
+
+/// In-place radix-2 Cooley-Tukey FFT over 1024 real and imaginary bins.
+priv fn fft(mut re: [f64; 1024], mut im: [f64; 1024]) {
+    let shift = 64u64 - std.u64.trailing_zeros(WINDOW)
+    for i in 0..WINDOW {
+        let j = std.u64.reverse_bits(i) >> shift
+        if i < j {
+            let tr = re[i]
+            re[i] = re[j]
+            re[j] = tr
+            let ti = im[i]
+            im[i] = im[j]
+            im[j] = ti
+        }
+    }
+    let size: u64 = 2u64
+    while size <= WINDOW {
+        let half = size / 2u64
+        let step = -std.f64.TAU / size.to_f64()
+        let j: u64 = 0u64
+        while j < WINDOW {
+            let k: u64 = 0u64
+            while k < half {
+                let a = j + k
+                let b = a + half
+                let theta = step * k.to_f64()
+                let wr = theta.cos()
+                let wi = theta.sin()
+                let tr = re[b] * wr - im[b] * wi
+                let ti = re[b] * wi + im[b] * wr
+                let ur = re[a]
+                let ui = im[a]
+                re[a] = ur + tr
+                im[a] = ui + ti
+                re[b] = ur - tr
+                im[b] = ui - ti
+                k += 1u64
+            }
+            j += size
+        }
+        size *= 2u64
+    }
+}
+
+/// One 1024-frame Hann window at `offset` frames into interleaved stereo `samples`.
+/// Stereo is averaged to mono; frames past the end are zero-padded.
+priv fn windowed(samples: [f32], offset: u64) -> ([f64; 1024], [f64; 1024]) {
+    let re: [f64; 1024] = [0.0; 1024]
+    let im: [f64; 1024] = [0.0; 1024]
+    let frames = samples.len() / 2u64
+    for i in 0..WINDOW {
+        let f = offset + i
+        if f < frames {
+            let x = (samples[f * 2u64].to_f64() + samples[f * 2u64 + 1u64].to_f64()) * 0.5
+            re[i] = x * hann(i)
+        }
+    }
+    fft(mut re, mut im)
+    (re, im)
+}
+
+/// Normalized magnitude (1.0 for a full-scale sine at a bin center) in each of the 20 bands.
+pub fn band_magnitudes(samples: [f32], rate: u64, offset: u64) -> [f64; 20] {
+    let bins = windowed(samples, offset)
+    let re = bins.0
+    let im = bins.1
+    let edges = band_edges()
+    let bin_hz = rate.to_f64() / WINDOW.to_f64()
+    let half = WINDOW / 2u64
+    let out: [f64; 20] = [0.0; 20]
+    for b in 0..BANDS {
+        let lo = edges[b]
+        let hi = edges[b + 1u64]
+        let best: f64 = 0.0
+        let k: u64 = 1u64
+        while k <= half {
+            let hz = k.to_f64() * bin_hz
+            if hz >= lo && hz <= hi {
+                let power = re[k] * re[k] + im[k] * im[k]
+                best = std.f64.max(best, power)
+            }
+            k += 1u64
+        }
+        out[b] = best.sqrt() / (WINDOW.to_f64() * 0.25)
+    }
+    out
+}
+
+/// Bar heights in logical px (0..20), on a 60 dB range at 3 dB per px.
+pub fn band_levels(samples: [f32], rate: u64, offset: u64) -> [f64; 20] {
+    let mags = band_magnitudes(samples, rate, offset)
+    let out: [f64; 20] = [0.0; 20]
+    for b in 0..BANDS {
+        let m = mags[b]
+        if m > 0.0 {
+            out[b] = std.f64.clamp((20.0 * m.log10() + 60.0) / 3.0, 0.0, BAR_PX)
+        }
+    }
+    out
+}
+
+/// Peak-hold and decay state for the 20 bars.
+pub struct Spectrum {
+    priv level: [f64; 20] = [0.0; 20]
+    priv peak: [f64; 20] = [0.0; 20]
+    priv age: [u64; 20] = [0u64; 20]
+}
+
+pub fn Spectrum.new() -> Spectrum { Spectrum {} }
+
+pub fn Spectrum.reset(mut s: Spectrum) {
+    s.level = [0.0; 20]
+    s.peak = [0.0; 20]
+    s.age = [0u64; 20]
+}
+
+/// Absorbs fresh levels after `elapsed_ms` and returns the displayed bars.
+pub fn Spectrum.push(mut s: Spectrum, fresh: [f64; 20], elapsed_ms: u64) -> [f64; 20] {
+    for b in 0..BANDS {
+        if fresh[b] > s.peak[b] {
+            s.peak[b] = fresh[b]
+            s.age[b] = 0u64
+        } else {
+            s.age[b] = s.age[b] + elapsed_ms
+            if s.age[b] >= HOLD_MS {
+                let decay_ms = std.num.min(elapsed_ms, s.age[b] - HOLD_MS)
+                let fallen = s.peak[b] - DECAY_PX_S * decay_ms.to_f64() / 1000.0
+                s.peak[b] = std.f64.max(fresh[b], std.f64.max(fallen, 0.0))
+            }
+        }
+        s.level[b] = std.f64.max(fresh[b], s.peak[b])
+    }
+    s.level
+}
+
+/// Advances the hold and decay with no fresh levels (paused or stopped).
+pub fn Spectrum.decay(mut s: Spectrum, elapsed_ms: u64) -> [f64; 20] {
+    for b in 0..BANDS {
+        s.age[b] = s.age[b] + elapsed_ms
+        if s.age[b] >= HOLD_MS {
+            let decay_ms = std.num.min(elapsed_ms, s.age[b] - HOLD_MS)
+            let fallen = s.peak[b] - DECAY_PX_S * decay_ms.to_f64() / 1000.0
+            s.peak[b] = std.f64.max(fallen, 0.0)
+        }
+        s.level[b] = s.peak[b]
+    }
+    s.level
+}
+
+pub fn Spectrum.at(s: Spectrum, band: u64) -> f64 { s.level[band] }
