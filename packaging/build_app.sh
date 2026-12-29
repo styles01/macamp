@@ -4,9 +4,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 source env.sh
 blood build macamp.main -o ./bin/macamp
+blood build macamp.main --target x86_64-apple-darwin -o ./bin/macamp-x86_64
+lipo -create ./bin/macamp ./bin/macamp-x86_64 -output ./bin/macamp-universal
 APP="packaging/MacAMP.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp ./bin/macamp "$APP/Contents/MacOS/macamp"
+cp ./bin/macamp-universal "$APP/Contents/MacOS/macamp"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
 cp packaging/PkgInfo "$APP/Contents/PkgInfo"
 ICONSET="packaging/icon.iconset"

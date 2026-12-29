@@ -108,7 +108,7 @@ Plugin contract: `plugins/` is a workspace member with a JSON manifest (`name`, 
 3. **Phase 3** — Bars, Scope, Wave, and Plasma renderers plus structural `.milk` CLI loading are implemented; full EEL/HLSL execution is not implemented.
 4. **Phase 4** — plugin registry and credential-gated Spotify scaffold are implemented; librespot adapter and credentials remain.
 5. **Phase 5** — startup sound remains blocked pending rights clearance for the original Winamp clip or a cleared substitute.
-6. **Phase 6** — wrapped macOS `.app` packaging and custom icon are implemented for arm64/ad-hoc signing; no Intel or universal build was produced.
+6. **Phase 6** — wrapped macOS `.app` packaging and custom icon are implemented; the bundled executable is universal arm64/x86_64 with ad-hoc signing.
 
 Mood: nostalgic, tactile, brushed-metal 1997 desktop appliance — green phosphor, blue selection, zero modern glassmorphism.
 References: `/Volumes/1TBSSDClawd/workspaces/loca/winamp-ref/winamp-screenshots/` and `/Volumes/1TBSSDClawd/workspaces/loca/bloodify-ref`.

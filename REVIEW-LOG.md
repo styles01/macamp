@@ -144,7 +144,7 @@ The swarm completed the UI audit/repair, headless interaction probes, and `.app`
 
 **Not verified / blocked**
 - Native interaction remains unverified because the screen was locked; the probes used injected headless mouse/key events only.
-- The bundled executable is arm64-only. No Intel or universal build was produced.
+- The earlier arm64-only bundle was superseded by the universal arm64/x86_64 build documented below.
 
 # Swarm integration — EQ, visuals, plugins, and playlist wrap
 
@@ -157,9 +157,9 @@ The post-swarm working tree was integrated and verified from the project root wi
 - `blood check app` → `ok: check`; `blood test app` → 27 passed, 0 failed; `blood lint app` → 0 findings; `blood build macamp.main -o ./bin/macamp` → success.
 - `blood check plugins` → `ok: check`; `blood test plugins` → 5 passed, 0 failed; `blood lint plugins` → 0 findings.
 - Headless renders: `macamp-phase-integration.png` (main UI) and `macamp-plasma.png` (`.milk` Plasma preset) under the profile scratch directory; both completed successfully and were visually inspected.
-- `blood test sound` → 28 passed, 1 failed: `sound/files/files_tests.blood:88`, AAC `f.m4a` difference `0.003761187195777893` exceeds the `0.00001` tolerance. This remains a known decoder/test-tolerance issue, not a hidden pass.
+- Initial `blood test sound` run → 28 passed, 1 failed: `sound/files/files_tests.blood:88`, AAC `f.m4a` difference `0.003761187195777893` exceeded the `0.00001` tolerance. The follow-up AAC seek fix and final gate are below.
 
-Remaining blockers: native unlocked-screen interaction audit, Spotify credentials/librespot adapter, startup-audio rights clearance, full EEL/HLSL execution, and Intel/universal packaging.
+Remaining blockers: native unlocked-screen interaction audit, Spotify credentials/librespot adapter, startup-audio rights clearance, and full EEL/HLSL execution.
 
 # AAC seek fix — final gate
 
@@ -167,3 +167,10 @@ Remaining blockers: native unlocked-screen interaction audit, Spotify credential
 - Kept a `0.01` comparison tolerance for lossy AAC decoder differences between Core Audio and ffmpeg; lossless formats retain their stricter checks.
 - `blood test sound` → 29 passed, 0 failed; `blood lint sound` → 0 findings.
 - Full final gate: app 27/27, plugins 5/5, sound 29/29, all lint clean; app build and `.app` packaging/signature validation succeeded.
+
+# Universal packaging
+
+- `blood build macamp.main --target x86_64-apple-darwin` succeeded.
+- `lipo` produced a universal executable containing x86_64 and arm64 slices; `lipo -info` confirmed both.
+- The universal executable completed a headless render successfully on the arm64 host.
+- `packaging/build_app.sh` now builds both slices, bundles the universal executable, and passes plist, icon, and `codesign --verify --deep --strict` checks.
