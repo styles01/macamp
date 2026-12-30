@@ -11,6 +11,7 @@ pub struct Playlist {
     scroll_offset: i64 = 0
     shuffle: bool = false
     repeat: bool = false
+    repeat_one: bool = false
     seed: u64 = 1
     order: Vec<u64> = Vec.new()
     pos: u64 = 0
@@ -243,7 +244,13 @@ pub fn Playlist.toggle_shuffle(mut p: Playlist) {
     p.rebuild()
 }
 
-pub fn Playlist.toggle_repeat(mut p: Playlist) { p.repeat = !p.repeat }
+pub fn Playlist.toggle_repeat(mut p: Playlist) { p.repeat = !p.repeat; if !p.repeat { p.repeat_one = false } }
+
+pub fn Playlist.cycle_repeat(mut p: Playlist) {
+    if !p.repeat { p.repeat = true; p.repeat_one = false }
+    else if !p.repeat_one { p.repeat_one = true }
+    else { p.repeat = false; p.repeat_one = false }
+}
 
 pub fn Playlist.select(mut p: Playlist, i: u64) {
     if !p.tracks.is_empty() {
@@ -259,6 +266,7 @@ pub fn Playlist.current(p: Playlist) -> std.Option<str> {
 /// Advance one track; wraps when repeat is on, else .None at the end.
 pub fn Playlist.next(mut p: Playlist) -> std.Option<str> {
     if p.tracks.is_empty() { return .None }
+    if p.repeat_one { return p.current() }
     if p.shuffle {
         if p.pos + 1u64 < p.order.len() {
             p.pos += 1u64
@@ -282,6 +290,7 @@ pub fn Playlist.next(mut p: Playlist) -> std.Option<str> {
 /// Step back one track; wraps when repeat is on, else .None at the start.
 pub fn Playlist.previous(mut p: Playlist) -> std.Option<str> {
     if p.tracks.is_empty() { return .None }
+    if p.repeat_one { return p.current() }
     if p.shuffle {
         if p.pos > 0u64 {
             p.pos -= 1u64

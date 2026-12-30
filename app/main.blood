@@ -108,6 +108,7 @@ pub struct State {
     pub pl_base_y: f32 = 300.0
     pub shuffle: bool = false
     pub repeat: bool = false
+    pub repeat_one: bool = false
     pub eq: [f64; 10] = [0.0; 10]
     pub preamp: f64 = 0.0
     pub preset: u64 = 0
@@ -183,6 +184,7 @@ pub fn sync_playlist(mut s: State) {
     s.ix = s.playlist.ix
     s.shuffle = s.playlist.shuffle
     s.repeat = s.playlist.repeat
+    s.repeat_one = s.playlist.repeat_one
     // Reveal after selection changes without moving an already-visible row.
     s.playlist.reveal()
 }

@@ -790,7 +790,7 @@ priv fn classic_transport(s: State, mut v: ui.View<Msg>) {
             v.spacer("transport_gap_5", ui.Sizing.Fixed { pt: 13.0 }, ui.Sizing.Fixed { pt: 18.0 })
             macamp.classic_button(mut v, "shuf", if s.shuffle { "SHUFFLE*" } else { "SHUFFLE" }, 50.0, 18.0, s.shuffle, Msg.Shuffle)
             v.spacer("transport_gap_6", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 18.0 })
-            macamp.classic_button(mut v, "rep", if s.repeat { "REP*" } else { "REP" }, 24.0, 18.0, s.repeat, Msg.Repeat)
+            macamp.classic_button(mut v, "rep", if s.repeat_one { "REP1" } else if s.repeat { "REP*" } else { "REP" }, 24.0, 18.0, s.repeat, Msg.Repeat)
             v.spacer("transport_gap_7", ui.Sizing.Fixed { pt: 5.0 }, ui.Sizing.Fixed { pt: 18.0 })
             v.canvas("bolt", ui.Size { w: 20.0, h: 18.0 }, |mut c, _t| {
                 macamp.paint_bolt(mut c)

@@ -327,7 +327,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             macamp.sync_playlist(mut s)
         }
         Msg.Repeat => {
-            s.playlist.toggle_repeat()
+            s.playlist.cycle_repeat()
             macamp.sync_playlist(mut s)
         }
         Msg.Scope => {
