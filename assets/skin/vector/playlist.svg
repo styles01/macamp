@@ -60,15 +60,14 @@
 <rect x="253" y="22" width="2" height="170" fill="#717186" opacity="0.55" />
 </g>
 <g id="pl_scrollbar">
-<rect x="239" y="22" width="8" height="170" fill="#080810" />
-<rect x="239" y="26" width="8" height="2" fill="#acacac" />
-<rect x="242" y="26" width="2" height="2" fill="#c5c5c5" />
-<rect x="239" y="50" width="8" height="9" fill="#0000c6" />
-<rect x="239" y="50" width="8" height="2" fill="#2f6cff" opacity="0.35" />
-<rect x="239" y="57" width="8" height="2" fill="#0000a0" />
-<circle cx="242" cy="67" r="1.2" fill="#00cb00" />
-<circle cx="245" cy="69" r="1.2" fill="#00cb00" />
-<circle cx="248" cy="67" r="1.2" fill="#00cb00" />
+<rect x="239" y="22" width="8" height="170" fill="#080810" stroke="#000000" stroke-width="0.6"/>
+<rect x="240" y="23" width="6" height="168" fill="#141425"/>
+<path d="M243 24L240 28H246Z" fill="#bfcdd3"/>
+<rect x="240" y="50" width="6" height="28" fill="url(#scrollThumb)" stroke="#000000" stroke-width="0.5"/>
+<rect x="241" y="53" width="4" height="1" fill="#5b5b62"/>
+<rect x="241" y="62" width="4" height="1" fill="#5b5b62"/>
+<rect x="241" y="71" width="4" height="1" fill="#5b5b62"/>
+<path d="M243 190L240 186H246Z" fill="#bfcdd3"/>
 </g>
 <g transform="translate(0 116)">
 <g id="pl_add">
@@ -123,10 +122,12 @@
 <g transform="translate(237.85 90.58) scale(0.6923076923076923)" fill="none" stroke="#2f374d" stroke-width="1.30" stroke-linecap="square" stroke-linejoin="miter" />
 <g transform="translate(242.69 90.58) scale(0.6923076923076923)" fill="none" stroke="#2f374d" stroke-width="1.30" stroke-linecap="square" stroke-linejoin="miter" />
 <g transform="translate(247.54 90.58) scale(0.6923076923076923)" fill="none" stroke="#2f374d" stroke-width="1.30" stroke-linecap="square" stroke-linejoin="miter" />
-<rect x="128" y="101" width="60" height="6" fill="#1e1f25" />
-<rect x="129" y="102" width="58" height="4" fill="url(#goldTape)" />
-<rect x="129" y="102" width="2" height="4" fill="#a3946a" />
-<rect x="185" y="102" width="2" height="4" fill="#736c52" />
+<rect x="126" y="97" width="66" height="15" fill="#080810" stroke="#000000" stroke-width="0.6"/>
+<rect x="128" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
+<rect x="141" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
+<rect x="154" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
+<rect x="167" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
+<rect x="180" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
 <g id="pl_transport" fill="#00e200">
 <path d="M140 102V110H142V102Z M149 102L142 106L149 110Z" />
 <polygon points="160 102 160 110 167 106" />
