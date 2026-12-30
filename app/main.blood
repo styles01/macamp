@@ -188,7 +188,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if !s.headless || (!s.eq_on && !s.pl_on) {
         sh.window_with(WinId.Main, "MacAMP", ui.app.WindowSpec {
             kind: .FloatingPanel {
-                size: ui.app.Size { w: 413.0, h: 174.0 }
+                size: ui.app.Size { w: 275.0, h: 116.0 }
                 origin: .None
                 min: .Some(ui.app.Size { w: 275.0, h: 116.0 })
                 focus: .NonActivating
@@ -212,9 +212,9 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if s.pl_on {
         sh.window_with(WinId.Pl, "MacAMP Playlist", ui.app.WindowSpec {
             kind: .FloatingPanel {
-                size: ui.app.Size { w: 413.0, h: 290.0 }
+                size: ui.app.Size { w: 275.0, h: 295.0 }
                 origin: .None
-                min: .Some(ui.app.Size { w: 413.0, h: 290.0 })
+                min: .Some(ui.app.Size { w: 275.0, h: 295.0 })
                 focus: .NonActivating
                 close: .Hide
                 visible: s.pl_on
@@ -276,21 +276,21 @@ pub fn main() -> u8 {
                 if !main_ready && runner.is_open(WinId.Main) {
                     main_ready = runner.with_window(WinId.Main, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 1u32, "assets/skin/vector/main.svg");
-                        let _ = sh.set_ui_scale(1500u64);
+                        let _ = sh.set_ui_scale(2500u64);
                     });
                 }
                 if s.eq_on && !eq_ready && runner.is_open(WinId.Eq) {
                     eq_ready = runner.with_window(WinId.Eq, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 2u32, "assets/skin/vector/eq.svg");
-                        let _ = sh.set_ui_scale(1500u64);
+                        let _ = sh.set_ui_scale(2500u64);
                         let _ = sh.set_panel_origin(660.0, 664.0);
                     });
                 }
                 if s.pl_on && !pl_ready && runner.is_open(WinId.Pl) {
                     pl_ready = runner.with_window(WinId.Pl, |mut sh| {
                         let _ = macamp.upload_skin_at(mut sh, 3u32, "assets/skin/vector/playlist.svg", 275u64, 232u64);
-                        let _ = sh.set_ui_scale(1500u64);
-                        let _ = sh.set_panel_origin(700.0, 410.0);
+                        let _ = sh.set_ui_scale(2500u64);
+                        let _ = sh.set_panel_origin(700.0, 405.0);
                     });
                 }
                 if !runner.next(

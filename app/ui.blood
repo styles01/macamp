@@ -823,7 +823,6 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
     let chrome = ui.Color.srgb(57u8, 57u8, 90u8, 1.0)
     let root_style = v.style(ui.Style {
         bg: .Some(chrome)
-        scale: 1.5
         anchor_x: 0.0
         anchor_y: 0.0
     })
