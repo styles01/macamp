@@ -820,6 +820,7 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             macamp.help_panel(s, mut v)
             macamp.path_panel(s, mut v)
             macamp.error_panel(s, mut v)
+            classic_titlebar(s, mut v)
         }
         if !s.entering && s.err == "" {
             v.key(ui.KeyIn.Space, ui.Mods {}, Msg.PlayPause)
