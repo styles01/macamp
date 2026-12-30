@@ -5,7 +5,7 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
     v.stack("skin_root", ui.Box.fixed(275.0, 116.0)) { mut v =>
         v.image("vector_main", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(1u32))
         v.col("skin_overlay", ui.Box.fixed(275.0, 116.0)) { mut v =>
-            macamp.draw_titlebar(s, mut v)
+            v.row("titlebar_space", ui.Box.fixed(275.0, 14.0)) { mut _v => {} }
             macamp.draw_display(s, mut v)
             v.row("position_row", ui.Box.fixed(275.0, 10.0)) { mut v =>
                 v.spacer("position_left", ui.Sizing.Fixed { pt: 140.0 }, ui.Sizing.Fixed { pt: 10.0 })
