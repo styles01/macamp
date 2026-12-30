@@ -23,6 +23,20 @@ priv fn panel_titlebar(title: str, close: Msg, drag_id: WinId, mut v: ui.View<Ms
             if ev.kind is .Cancel { .None }
             else { .Some(Msg.DragWindow { id: drag_id, dx: ev.dx, dy: ev.dy, start: start }) }
         })
+        v.on_input({ move ev =>
+            match ev.kind {
+                .Down { clicks } => {
+                    if clicks >= 2u32 {
+                        match drag_id {
+                            WinId.Main => .Send(Msg.Shade)
+                            WinId.Eq => .Send(Msg.ShadeEq)
+                            WinId.Pl => .Send(Msg.ShadePl)
+                        }
+                    } else { .Pass }
+                }
+                _ => .Pass
+            }
+        })
         v.canvas("panel_titlebar_metal", ui.Size { w: 275.0, h: 14.0 }, |mut c, _t| {
             macamp.paint_titlebar(mut c, 275.0, 14.0)
         })
@@ -104,6 +118,7 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
         v.image("eq_skin", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(2u32))
         macamp.panel_titlebar("EQ", Msg.Eq, WinId.Eq, mut v)
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
+        v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.ShadeEq)
         v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
         v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
         v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
@@ -179,6 +194,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
     v.stack("pl_panel", ui.Box.fixed(275.0, 232.0).with_style(overlay)) { mut v =>
         v.image("pl_skin", ui.Size { w: 275.0, h: 232.0 }, macamp.skin_image(3u32))
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
+        v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.ShadePl)
         v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
         v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
         v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)

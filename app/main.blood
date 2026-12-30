@@ -27,6 +27,8 @@ namespace macamp
     DismissError
     Close
     Shade
+    ShadeEq
+    ShadePl
     Quit
     Show
     WindowFocus { focused: bool }
@@ -78,6 +80,8 @@ pub struct State {
     pub playlist_focus: bool = false
     pub help_on: bool = false
     pub shade: bool = false
+    pub eq_shade: bool = false
+    pub pl_shade: bool = false
     pub scope_on: bool = false
     pub entering: bool = false
     pub entry: str = ""
@@ -202,9 +206,9 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if s.eq_on {
         sh.window_with(WinId.Eq, "MacAMP Equalizer", ui.app.WindowSpec {
             kind: .FloatingPanel {
-                size: ui.app.Size { w: 275.0, h: 116.0 }
+                size: ui.app.Size { w: 275.0, h: if s.eq_shade { 14.0 } else { 116.0 } }
                 origin: .None
-                min: .Some(ui.app.Size { w: 275.0, h: 116.0 })
+                min: .Some(ui.app.Size { w: 275.0, h: if s.eq_shade { 14.0 } else { 116.0 } })
                 focus: .NonActivating
                 close: .Hide
                 visible: s.eq_on
@@ -214,9 +218,9 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if s.pl_on {
         sh.window_with(WinId.Pl, "MacAMP Playlist", ui.app.WindowSpec {
             kind: .FloatingPanel {
-                size: ui.app.Size { w: 275.0, h: 232.0 }
+                size: ui.app.Size { w: 275.0, h: if s.pl_shade { 14.0 } else { 232.0 } }
                 origin: .None
-                min: .Some(ui.app.Size { w: 275.0, h: 232.0 })
+                min: .Some(ui.app.Size { w: 275.0, h: if s.pl_shade { 14.0 } else { 232.0 } })
                 focus: .NonActivating
                 close: .Hide
                 visible: s.pl_on
