@@ -557,6 +557,12 @@ priv fn classic_titlebar(_s: State, mut v: ui.View<Msg>) {
             if ev.kind is .Cancel { .None }
             else { .Some(Msg.Drag { dx: ev.dx, dy: ev.dy, start: start }) }
         })
+        v.on_input({ move ev =>
+            match ev.kind {
+                .Down { clicks } => if clicks >= 2u32 { .Send(Msg.Shade) } else { .Pass }
+                _ => .Pass
+            }
+        })
     }
 }
 
@@ -802,14 +808,19 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
         anchor_x: 0.0
         anchor_y: 0.0
     })
-    v.stack("root", ui.Box.fixed(275.0, 116.0).with_style(root_style)) { mut v =>
-        v.canvas("chrome", ui.Size { w: 275.0, h: 116.0 }, |mut c, _t| {
-            macamp.paint_chrome(mut c)
-        })
-        macamp.draw_main(s, mut v)
-        macamp.help_panel(s, mut v)
-        macamp.path_panel(s, mut v)
-        macamp.error_panel(s, mut v)
+    let root_h = if s.shade { 14.0 } else { 116.0 }
+    v.stack("root", ui.Box.fixed(275.0, root_h).with_style(root_style)) { mut v =>
+        if s.shade {
+            v.image("shade_skin", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(1u32))
+        } else {
+            v.canvas("chrome", ui.Size { w: 275.0, h: 116.0 }, |mut c, _t| {
+                macamp.paint_chrome(mut c)
+            })
+            macamp.draw_main(s, mut v)
+            macamp.help_panel(s, mut v)
+            macamp.path_panel(s, mut v)
+            macamp.error_panel(s, mut v)
+        }
         if !s.entering && s.err == "" {
             v.key(ui.KeyIn.Space, ui.Mods {}, Msg.PlayPause)
             v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Seek { delta_ms: -5000i64 })
@@ -820,6 +831,7 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             v.key(ui.KeyIn.Delete, ui.Mods {}, Msg.Remove)
             v.key(ui.KeyIn.Char { ch: 109u32 }, ui.Mods {}, Msg.Mute)
             v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
+            v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.Shade)
             v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
             v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
             v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })

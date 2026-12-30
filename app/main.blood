@@ -26,6 +26,7 @@ namespace macamp
     Escape
     DismissError
     Close
+    Shade
     Quit
     Show
     WindowFocus { focused: bool }
@@ -76,6 +77,7 @@ pub struct State {
     pub pl_on: bool = false
     pub playlist_focus: bool = false
     pub help_on: bool = false
+    pub shade: bool = false
     pub scope_on: bool = false
     pub entering: bool = false
     pub entry: str = ""
@@ -188,9 +190,9 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if !s.headless || (!s.eq_on && !s.pl_on) {
         sh.window_with(WinId.Main, "MacAMP", ui.app.WindowSpec {
             kind: .FloatingPanel {
-                size: ui.app.Size { w: 275.0, h: 116.0 }
+                size: ui.app.Size { w: 275.0, h: if s.shade { 14.0 } else { 116.0 } }
                 origin: .None
-                min: .Some(ui.app.Size { w: 275.0, h: 116.0 })
+                min: .Some(ui.app.Size { w: 275.0, h: if s.shade { 14.0 } else { 116.0 } })
                 focus: .NonActivating
                 close: .Hide
                 visible: s.visible

@@ -355,6 +355,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             let _ = orders.try_send(.Quit)
             cmds.quit()
         }
+        Msg.Shade => s.shade = !s.shade
         Msg.Quit => { let _ = orders.try_send(.Quit); cmds.quit() }
         Msg.Show => s.visible = true
         // Focus changes must not reopen a window closed by the user.
