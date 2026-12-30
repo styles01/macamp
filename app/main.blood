@@ -194,11 +194,10 @@ pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> {
 pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if !s.headless || (!s.eq_on && !s.pl_on) {
         sh.window_with(WinId.Main, "MacAMP", ui.app.WindowSpec {
-            kind: .FloatingPanel {
+            kind: .OverlayHud {
                 size: ui.app.Size { w: 275.0, h: if s.shade { 14.0 } else { 116.0 } }
                 origin: .None
-                min: .Some(ui.app.Size { w: 275.0, h: if s.shade { 14.0 } else { 116.0 } })
-                focus: .NonActivating
+                level: ui.WindowLevel.Status
                 close: .Hide
                 visible: s.visible
             }
