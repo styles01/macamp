@@ -66,6 +66,8 @@ pub struct State {
     pub duration_ms: u64 = 0
     pub kbps: u64 = 0
     pub rate: u64 = 0
+    /// Source channel count reported by the decoder; zero means unknown/unloaded.
+    pub channels: u64 = 0
     pub err: str = ""
     pub eq_on: bool = false
     pub pl_on: bool = false
@@ -170,8 +172,9 @@ pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> {
 pub fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     sh.window_with(ui.app.Main {}, "MacAMP", ui.app.WindowSpec {
         kind: .FloatingPanel {
-            size: ui.app.Size { w: 275.0, h: 116.0 }
+            size: ui.app.Size { w: 413.0, h: 174.0 }
             origin: .Some(ui.app.Point { x: s.origin_x, y: s.origin_y })
+            min: .Some(ui.app.Size { w: 275.0, h: 116.0 })
             focus: .NonActivating
             close: .Hide
             visible: s.visible
@@ -192,6 +195,8 @@ pub fn main() -> u8 {
         let s = State {}
         for arg in std.os.args() {
             if arg == "--headless-render" { s.headless = true }
+            if arg == "--eq" { s.eq_on = true }
+            if arg == "--pl" { s.pl_on = true }
         }
         if macamp.milk_from_args(std.os.args()) is .Some(path) {
             let text = try { std.sys.Fs.read_text(path)? } catch {
@@ -218,7 +223,16 @@ pub fn main() -> u8 {
         defer runner.close()
         scope {
             let worker = fork { macamp.play_on(orders, told) }
+            let skin_ready = false
+            let last_x = s.origin_x
+            let last_y = s.origin_y
             loop {
+                if !skin_ready && runner.is_open(ui.app.Main {}) {
+                    skin_ready = runner.with_window(ui.app.Main {}, |mut sh| {
+                        let _ = macamp.upload_main_skin(mut sh);
+                        let _ = sh.set_ui_scale(1500u64);
+                    });
+                }
                 if !runner.next(
                     mut s,
                     macamp.shell,
@@ -241,6 +255,13 @@ pub fn main() -> u8 {
                         }
                     } },
                 ) { break }
+                if s.origin_x != last_x || s.origin_y != last_y {
+                    let _ = runner.with_window(ui.app.Main {}, |mut sh| {
+                        let _ = sh.set_panel_origin(s.origin_x, s.origin_y);
+                    });
+                    last_x = s.origin_x;
+                    last_y = s.origin_y;
+                }
             }
             let _ = quit.try_send(.Quit)
             std.sync.Sink.release(move quit)

@@ -1,0 +1,39 @@
+namespace macamp
+
+/// External texture slot for the vector skin.
+pub fn skin_image(slot: u32) -> ui.ImageId {
+    match ui.ExternalSlot.new(slot) {
+        .Some(value) => ui.ImageId.external(value)
+        .None => ui.ImageId.none()
+    }
+}
+
+/// Rasterize our SVG skins at 4x, then upload them as crisp textures.
+/// The original Winamp sprites are used only as measurement references;
+/// no Winamp bitmap pixels are uploaded by the app.
+pub fn upload_skin(mut sh: ui.Window, slot: u32, path: str) -> bool needs { ui.WindowHost, std.sys.Fs } {
+    let s = match ui.ExternalSlot.new(slot) {
+        .Some(value) => value
+        .None => return false
+    }
+    let data = try { std.sys.Fs.read(path)? } catch {
+        std.sys.IoError { .. } => return false
+    }
+    let bg = svg.rgba(20u8, 20u8, 31u8, 255u8)
+    let surface = try { svg.render_with_background(data, 1100u64, 464u64, bg)? } catch {
+        svg.Error.CanvasTooLarge { .. } => return false
+        svg.Error.InvalidDimension => return false
+        svg.Error.LimitExceeded => return false
+    }
+    let w = surface.width
+    let h = surface.height
+    if w != 1100u64 || h != 464u64 { return false }
+    return sh.upload_external(s, surface.pixels, w, h, ui.PixelOrder.Rgba8)
+}
+
+pub fn upload_main_skin(mut sh: ui.Window) -> bool needs { ui.WindowHost, std.sys.Fs } {
+    let ok_main = macamp.upload_skin(mut sh, 1u32, "assets/skin/vector/main.svg")
+    let ok_eq = macamp.upload_skin(mut sh, 2u32, "assets/skin/vector/eq.svg")
+    let ok_pl = macamp.upload_skin(mut sh, 3u32, "assets/skin/vector/playlist.svg")
+    return ok_main && ok_eq && ok_pl
+}

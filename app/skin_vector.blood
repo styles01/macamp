@@ -1,0 +1,208 @@
+namespace macamp
+
+priv fn vector_fill(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+    if w <= 0.0 || h <= 0.0 { return }
+    let a = ui.canvas.Pt.new(x, y)
+    let b = ui.canvas.Pt.new(x + w, y)
+    let d = ui.canvas.Pt.new(x + w, y + h)
+    let e = ui.canvas.Pt.new(x, y + h)
+    c.tri_solid(a, b, d, ink, ui.engine.TRI_SHARP_CA)
+    c.tri_solid(a, d, e, ink, ui.engine.TRI_SHARP_AB)
+}
+
+priv fn led_digit(mut c: ui.canvas.Ctx, x: f32, y: f32, d: u64, ink: ui.Color, dim: ui.Color) {
+    let mask: u16 = match d {
+        0u64 => 63u16
+        1u64 => 6u16
+        2u64 => 91u16
+        3u64 => 79u16
+        4u64 => 102u16
+        5u64 => 109u16
+        6u64 => 125u16
+        7u64 => 7u16
+        8u64 => 127u16
+        9u64 => 111u16
+        _ => 0u16
+    }
+    // Two-point segments remain legible at the original 9x13 digit cell size.
+    macamp.vector_fill(mut c, x + 2.0, y, 5.0, 2.0, if mask & 1u16 != 0u16 { ink } else { dim })
+    macamp.vector_fill(mut c, x + 7.0, y + 2.0, 2.0, 4.0, if mask & 2u16 != 0u16 { ink } else { dim })
+    macamp.vector_fill(mut c, x + 7.0, y + 7.0, 2.0, 4.0, if mask & 4u16 != 0u16 { ink } else { dim })
+    macamp.vector_fill(mut c, x + 2.0, y + 11.0, 5.0, 2.0, if mask & 8u16 != 0u16 { ink } else { dim })
+    macamp.vector_fill(mut c, x, y + 7.0, 2.0, 4.0, if mask & 16u16 != 0u16 { ink } else { dim })
+    macamp.vector_fill(mut c, x, y + 2.0, 2.0, 4.0, if mask & 32u16 != 0u16 { ink } else { dim })
+    macamp.vector_fill(mut c, x + 2.0, y + 6.0, 5.0, 2.0, if mask & 64u16 != 0u16 { ink } else { dim })
+}
+
+/// Four 9x13 LED digits in the original 63x13 time well.
+pub fn paint_led_time(mut c: ui.canvas.Ctx, ms: u64, ink: ui.Color, dim: ui.Color) {
+    let secs = ms / 1000u64
+    let minutes = std.num.min(secs / 60u64, 99u64)
+    let seconds = secs % 60u64
+    macamp.led_digit(mut c, 12.0, 0.0, minutes / 10u64, ink, dim)
+    macamp.led_digit(mut c, 24.0, 0.0, minutes % 10u64, ink, dim)
+    macamp.vector_fill(mut c, 36.0, 3.0, 2.0, 2.0, ink)
+    macamp.vector_fill(mut c, 36.0, 8.0, 2.0, 2.0, ink)
+    macamp.led_digit(mut c, 42.0, 0.0, seconds / 10u64, ink, dim)
+    macamp.led_digit(mut c, 54.0, 0.0, seconds % 10u64, ink, dim)
+}
+
+/// Classic seven-segment 00:00 clock; idle shows bright phosphor zeros, not dashes.
+pub fn paint_led_time_state(mut c: ui.canvas.Ctx, s: State, ink: ui.Color, dim: ui.Color) {
+    if s.loaded && s.duration_ms > 0u64 {
+        macamp.paint_led_time(mut c, s.pos_ms, ink, dim)
+    } else {
+        macamp.paint_led_time(mut c, 0u64, ink, dim)
+    }
+}
+
+/// Green play triangle plus red working lamp in the 12x13 slot at x=24..36 y=26..39.
+pub fn paint_play_state(mut c: ui.canvas.Ctx, s: State) {
+    let green = ui.Color.srgb(0u8, 198u8, 0u8, 1.0)
+    let red = ui.Color.srgb(212u8, 58u8, 18u8, 1.0)
+    macamp.vector_fill(mut c, 0.0, 2.0, 2.0, 2.0, green)
+    macamp.vector_fill(mut c, 0.0, 8.0, 2.0, 2.0, red)
+    if s.playing {
+        let a = ui.canvas.Pt.new(6.0, 2.0)
+        let b = ui.canvas.Pt.new(6.0, 11.0)
+        let d = ui.canvas.Pt.new(11.0, 6.5)
+        c.tri_solid(a, b, d, green, ui.engine.TRI_SHARP_CA)
+    } else if s.loaded {
+        macamp.vector_fill(mut c, 6.0, 2.0, 2.0, 9.0, green)
+        macamp.vector_fill(mut c, 9.0, 2.0, 2.0, 9.0, green)
+    } else {
+        let a = ui.canvas.Pt.new(6.0, 2.0)
+        let b = ui.canvas.Pt.new(6.0, 11.0)
+        let d = ui.canvas.Pt.new(11.0, 6.5)
+        c.tri_solid(a, b, d, green, ui.engine.TRI_SHARP_CA)
+    }
+}
+
+/// Original 76x16 analyzer field. Scope uses one-pixel PCM columns;
+/// Wave uses connected vector segments; Bars keeps the classic phosphor ramp.
+pub fn paint_visualizer(mut c: ui.canvas.Ctx, s: State) {
+    let green = ui.Color.srgb(0u8, 206u8, 16u8, 1.0)
+    let lime = ui.Color.srgb(154u8, 222u8, 33u8, 1.0)
+    let yellow = ui.Color.srgb(222u8, 181u8, 33u8, 1.0)
+    let amber = ui.Color.srgb(214u8, 102u8, 0u8, 1.0)
+    let dim = ui.Color.srgb(0u8, 51u8, 0u8, 0.18)
+    if s.visual_frame.mode is .Scope || s.visual_frame.mode is .Wave {
+        if s.visual_frame.mode is .Wave {
+            let st = ui.canvas.StrokeStyle.plain(green)
+            let i: u64 = 0u64
+            while i < 75u64 {
+                let x0 = i.to_f32()
+                let x1 = (i + 1u64).to_f32()
+                let y0 = (7.5 - std.f64.clamp(s.visual_frame.wave[i], -1.0, 1.0) * 7.5).to_f32()
+                let y1 = (7.5 - std.f64.clamp(s.visual_frame.wave[i + 1u64], -1.0, 1.0) * 7.5).to_f32()
+                c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), st)
+                i += 1u64
+            }
+        } else {
+            let i: u64 = 0u64
+            while i < 76u64 {
+                let sample = std.f64.clamp(s.visual_frame.wave[i * 78u64 / 76u64], -1.0, 1.0)
+                let top = (7.5 - sample * 7.5).round().to_f32()
+                macamp.vector_fill(mut c, i.to_f32(), top, 1.0, 1.0, green)
+                i += 1u64
+            }
+        }
+    } else {
+        let cap = ui.Color.srgb(255u8, 224u8, 102u8, 1.0)
+        let i: u64 = 0u64
+        while i < 20u64 {
+            let level = if s.visual_frame.frame > 0u64 {
+                std.num.clamp(s.visual_frame.levels[i], 0.0, 16.0)
+            } else {
+                std.num.clamp(macamp.Spectrum.at(s.spectrum, i) * 0.8, 0.0, 16.0)
+            }
+            let x = i.to_f32() * 4.0
+            let level_f = level.to_f32()
+            let base = 16.0 - level_f
+            macamp.vector_fill(mut c, x, base + 5.0, 3.0, std.num.min(level_f, 11.0), green)
+            if level > 8.0 {
+                let lime_h = std.num.min(level_f - 8.0, 3.0)
+                macamp.vector_fill(mut c, x, base + 2.0, 3.0, lime_h, lime)
+            }
+            if level > 11.0 {
+                let yellow_h = std.num.min(level_f - 11.0, 3.0)
+                macamp.vector_fill(mut c, x, base, 3.0, yellow_h, yellow)
+            }
+            if level > 14.0 {
+                macamp.vector_fill(mut c, x, base, 3.0, 1.0, amber)
+            }
+            if level > 0.0 {
+                macamp.vector_fill(mut c, x, base, 3.0, 1.0, cap)
+            }
+            macamp.vector_fill(mut c, x, 0.0, 3.0, base, dim)
+            i += 1u64
+        }
+    }
+}
+
+/// Metal slider with an 11x8 thumb, matching the classic volume/balance zones.
+pub fn paint_slider(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, ink: ui.Color, enabled: bool) {
+    let groove = ui.Color.srgb(12u8, 12u8, 21u8, 1.0)
+    let groove_hi = ui.Color.srgb(96u8, 102u8, 124u8, 1.0)
+    let hi = ui.Color.srgb(228u8, 238u8, 244u8, 1.0)
+    let lo = ui.Color.srgb(94u8, 107u8, 121u8, 1.0)
+    let shadow = ui.Color.srgb(0u8, 0u8, 0u8, 0.5)
+    let clamped = std.num.clamp(level, 0.0, 1.0)
+    macamp.vector_fill(mut c, 0.0, 0.0, w, h, ui.Color.srgb(56u8, 56u8, 89u8, 1.0))
+    let gy = h / 2.0 - 2.0
+    macamp.vector_fill(mut c, 0.0, gy, w, 4.0, groove)
+    macamp.vector_fill(mut c, 2.0, gy + 1.0, (w - 4.0) * clamped.to_f32(), 2.0, if enabled { ink } else { lo })
+    macamp.vector_fill(mut c, 0.0, gy + 3.0, w, 1.0, groove_hi)
+    let scaled = std.num.clamp(level * 0.945, 0.0, 1.0)
+    let thumb_x = 2.0 + (w - 12.0) * scaled.to_f32()
+    macamp.vector_fill(mut c, thumb_x + 1.0, 3.0, 9.0, 8.0, shadow)
+    macamp.vector_fill(mut c, thumb_x, 2.0, 9.0, 8.0, lo)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 3.0, 7.0, 5.0, hi)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 7.0, 7.0, 2.0, lo)
+    macamp.vector_fill(mut c, thumb_x + 4.0, 4.0, 1.0, 4.0, ui.Color.srgb(28u8, 30u8, 42u8, 1.0))
+}
+
+/// Full-width 248x9 seek track with a compact metal thumb.
+pub fn paint_seek(mut c: ui.canvas.Ctx, ratio: f64, enabled: bool) {
+    let groove = ui.Color.srgb(10u8, 10u8, 18u8, 1.0)
+    let groove_hi = ui.Color.srgb(86u8, 88u8, 112u8, 1.0)
+    let amber_lo = ui.Color.srgb(160u8, 82u8, 20u8, 1.0)
+    let amber_hi = ui.Color.srgb(246u8, 176u8, 68u8, 1.0)
+    let metal_hi = ui.Color.srgb(236u8, 244u8, 248u8, 1.0)
+    let metal_lo = ui.Color.srgb(106u8, 119u8, 133u8, 1.0)
+    let shadow = ui.Color.srgb(0u8, 0u8, 0u8, 0.55)
+    let clamped = std.num.clamp(ratio, 0.0, 1.0)
+    macamp.vector_fill(mut c, 0.0, 0.0, 248.0, 10.0, ui.Color.srgb(56u8, 56u8, 89u8, 1.0))
+    macamp.vector_fill(mut c, 0.0, 0.0, 248.0, 9.0, groove)
+    macamp.vector_fill(mut c, 0.0, 0.0, 248.0, 1.0, shadow)
+    macamp.vector_fill(mut c, 0.0, 8.0, 248.0, 1.0, groove_hi)
+    let fill_w = 2.0 + 244.0 * clamped.to_f32()
+    let i: u64 = 0u64
+    while i < 5u64 {
+        let t = i.to_f32() / 5.0
+        macamp.vector_fill(mut c, 2.0, 3.0 + i.to_f32() * 0.8, fill_w, 1.2,
+            if enabled { ui.Color.mix_srgb(amber_lo, amber_hi, t) } else { ui.Color.srgb(70u8, 70u8, 82u8, 1.0) })
+        i += 1u64
+    }
+    let thumb_w = 18.0
+    let thumb_x = if enabled { 2.0 + (248.0 - thumb_w - 4.0) * clamped.to_f32() } else { 115.0 }
+    macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w, 9.0, shadow)
+    macamp.vector_fill(mut c, thumb_x, 0.0, thumb_w, 8.0, metal_lo)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w - 2.0, 5.0, metal_hi)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 6.0, thumb_w - 2.0, 2.0, metal_lo)
+    macamp.vector_fill(mut c, thumb_x + 8.0, 2.0, 2.0, 5.0, ui.Color.srgb(28u8, 30u8, 42u8, 1.0))
+}
+
+/// Convert a pointer position to the painted thumb-center travel range.
+pub fn thumb_ratio(ev: ui.DragEvent, thumb_w: f32) -> f32 {
+    let travel = ev.rect.w - 2.0 - thumb_w
+    if !std.f32.is_finite(travel) || travel <= 0.0 { return 0.0 }
+    std.num.clamp((ev.x - ev.rect.x - (2.0 + thumb_w / 2.0)) / travel, 0.0, 1.0)
+}
+
+/// Active toggles get a 2x2 bright phosphor lamp at (4,4); inactive lamps stay dim.
+pub fn paint_toggle_led(mut c: ui.canvas.Ctx, w: f32, h: f32, active: bool) {
+    let ink = if active { ui.Color.srgb(0u8, 214u8, 0u8, 1.0) }
+        else { ui.Color.srgb(74u8, 90u8, 107u8, 1.0) }
+    macamp.vector_fill(mut c, 4.0, 4.0, 2.0, 2.0, ink)
+}

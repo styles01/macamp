@@ -1,5 +1,13 @@
 namespace macamp
 
+priv fn clear_metadata(mut s: State) {
+    s.pos_ms = 0u64
+    s.duration_ms = 0u64
+    s.kbps = 0u64
+    s.rate = 0u64
+    s.channels = 0u64
+}
+
 priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channel<Order>) -> std.Option<[f64; 20]> {
     let fresh: [f64; 20] = [0.0; 20]
     let has_fresh = false
@@ -7,11 +15,22 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Chann
     let _ = told.drain(mut ts)
     for t in move ts {
         match t {
-            .Position { ms, rate, kbps } => { s.pos_ms = ms; s.rate = rate; s.kbps = kbps }
-            .Duration { ms } => s.duration_ms = ms
+            .Position { ms, rate, kbps } => {
+                if s.loaded {
+                    s.pos_ms = ms
+                    s.rate = rate
+                    s.kbps = kbps
+                }
+            }
+            .Channels { channels } => {
+                if s.loaded { s.channels = channels }
+            }
+            .Duration { ms } => {
+                if s.loaded { s.duration_ms = ms }
+            }
             .State { playing } => {
-                s.playing = playing
-                if playing { s.loading = false }
+                s.playing = playing && s.loaded
+                if playing && s.loaded { s.loading = false }
             }
             .Levels { levels } => {
                 for b in 0..macamp.BANDS {
@@ -32,10 +51,7 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Chann
                     s.loaded = false
                     s.loading = false
                     s.loaded_ix = 0u64
-                    s.pos_ms = 0u64
-                    s.duration_ms = 0u64
-                    s.kbps = 0u64
-                    s.rate = 0u64
+                    macamp.clear_metadata(mut s)
                 }
             }
             .Error { msg } => {
@@ -44,10 +60,7 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Chann
                 s.loaded = false
                 s.loading = false
                 s.loaded_ix = 0u64
-                s.pos_ms = 0u64
-                s.kbps = 0u64
-                s.rate = 0u64
-                s.duration_ms = 0u64
+                macamp.clear_metadata(mut s)
             }
         }
     }
@@ -56,8 +69,7 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Chann
 
 priv fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) {
     s.err = ""
-    s.pos_ms = 0u64
-    s.duration_ms = 0u64
+    macamp.clear_metadata(mut s)
     s.marquee_ms = 0u64
     s.loaded_ix = s.playlist.ix
     s.loaded = true
@@ -75,13 +87,17 @@ priv fn set_volume(mut s: State, orders: std.sync.Channel<Order>, v: f64) {
 }
 
 pub fn add_valid_paths(mut s: State, orders: std.sync.Channel<Order>, valid: Vec<str>) {
+    let empty_before = s.playlist.tracks.is_empty()
+    let load_new = empty_before || !s.loaded
     let first_new = s.playlist.tracks.len()
     s.playlist.add_many(valid.clone())
     if first_new < s.playlist.tracks.len() {
-        s.playlist.select(first_new)
+        if empty_before { s.playlist.select(first_new) }
         macamp.sync_playlist(mut s)
-        if s.playlist.current() is .Some(p) {
-            macamp.load(mut s, orders, "${p}")
+        if load_new {
+            if s.playlist.current() is .Some(p) {
+                macamp.load(mut s, orders, "${p}")
+            }
         }
     }
 }
@@ -93,7 +109,7 @@ pub fn pick_files(mut s: State, orders: std.sync.Channel<Order>) needs { std.sys
         can_choose_files: true,
         can_choose_directories: false,
         allows_multiple: true,
-        allowed_extensions: ["mp3", "m4a", "aac", "flac", "wav", "aiff", "aif", "alac"]
+        allowed_extensions: ["mp3", "m4a", "m4b", "aac", "flac", "wav", "wave", "aif", "aiff", "aifc", "caf"]
     }
     let result = try { ui.desktop.open_files(opts)? } catch {
         ui.desktop.Error.Unsupported => {
@@ -177,7 +193,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.PlayPause => {
             if s.playlist.current() is .None {
                 s.playing = false
-            } else if s.playing {
+                s.loading = false
+                s.loaded = false
+                s.loaded_ix = 0u64
+                macamp.clear_metadata(mut s)
+            } else if s.playing && s.loaded {
                 let _ = orders.try_send(.Pause)
                 s.playing = false
             } else {
@@ -203,6 +223,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 }
             } else {
                 s.playing = false
+                s.loading = false
+                s.loaded = false
+                s.loaded_ix = 0u64
+                macamp.clear_metadata(mut s)
             }
         }
         Msg.Pause => {
@@ -211,20 +235,24 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             if s.playlist.current() is .Some(_) {
                 let _ = orders.try_send(.Pause)
             } else {
-                s.pos_ms = 0u64
-                s.kbps = 0u64
-                s.rate = 0u64
+                s.loaded = false
+                s.loaded_ix = 0u64
+                macamp.clear_metadata(mut s)
             }
         }
         Msg.Stop => {
             s.playing = false
             s.loading = false
             s.pos_ms = 0u64
-            if s.playlist.current() is .Some(_) {
+            let has_current = s.playlist.current() is .Some(_)
+            if has_current {
                 let _ = orders.try_send(.Stop)
-            } else {
-                s.kbps = 0u64
-                s.rate = 0u64
+            }
+            // Stop rewinds the loaded file; retain its channel metadata for Play/Seek.
+            if !has_current || !s.loaded {
+                s.loaded = false
+                s.loaded_ix = 0u64
+                macamp.clear_metadata(mut s)
             }
         }
         Msg.Prev => {
@@ -240,7 +268,12 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             }
         }
         Msg.Seek { delta_ms: d } => {
-            if !s.loaded || s.duration_ms == 0u64 {
+            if !s.loaded {
+                s.playing = false
+                s.loading = false
+                s.loaded_ix = 0u64
+                macamp.clear_metadata(mut s)
+            } else if s.duration_ms == 0u64 {
                 s.pos_ms = 0u64
                 s.playing = false
             } else {
@@ -257,6 +290,14 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 let ms = std.num.min(ms, s.duration_ms)
                 s.pos_ms = ms
                 let _ = orders.try_send(.Seek { ms: ms })
+            } else {
+                s.pos_ms = 0u64
+                s.playing = false
+                if !s.loaded {
+                    s.loading = false
+                    s.loaded_ix = 0u64
+                    macamp.clear_metadata(mut s)
+                }
             }
         }
         Msg.Volume { v: v } => macamp.set_volume(mut s, orders, v)
@@ -322,12 +363,9 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         }
         Msg.Quit => { let _ = orders.try_send(.Quit); cmds.quit() }
         Msg.Show => s.visible = true
-        Msg.WindowFocus { focused } => {
-            if focused && !s.visible {
-                s.visible = false
-                cmds.after(std.time.Duration { ns: 0 }, Msg.Show)
-            }
-        }
+        // Focus changes must not reopen a window closed by the user.
+        Msg.WindowFocus { .. } => {}
+        // The capability wrapper handles PickFiles before this pure callback.
         Msg.PickFiles => {}
         Msg.Add => {
             s.entering = true
@@ -366,11 +404,14 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                     s.entry_error = if s.err == "" { "NO VALID TRACKS" } else { s.err.clone() }
                     s.err = ""
                 } else {
-                    macamp.add_valid_paths(mut s, orders, valid)
+                    let first = macamp.replace_playlist(mut s, valid)
+                    if first is .Some(p) {
+                        macamp.load(mut s, orders, "${p}")
+                    }
                     s.entry_invalid = false
                     s.entry_error = ""
                     s.err = ""
-                    if s.loaded { s.entering = false }
+                    s.entering = false
                 }
             }
         }
@@ -417,13 +458,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 if s.playlist.tracks.is_empty() {
                     let _ = orders.try_send(.Stop)
                     s.playing = false
-                    s.pos_ms = 0u64
-                    s.kbps = 0u64
-                    s.rate = 0u64
-                    s.duration_ms = 0u64
                     s.loaded_ix = 0u64
                     s.loaded = false
                     s.loading = false
+                    macamp.clear_metadata(mut s)
                     s.err = ""
                 } else if loaded_removed {
                     if s.playlist.current() is .Some(p) {

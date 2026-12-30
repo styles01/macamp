@@ -181,3 +181,12 @@ Remaining blockers: native unlocked-screen interaction audit, Spotify credential
 - Documented the expanded Help shortcut summary, including transport, EQ/playlist, visual modes, ADD/CMD+P, Delete, mouse actions, and window controls.
 - Remaining blockers: native interaction testing is blocked by the locked screen; Spotify credentials/librespot are not wired; startup audio rights are unresolved; full EEL/HLSL execution is not implemented.
 - Documentation only; no tests or build were run.
+
+# Beauty + fidelity brief re-architecture
+
+- Rewrote `BRIEF.md` around two separate tracks: Classic Fidelity (region-based Winamp recreation) and Concept Skin (separate beauty-first concept).
+- Added `references/visual-manifest.md` with canonical stacked-panel crops and subcontrol review zones; added `references/track-a-baseline.sha256` for Track A separation.
+- Fresh-eyes brief review scores: 58 → 76 → 73 → 75. Fixes included explicit prototype gates, canvas units, reference pairing, rubric aggregation, ownership, EQ mapping, and worker/plugin contracts.
+- Final easy fixes: fresh audit rebuild before native testing, Plasma deferred, full-panel fidelity aggregation, explicit plugin payload mappings, checksum comments removed, duplicate rubric sentence removed.
+- `sha256sum -c references/track-a-baseline.sha256` → all five Track A files OK.
+- Remaining approvals/blockers: James must approve the proposed index-based EQ mapping; native interaction audit remains blocked by the locked screen.
