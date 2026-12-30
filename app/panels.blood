@@ -14,7 +14,7 @@ priv fn panel_titlebar(title: str, close: Msg, drag_id: WinId, mut v: ui.View<Ms
     let title_ink = ui.Color.srgb(220u8, 220u8, 230u8, 1.0)
     let title_style = v.style(ui.Style {
         color: .Some(title_ink)
-        font: ui.Font.aligned(8.0, ui.FACE_BOLD, .Center)
+        font: ui.Font.aligned(6.5, ui.FACE_BOLD, .Center)
         text_trim: .Cap
     })
     v.stack("panel_titlebar", ui.Box.fixed(275.0, 14.0)) { mut v =>
