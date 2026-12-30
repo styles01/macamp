@@ -86,10 +86,7 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
     let overlay = v.style(ui.Style {
         overlay: true
         blocks_input: true
-            scale: 1.5
-        anchor_x: 0.0
-        anchor_y: 0.0
-    })
+        })
     let option = v.style(ui.Style {
         bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
         border_w: 0.0
