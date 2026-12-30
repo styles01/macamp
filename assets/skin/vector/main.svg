@@ -8,7 +8,7 @@
 <linearGradient id="brushLines" x1="0" y1="2" x2="0" y2="13" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity="0.06" /><stop offset="0.09" stop-color="#000000" stop-opacity="0.14" /><stop offset="0.18" stop-color="#ffffff" stop-opacity="0.05" /><stop offset="0.27" stop-color="#000000" stop-opacity="0.12" /><stop offset="0.36" stop-color="#ffffff" stop-opacity="0.04" /><stop offset="0.45" stop-color="#000000" stop-opacity="0.13" /><stop offset="0.55" stop-color="#ffffff" stop-opacity="0.05" /><stop offset="0.64" stop-color="#000000" stop-opacity="0.11" /><stop offset="0.73" stop-color="#ffffff" stop-opacity="0.04" /><stop offset="0.82" stop-color="#000000" stop-opacity="0.12" /><stop offset="0.91" stop-color="#ffffff" stop-opacity="0.05" /><stop offset="1" stop-color="#000000" stop-opacity="0.14" /></linearGradient>
 <linearGradient id="goldTape" x1="0" y1="5" x2="0" y2="10" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#55556e" /><stop offset="0.22" stop-color="#8a8aa4" /><stop offset="0.5" stop-color="#2a2a3d" /><stop offset="0.78" stop-color="#4a4a60" /><stop offset="1" stop-color="#1d1d2b" /></linearGradient>
 <linearGradient id="bronzeFace" x1="0" y1="4" x2="0" y2="11" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#887749" /><stop offset="0.35" stop-color="#6b5d43" /><stop offset="0.7" stop-color="#45413c" /><stop offset="1" stop-color="#352d10" /></linearGradient>
-<linearGradient id="buttonFace" x1="0" y1="88" x2="0" y2="105" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#f7fbfd" /><stop offset=".12" stop-color="#e6eff4" /><stop offset=".38" stop-color="#c9d8e1" /><stop offset=".72" stop-color="#aebfca" /><stop offset="1" stop-color="#8fa2b0" /></linearGradient>
+<linearGradient id="buttonFace" x1="0" y1="88" x2="0" y2="105" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#f4fbff" /><stop offset=".12" stop-color="#e4eff6" /><stop offset=".40" stop-color="#cfe0ea" /><stop offset=".72" stop-color="#b4c7d4" /><stop offset="1" stop-color="#93a6b5" /></linearGradient>
 <linearGradient id="amberFill" x1="0" y1="61" x2="0" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#975d21" /><stop offset="0.333" stop-color="#bf6d1b" /><stop offset="0.667" stop-color="#d97c1f" /><stop offset="1" stop-color="#db842f" /></linearGradient>
 <linearGradient id="greenFill" x1="0" y1="61" x2="0" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#157f0a" /><stop offset="0.333" stop-color="#18920b" /><stop offset="0.667" stop-color="#28991c" /><stop offset="1" stop-color="#1e6916" /></linearGradient>
 <linearGradient id="seekGroove" x1="0" y1="72" x2="0" y2="81" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1e1e2f" /><stop offset="0.3" stop-color="#2b2b44" /><stop offset="0.7" stop-color="#30304c" /><stop offset="1" stop-color="#25253a" /></linearGradient>
@@ -16,6 +16,8 @@
 <linearGradient id="phosphorRamp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe066" /><stop offset="0.12" stop-color="#bdde29" /><stop offset="0.28" stop-color="#94de21" /><stop offset="0.5" stop-color="#29ce10" /><stop offset="0.7" stop-color="#39b510" /><stop offset="0.85" stop-color="#319c08" /><stop offset="1" stop-color="#299400" /></linearGradient>
 <linearGradient id="stereoGlow" x1="241" y1="44" x2="265" y2="49" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#157f0a" /><stop offset="0.35" stop-color="#00d600" /><stop offset="0.65" stop-color="#00ff00" /><stop offset="1" stop-color="#18920b" /></linearGradient>
 <linearGradient id="boltAmber" x1="253" y1="94" x2="270" y2="109" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b69c54" /><stop offset="0.5" stop-color="#a7641f" /><stop offset="1" stop-color="#6b5d43" /></linearGradient>
+<linearGradient id="glyphNavy" x1="0" y1="92" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#546a84"/><stop offset="0.35" stop-color="#33465f"/><stop offset="0.72" stop-color="#1d2c42"/><stop offset="1" stop-color="#0c1524"/></linearGradient>
+<linearGradient id="glyphPause" x1="0" y1="92" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5d7590"/><stop offset="0.3" stop-color="#3a4e68"/><stop offset="0.75" stop-color="#1b2a3f"/><stop offset="1" stop-color="#0a1320"/></linearGradient>
 </defs>
 <rect x="0" y="0" width="275" height="116" fill="url(#bodyMetal)" />
 <rect x="0" y="0" width="275" height="116" fill="url(#depth)" />
@@ -470,42 +472,47 @@
 </g>
 <g id="seek-bar"></g>
 <g id="transport">
-<rect x="17.0" y="90.0" width="23" height="16" fill="#07070d" opacity="0.45" /><rect x="16" y="88" width="23" height="16" fill="url(#buttonFace)" />
-<rect x="16" y="88" width="23" height="2" fill="#efffff" opacity="0.45" />
-<rect x="16" y="88" width="2" height="14" fill="#efffff" opacity="0.35" />
-<rect x="37" y="89" width="2" height="14" fill="#7b8494" />
-<rect x="37" y="103" width="2" height="2" fill="#4a5a6b" />
-<rect x="18" y="103" width="19" height="2" fill="#adb5c6" />
-<rect x="40.0" y="90.0" width="23" height="16" fill="#07070d" opacity="0.45" /><rect x="39" y="88" width="23" height="16" fill="url(#buttonFace)" />
-<rect x="39" y="88" width="23" height="2" fill="#efffff" opacity="0.45" />
-<rect x="39" y="88" width="2" height="14" fill="#efffff" opacity="0.35" />
-<rect x="60" y="89" width="2" height="14" fill="#7b8494" />
-<rect x="60" y="103" width="2" height="2" fill="#4a5a6b" />
-<rect x="41" y="103" width="19" height="2" fill="#adb5c6" />
-<rect x="63.0" y="90.0" width="23" height="16" fill="#07070d" opacity="0.45" /><rect x="62" y="88" width="23" height="16" fill="url(#buttonFace)" />
-<rect x="62" y="88" width="23" height="2" fill="#efffff" opacity="0.45" />
-<rect x="62" y="88" width="2" height="14" fill="#efffff" opacity="0.35" />
-<rect x="83" y="89" width="2" height="14" fill="#7b8494" />
-<rect x="83" y="103" width="2" height="2" fill="#4a5a6b" />
-<rect x="64" y="103" width="19" height="2" fill="#adb5c6" />
-<rect x="86.0" y="90.0" width="23" height="16" fill="#07070d" opacity="0.45" /><rect x="85" y="88" width="23" height="16" fill="url(#buttonFace)" />
-<rect x="85" y="88" width="23" height="2" fill="#efffff" opacity="0.45" />
-<rect x="85" y="88" width="2" height="14" fill="#efffff" opacity="0.35" />
-<rect x="106" y="89" width="2" height="14" fill="#7b8494" />
-<rect x="106" y="103" width="2" height="2" fill="#4a5a6b" />
-<rect x="87" y="103" width="19" height="2" fill="#adb5c6" />
-<rect x="109.0" y="90.0" width="23" height="16" fill="#07070d" opacity="0.45" /><rect x="108" y="88" width="23" height="16" fill="url(#buttonFace)" />
-<rect x="108" y="88" width="23" height="2" fill="#efffff" opacity="0.45" />
-<rect x="108" y="88" width="2" height="14" fill="#efffff" opacity="0.35" />
-<rect x="129" y="89" width="2" height="14" fill="#7b8494" />
-<rect x="129" y="103" width="2" height="2" fill="#4a5a6b" />
-<rect x="110" y="103" width="19" height="2" fill="#adb5c6" />
-<path d="M21 92V100H22V92Z M30 92L23 96L30 100Z" fill="#39395a" />
-<polygon points="47 92 47 100 55 96" fill="#39395a" />
-<rect x="68" y="92" width="3" height="8" fill="#39395a" />
-<rect x="74" y="92" width="3" height="8" fill="#39395a" />
-<rect x="91" y="92" width="9" height="8" fill="#39395a" />
-<path d="M112 92L119 96L112 100Z M122 92H123V100H122Z" fill="#39395a" />
+<rect x="17" y="90" width="115" height="15" fill="#07070d" opacity="0.42"/>
+<rect x="16" y="88" width="116" height="16" rx="3" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="17" y="88.6" width="114" height="1.6" fill="#f7fdff" opacity="0.72"/>
+<rect x="17" y="102.4" width="114" height="1.0" fill="#5c6f85" opacity="0.55"/>
+<rect x="18" y="90.5" width="112" height="0.5" fill="#ffffff" opacity="0.09"/><rect x="18" y="91.9" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="93.3" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="94.7" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="96.1" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="97.5" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="98.9" width="112" height="0.5" fill="#ffffff" opacity="0.09"/><rect x="18" y="100.3" width="112" height="0.5" fill="#ffffff" opacity="0.09"/><rect x="18" y="101.7" width="112" height="0.5" fill="#ffffff" opacity="0.09"/>
+<g stroke="#6f8295" stroke-width="0.7" opacity="0.55"><path d="M39 89V103M62 89V103M85 89V103M108 89V103"/></g>
+<g stroke="#f2fbff" stroke-width="0.35" opacity="0.35"><path d="M39.8 89V103M62.8 89V103M85.8 89V103M108.8 89V103"/></g>
+<g id="glyph-prev">
+<rect x="23.3" y="91.8" width="1.8" height="8.4" fill="#080e18" opacity="0.36"/>
+<polygon points="32.8 91.8 32.8 100.2 23.8 96" fill="#080e18" opacity="0.36"/>
+<rect x="22.2" y="91" width="2.0" height="10" rx="0.4" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.18"/>
+<polygon points="32 91 32 101 22.8 96" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.22"/>
+<path d="M22.8 91.4V100.6M23.8 96L31 92" fill="none" stroke="#f4fcff" stroke-width="0.3" opacity="0.55"/>
+</g>
+<g id="glyph-play">
+<rect x="45.2" y="91.8" width="1.5" height="8.4" fill="#080e18" opacity="0.4"/>
+<polygon points="48.4 91.8 48.4 100.2 56.2 96" fill="#080e18" opacity="0.4"/>
+<rect x="44.1" y="91" width="1.7" height="10" rx="0.35" fill="url(#glyphNavy)" stroke="#cfe0ec" stroke-width="0.16"/>
+<polygon points="47 91 47 101 56.2 96" fill="url(#glyphNavy)" stroke="#cfe0ec" stroke-width="0.24"/>
+<path d="M44.8 91.4V100.6M47.7 91.9L54.8 96" fill="none" stroke="#f7fdff" stroke-width="0.32" opacity="0.55"/>
+</g>
+<g id="glyph-pause">
+<rect x="69.4" y="91.8" width="4.0" height="8.4" rx="0.4" fill="#080e18" opacity="0.4"/>
+<rect x="76.0" y="91.8" width="4.0" height="8.4" rx="0.4" fill="#080e18" opacity="0.4"/>
+<rect x="68.6" y="91" width="4.3" height="10" rx="0.5" fill="url(#glyphPause)" stroke="#c4d7e6" stroke-width="0.18"/>
+<rect x="75.2" y="91" width="4.3" height="10" rx="0.5" fill="url(#glyphPause)" stroke="#c4d7e6" stroke-width="0.18"/>
+<rect x="69.3" y="91.5" width="3.1" height="0.8" fill="#f7fdff" opacity="0.6"/>
+<rect x="75.9" y="91.5" width="3.1" height="0.8" fill="#f7fdff" opacity="0.6"/>
+</g>
+<g id="glyph-stop">
+<rect x="92.4" y="91.8" width="9.6" height="8.4" rx="0.7" fill="#080e18" opacity="0.4"/>
+<rect x="91.5" y="91" width="10" height="10" rx="1.0" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.18"/>
+<rect x="92.2" y="91.6" width="8.6" height="0.9" rx="0.4" fill="#f7fdff" opacity="0.45"/>
+</g>
+<g id="glyph-next">
+<polygon points="113.1 91.8 121.4 96 113.1 100.2" fill="#080e18" opacity="0.36"/>
+<rect x="122.6" y="91.8" width="1.6" height="8.4" fill="#080e18" opacity="0.36"/>
+<polygon points="112.6 91 112.6 101 121.6 96" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.22"/>
+<rect x="121.9" y="91" width="2.0" height="10" rx="0.4" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.18"/>
+<path d="M113.4 91.4L120.6 96M122.7 91.4V100.6" fill="none" stroke="#f4fcff" stroke-width="0.3" opacity="0.55"/>
+</g>
 </g>
 <rect x="137.0" y="91.0" width="22" height="15" fill="#07070d" opacity="0.45" /><rect x="136" y="89" width="22" height="15" fill="url(#buttonFace)" />
 <rect x="136" y="89" width="22" height="2" fill="#efffff" opacity="0.45" />
