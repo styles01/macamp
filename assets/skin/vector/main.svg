@@ -427,6 +427,22 @@
 <rect x="137" y="35" width="129" height="2" fill="#717186" />
 
 <rect x="241" y="46" width="24" height="2" fill="url(#stereoGlow)" opacity="0.35" />
+<g id="eq-pl-buttons">
+<rect x="216" y="58" width="20" height="13" rx="2" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.45"/>
+<rect x="216" y="58.5" width="19" height="1.4" fill="#f7fdff" opacity="0.7"/>
+<rect x="216" y="69" width="19" height="1" fill="#5c6f85" opacity="0.55"/>
+<rect x="238" y="58" width="20" height="13" rx="2" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.45"/>
+<rect x="238" y="58.5" width="19" height="1.4" fill="#f7fdff" opacity="0.7"/>
+<rect x="238" y="69" width="19" height="1" fill="#5c6f85" opacity="0.55"/>
+<g transform="translate(221 61)" fill="#2f374d">
+<path d="M0 0H5V1H1V3H4V4H1V6H5V7H0Z"/>
+<path fill-rule="evenodd" d="M9 0C7.3 0 6 1.5 6 3.5C6 5.5 7.3 7 9 7C10.7 7 12 5.5 12 3.5C12 1.5 10.7 0 9 0ZM9 1.2C10 1.2 10.8 2.2 10.8 3.5C10.8 4.8 10 5.8 9 5.8C8 5.8 7.2 4.8 7.2 3.5C7.2 2.2 8 1.2 9 1.2ZM10.1 5.2L12 7H10.4L9 5.8Z"/>
+</g>
+<g transform="translate(244 61)" fill="#2f374d">
+<path d="M0 0H3.5Q6 0 6 2Q6 4 3.5 4H1.2V7H0ZM1.2 1.2V2.8H3.4Q4.7 2.8 4.7 2Q4.7 1.2 3.4 1.2Z"/>
+<path d="M7 0H8.2V5.8H12V7H7Z"/>
+</g>
+</g>
 <g id="transport">
 <rect x="17" y="90" width="115" height="15" fill="#07070d" opacity="0.42"/>
 <rect x="16" y="88" width="116" height="16" rx="3" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
