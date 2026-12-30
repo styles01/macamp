@@ -1,6 +1,6 @@
 namespace macamp
 
-pub fn fill(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+priv fn fill(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
     // Degenerate rectangles can produce diagonal raster artifacts on Metal.
     if w <= 0.0 || h <= 0.0 { return }
     let a = ui.canvas.Pt.new(x, y)
@@ -819,7 +819,7 @@ priv fn classic_transport(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
+pub fn draw(_id: ui.app.Main, s: State, mut v: ui.View<Msg>) {
     let chrome = ui.Color.srgb(57u8, 57u8, 90u8, 1.0)
     let root_style = v.style(ui.Style {
         bg: .Some(chrome)
@@ -832,6 +832,8 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             macamp.paint_chrome(mut c)
         })
         macamp.draw_main(s, mut v)
+        macamp.eq_panel(s, mut v)
+        macamp.pl_panel(s, mut v)
         macamp.help_panel(s, mut v)
         macamp.path_panel(s, mut v)
         macamp.error_panel(s, mut v)
@@ -855,13 +857,5 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
             v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
         }
-    }
-}
-
-pub fn draw_id(id: WinId, s: State, mut v: ui.View<Msg>) {
-    match id {
-        WinId.Main => macamp.draw(id, s, mut v)
-        WinId.Eq => macamp.eq_panel(s, mut v)
-        WinId.Pl => macamp.pl_panel(s, mut v)
     }
 }

@@ -475,34 +475,6 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             s.origin_x = s.drag_base_x + dx
             s.origin_y = s.drag_base_y + dy
         }
-        Msg.DragWindow { id, dx, dy, start } => {
-            match id {
-                WinId.Main => {
-                    if start {
-                        s.drag_base_x = s.origin_x
-                        s.drag_base_y = s.origin_y
-                    }
-                    s.origin_x = s.drag_base_x + dx
-                    s.origin_y = s.drag_base_y + dy
-                }
-                WinId.Eq => {
-                    if start {
-                        s.eq_base_x = s.eq_x
-                        s.eq_base_y = s.eq_y
-                    }
-                    s.eq_x = s.eq_base_x + dx
-                    s.eq_y = s.eq_base_y + dy
-                }
-                WinId.Pl => {
-                    if start {
-                        s.pl_base_x = s.pl_x
-                        s.pl_base_y = s.pl_y
-                    }
-                    s.pl_x = s.pl_base_x + dx
-                    s.pl_y = s.pl_base_y + dy
-                }
-            }
-        }
         Msg.Band { ix: i, db: d } => {
             if i < 10u64 { s.eq[i.to_u32()] = d }
             let _ = orders.try_send(.Band { ix: i, db: d })
