@@ -1,5 +1,7 @@
 namespace macamp
 
+@derive(Copy, Eq) pub enum WinId { Main, Eq, Pl }
+
 /// Messages emitted by buttons, keybindings and the 83 ms tick.
 @derive(Eq) pub enum Msg {
     Boot
@@ -39,6 +41,7 @@ namespace macamp
     Remove
     VolumeReset
     Drag { dx: f32, dy: f32, start: bool }
+    DragWindow { id: WinId, dx: f32, dy: f32, start: bool }
     Band { ix: u64, db: f64 }
     Preamp { db: f64 }
     Preset { ix: u64 }
@@ -80,10 +83,18 @@ pub struct State {
     pub entry_error: str = ""
     pub visible: bool = true
     pub headless: bool = false
-    pub origin_x: f32 = 100.0
-    pub origin_y: f32 = 100.0
+    pub origin_x: f32 = 650.0
+    pub origin_y: f32 = 585.0
     pub drag_base_x: f32 = 100.0
     pub drag_base_y: f32 = 100.0
+    pub eq_x: f32 = 660.0
+    pub eq_y: f32 = 519.0
+    pub eq_base_x: f32 = 540.0
+    pub eq_base_y: f32 = 100.0
+    pub pl_x: f32 = 700.0
+    pub pl_y: f32 = 300.0
+    pub pl_base_x: f32 = 540.0
+    pub pl_base_y: f32 = 300.0
     pub shuffle: bool = false
     pub repeat: bool = false
     pub eq: [f64; 10] = [0.0; 10]
@@ -112,6 +123,10 @@ pub fn files_from_args(mut s: State, args: Vec<str>) -> Vec<str> needs { std.sys
             continue
         }
         if p == "--headless-daemon" {
+            i += 1u64
+            continue
+        }
+        if p.starts_with("--") {
             i += 1u64
             continue
         }
@@ -169,18 +184,43 @@ pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> {
     s.playlist.current()
 }
 
-pub fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
-    sh.window_with(ui.app.Main {}, "MacAMP", ui.app.WindowSpec {
-        kind: .FloatingPanel {
-            size: ui.app.Size { w: 413.0, h: 174.0 }
-            origin: .None
-            min: .Some(ui.app.Size { w: 275.0, h: 116.0 })
-            focus: .NonActivating
-            close: .Hide
-            visible: s.visible
-        }
-    })
-    sh.on_close(Msg.Close)
+pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
+    if !s.headless || (!s.eq_on && !s.pl_on) {
+        sh.window_with(WinId.Main, "MacAMP", ui.app.WindowSpec {
+            kind: .FloatingPanel {
+                size: ui.app.Size { w: 413.0, h: 174.0 }
+                origin: .None
+                min: .Some(ui.app.Size { w: 275.0, h: 116.0 })
+                focus: .NonActivating
+                close: .Hide
+                visible: s.visible
+            }
+        })
+    }
+    if s.eq_on {
+        sh.window_with(WinId.Eq, "MacAMP Equalizer", ui.app.WindowSpec {
+            kind: .FloatingPanel {
+                size: ui.app.Size { w: 413.0, h: 174.0 }
+                origin: .None
+                min: .Some(ui.app.Size { w: 413.0, h: 174.0 })
+                focus: .NonActivating
+                close: .Hide
+                visible: s.eq_on
+            }
+        })
+    }
+    if s.pl_on {
+        sh.window_with(WinId.Pl, "MacAMP Playlist", ui.app.WindowSpec {
+            kind: .FloatingPanel {
+                size: ui.app.Size { w: 413.0, h: 348.0 }
+                origin: .None
+                min: .Some(ui.app.Size { w: 413.0, h: 348.0 })
+                focus: .NonActivating
+                close: .Hide
+                visible: s.pl_on
+            }
+        })
+    }
     sh.on_change { info => Msg.WindowFocus { focused: info.focused } }
     sh.on_quit(Msg.Quit)
     sh.at("boot", 0, Msg.Boot)
@@ -219,24 +259,44 @@ pub fn main() -> u8 {
         if !paths.is_empty() {
             let _ = macamp.replace_playlist(mut s, paths)
         }
-        let runner = ui.app.Runner.open<ui.app.Main, Msg>()
+        let runner = ui.app.Runner.open<WinId, Msg>()
         defer runner.close()
         scope {
             let worker = fork { macamp.play_on(orders, told) }
-            let skin_ready = false
+            let main_ready = false
+            let eq_ready = false
+            let pl_ready = false
             let last_x = s.origin_x
             let last_y = s.origin_y
+            let last_eq_x = s.eq_x
+            let last_eq_y = s.eq_y
+            let last_pl_x = s.pl_x
+            let last_pl_y = s.pl_y
             loop {
-                if !skin_ready && runner.is_open(ui.app.Main {}) {
-                    skin_ready = runner.with_window(ui.app.Main {}, |mut sh| {
-                        let _ = macamp.upload_main_skin(mut sh);
+                if !main_ready && runner.is_open(WinId.Main) {
+                    main_ready = runner.with_window(WinId.Main, |mut sh| {
+                        let _ = macamp.upload_skin(mut sh, 1u32, "assets/skin/vector/main.svg");
                         let _ = sh.set_ui_scale(1500u64);
+                    });
+                }
+                if s.eq_on && !eq_ready && runner.is_open(WinId.Eq) {
+                    eq_ready = runner.with_window(WinId.Eq, |mut sh| {
+                        let _ = macamp.upload_skin(mut sh, 2u32, "assets/skin/vector/eq.svg");
+                        let _ = sh.set_ui_scale(1500u64);
+                        let _ = sh.set_panel_origin(660.0, 519.0);
+                    });
+                }
+                if s.pl_on && !pl_ready && runner.is_open(WinId.Pl) {
+                    pl_ready = runner.with_window(WinId.Pl, |mut sh| {
+                        let _ = macamp.upload_skin_at(mut sh, 3u32, "assets/skin/vector/playlist.svg", 275u64, 232u64);
+                        let _ = sh.set_ui_scale(1500u64);
+                        let _ = sh.set_panel_origin(700.0, 281.0);
                     });
                 }
                 if !runner.next(
                     mut s,
                     macamp.shell,
-                    macamp.draw,
+                    macamp.draw_id,
                     { mut s, move msg, mut cmds => {
                         match move msg {
                             Msg.PlaylistUp => {
@@ -256,11 +316,25 @@ pub fn main() -> u8 {
                     } },
                 ) { break }
                 if s.origin_x != last_x || s.origin_y != last_y {
-                    let _ = runner.with_window(ui.app.Main {}, |mut sh| {
+                    let _ = runner.with_window(WinId.Main, |mut sh| {
                         let _ = sh.set_panel_origin(s.origin_x, s.origin_y);
                     });
                     last_x = s.origin_x;
                     last_y = s.origin_y;
+                }
+                if s.eq_x != last_eq_x || s.eq_y != last_eq_y {
+                    let _ = runner.with_window(WinId.Eq, |mut sh| {
+                        let _ = sh.set_panel_origin(s.eq_x, s.eq_y);
+                    });
+                    last_eq_x = s.eq_x;
+                    last_eq_y = s.eq_y;
+                }
+                if s.pl_x != last_pl_x || s.pl_y != last_pl_y {
+                    let _ = runner.with_window(WinId.Pl, |mut sh| {
+                        let _ = sh.set_panel_origin(s.pl_x, s.pl_y);
+                    });
+                    last_pl_x = s.pl_x;
+                    last_pl_y = s.pl_y;
                 }
             }
             let _ = quit.try_send(.Quit)

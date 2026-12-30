@@ -10,7 +10,7 @@ priv fn snap_db(value: f64) -> f64 {
     else { (value - 0.5).to_i64().to_f64() }
 }
 
-priv fn panel_titlebar(title: str, close: Msg, mut v: ui.View<Msg>) {
+priv fn panel_titlebar(title: str, close: Msg, drag_id: WinId, mut v: ui.View<Msg>) {
     let title_ink = ui.Color.srgb(220u8, 220u8, 230u8, 1.0)
     let title_style = v.style(ui.Style {
         color: .Some(title_ink)
@@ -21,10 +21,16 @@ priv fn panel_titlebar(title: str, close: Msg, mut v: ui.View<Msg>) {
         v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
             let start = ev.kind is .Start
             if ev.kind is .Cancel { .None }
-            else { .Some(Msg.Drag { dx: ev.dx, dy: ev.dy, start: start }) }
+            else { .Some(Msg.DragWindow { id: drag_id, dx: ev.dx, dy: ev.dy, start: start }) }
         })
         v.canvas("panel_titlebar_metal", ui.Size { w: 275.0, h: 14.0 }, |mut c, _t| {
             macamp.paint_titlebar(mut c, 275.0, 14.0)
+        })
+        v.canvas("panel_title_cover", ui.Size { w: 110.0, h: 14.0 }, |mut c, _t| {
+            let base = ui.Color.srgb(56u8, 56u8, 88u8, 1.0)
+            let hi = ui.Color.srgb(90u8, 90u8, 122u8, 1.0)
+            macamp.fill(mut c, 0.0, 0.0, 110.0, 14.0, base)
+            macamp.fill(mut c, 0.0, 0.0, 110.0, 1.0, hi)
         })
         v.row("panel_titlebar_content", ui.Box.fixed(275.0, 14.0)) { mut v =>
             v.spacer("panel_title_grip", ui.Sizing.Fixed { pt: 56.0 }, ui.Sizing.Fixed { pt: 14.0 })
@@ -80,6 +86,9 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
     let overlay = v.style(ui.Style {
         overlay: true
         blocks_input: true
+            scale: 1.5
+        anchor_x: 0.0
+        anchor_y: 0.0
     })
     let option = v.style(ui.Style {
         bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
@@ -107,7 +116,7 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 let start = ev.kind is .Start
                 if ev.kind is .Cancel { .None }
-                else { .Some(Msg.Drag { dx: ev.dx, dy: ev.dy, start: start }) }
+                else { .Some(Msg.DragWindow { id: WinId.Eq, dx: ev.dx, dy: ev.dy, start: start }) }
             })
             v.row("eq_title_pad", ui.Box.fixed(275.0, 4.0)) { mut _v => {} }
             v.row("eq_title_controls", ui.Box.fixed(275.0, 7.0)) { mut v =>
@@ -162,6 +171,9 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
             v.row("eq_sliders", ui.Box.fixed(275.0, 60.0)) { mut v =>
                 v.spacer("eq_preamp_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 60.0 })
                 v.stack("eq_preamp", ui.Box.fixed(28.0, 60.0)) { mut v =>
+                    v.canvas("eq_preamp_thumb", ui.Size { w: 28.0, h: 60.0 }, |mut c, _t| {
+                        macamp.paint_eq_slider(mut c, s.preamp, s.eq_enabled)
+                    })
                     if s.eq_enabled {
                         v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                             if ev.kind is .Cancel { .None }
@@ -176,6 +188,9 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                 loop (i: u64 = 0u64) {
                     if i >= 10u64 { break }
                     v.stack("eq_band_hit_${i}", ui.Box.fixed(14.0, 60.0)) { mut v =>
+                        v.canvas("eq_band_thumb_${i}", ui.Size { w: 14.0, h: 60.0 }, |mut c, _t| {
+                            macamp.paint_eq_slider(mut c, s.eq[i.to_u32()], s.eq_enabled)
+                        })
                         if s.eq_enabled {
                             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                                 if ev.kind is .Cancel { .None }
@@ -208,6 +223,9 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
     let overlay = v.style(ui.Style {
         overlay: true
         blocks_input: true
+            scale: 1.5
+        anchor_x: 0.0
+        anchor_y: 0.0
     })
     let time_style = v.style(ui.Style {
         bg: .Some(black)
@@ -215,8 +233,8 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
         font: ui.Font.sized(7.0, ui.FACE_MONO)
         text_trim: .Cap
     })
-    v.stack("pl_panel", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
-        v.image("pl_skin", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(3u32))
+    v.stack("pl_panel", ui.Box.fixed(280.0, 186.0).with_style(overlay)) { mut v =>
+        v.image("pl_skin", ui.Size { w: 280.0, h: 186.0 }, macamp.skin_image(3u32))
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
         v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
         v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
@@ -229,12 +247,13 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
         v.key(ui.KeyIn.Up, ui.Mods {}, Msg.PlaylistUp)
         v.key(ui.KeyIn.Down, ui.Mods {}, Msg.PlaylistDown)
         v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.PlaylistEnter)
-        macamp.panel_titlebar("PLAYLIST", Msg.Pl, mut v)
-        v.row("pl_title_gap", ui.Box.fixed(275.0, 6.0)) { mut _v => {} }
-        v.stack("pl_list", ui.Box.fixed(275.0, 58.0)) { mut v =>
-            v.row("pl_list_row", ui.Box.fixed(275.0, 58.0)) { mut v =>
-                v.spacer("pl_list_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 58.0 })
-                v.scroll("pl_tracks", ui.Box.fixed(224.0, 58.0)) { mut v =>
+        macamp.panel_titlebar("PLAYLIST", Msg.Pl, WinId.Pl, mut v)
+        v.row("pl_title_gap", ui.Box.fixed(280.0, 4.0)) { mut _v => {} }
+        v.col("pl_list", ui.Box.fixed(280.0, 128.0)) { mut v =>
+            v.row("pl_list_row", ui.Box.fixed(280.0, 128.0)) { mut v =>
+                v.spacer("pl_list_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 128.0 })
+                v.col("pl_tracks", ui.Box.fixed(228.0, 128.0)) { mut v =>
+                    v.row("pl_list_top", ui.Box.fixed(228.0, 3.0)) { mut _v => {} }
                     if !s.tracks.is_empty() {
                         let first = s.playlist.first_visible()
                         let end = s.playlist.visible_end()
@@ -253,22 +272,25 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                     .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
                                 let label = macamp.file_label("${n}")
                                 let row_label = "${i + 1u64}. ${label}"
-                                v.text_box("track_${i}", row_label, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 19.0 }, row_style)
-                                v.on_input({ move ev =>
-                                    match ev.kind {
-                                        .Down { clicks } => {
-                                            if clicks >= 2u32 { .Send(Msg.PlayTrack { ix: i }) }
-                                            else { .Send(Msg.Select { ix: i }) }
+                                v.row("track_row_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
+                                    v.text_box("track_${i}", row_label, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 17.0 }, row_style)
+                                    v.on_input({ move ev =>
+                                        match ev.kind {
+                                            .Down { clicks } => {
+                                                if clicks >= 2u32 { .Send(Msg.PlayTrack { ix: i }) }
+                                                else { .Send(Msg.Select { ix: i }) }
+                                            }
+                                            _ => .Pass
                                         }
-                                        _ => .Pass
-                                    }
-                                })
+                                    })
+                                }
                             }
                             continue(i + 1u64)
                         }
                     }
+                    v.spacer("pl_list_rest", ui.Sizing.Fill, ui.Sizing.Fill)
                 }
-                v.spacer("pl_list_right", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 58.0 })
+                v.spacer("pl_list_right", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 128.0 })
             }
             // The explicit playlist window owns wheel scrolling.
             v.on_input({ move ev =>
@@ -282,7 +304,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 }
             })
         }
-        v.row("pl_list_gap", ui.Box.fixed(275.0, 8.0)) { mut _v => {} }
+        v.row("pl_list_gap", ui.Box.fixed(280.0, 4.0)) { mut _v => {} }
         v.col("pl_footer", ui.Box.fixed(275.0, 30.0)) { mut v =>
             v.row("pl_actions", ui.Box.fixed(275.0, 14.0)) { mut v =>
                 v.spacer("pl_action_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 14.0 })
@@ -475,7 +497,7 @@ pub fn help_panel(s: State, mut v: ui.View<Msg>) {
         v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
         v.col("help_layout", ui.Box.fixed(275.0, 116.0)) { mut v =>
             v.row("help_top_pad", ui.Box.fixed(275.0, 3.0)) { mut _v => {} }
-            macamp.panel_titlebar("MacAMP HELP", Msg.Escape, mut v)
+            macamp.panel_titlebar("MacAMP HELP", Msg.Escape, WinId.Main, mut v)
             v.row("help_title_gap", ui.Box.fixed(275.0, 1.0)) { mut _v => {} }
             v.row("help_body_outer", ui.Box.fixed(275.0, 95.0)) { mut v =>
                 v.spacer("help_body_left", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 95.0 })

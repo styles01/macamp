@@ -12,6 +12,10 @@ pub fn skin_image(slot: u32) -> ui.ImageId {
 /// The original Winamp sprites are used only as measurement references;
 /// no Winamp bitmap pixels are uploaded by the app.
 pub fn upload_skin(mut sh: ui.Window, slot: u32, path: str) -> bool needs { ui.WindowHost, std.sys.Fs } {
+    return macamp.upload_skin_at(mut sh, slot, path, 1100u64, 464u64)
+}
+
+pub fn upload_skin_at(mut sh: ui.Window, slot: u32, path: str, rw: u64, rh: u64) -> bool needs { ui.WindowHost, std.sys.Fs } {
     let s = match ui.ExternalSlot.new(slot) {
         .Some(value) => value
         .None => return false
@@ -20,14 +24,14 @@ pub fn upload_skin(mut sh: ui.Window, slot: u32, path: str) -> bool needs { ui.W
         std.sys.IoError { .. } => return false
     }
     let bg = svg.rgba(20u8, 20u8, 31u8, 255u8)
-    let surface = try { svg.render_with_background(data, 1100u64, 464u64, bg)? } catch {
+    let surface = try { svg.render_with_background(data, rw, rh, bg)? } catch {
         svg.Error.CanvasTooLarge { .. } => return false
         svg.Error.InvalidDimension => return false
         svg.Error.LimitExceeded => return false
     }
     let w = surface.width
     let h = surface.height
-    if w != 1100u64 || h != 464u64 { return false }
+    if w != rw || h != rh { return false }
     return sh.upload_external(s, surface.pixels, w, h, ui.PixelOrder.Rgba8)
 }
 

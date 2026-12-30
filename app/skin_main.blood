@@ -8,9 +8,9 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
             macamp.draw_titlebar(s, mut v)
             macamp.draw_display(s, mut v)
             v.row("position_row", ui.Box.fixed(275.0, 10.0)) { mut v =>
-                v.spacer("position_left", ui.Sizing.Fixed { pt: 16.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("position_left", ui.Sizing.Fixed { pt: 140.0 }, ui.Sizing.Fixed { pt: 10.0 })
                 macamp.draw_position(s, mut v)
-                v.spacer("position_right", ui.Sizing.Fixed { pt: 11.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("position_right", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 10.0 })
             }
             v.row("transport_pad", ui.Box.fixed(275.0, 6.0)) { mut _v => {} }
             macamp.draw_transport_hits(s, mut v)
@@ -22,28 +22,28 @@ priv fn draw_display(s: State, mut v: ui.View<Msg>) {
     v.col("display", ui.Box.fixed(275.0, 58.0)) { mut v =>
         v.row("display_top_pad", ui.Box.fixed(275.0, 9.0)) { mut _v => {} }
         v.row("display_main", ui.Box.fixed(275.0, 49.0)) { mut v =>
-            v.spacer("display_left", ui.Sizing.Fixed { pt: 21.0 }, ui.Sizing.Fixed { pt: 49.0 })
-            v.col("lcd_column", ui.Box.fixed(81.0, 49.0)) { mut v =>
+            v.spacer("display_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 49.0 })
+            v.col("lcd_column", ui.Box.fixed(123.0, 49.0)) { mut v =>
                 macamp.draw_lcd(s, mut v)
                 v.row("lcd_column_bottom", ui.Box.fixed(81.0, 8.0)) { mut _v => {} }
             }
-            v.spacer("display_gap", ui.Sizing.Fixed { pt: 5.0 }, ui.Sizing.Fixed { pt: 49.0 })
-            v.col("right_column", ui.Box.fixed(161.0, 49.0)) { mut v =>
-                v.row("ticker_top_pad", ui.Box.fixed(161.0, 1.0)) { mut _v => {} }
-                v.row("ticker_row", ui.Box.fixed(161.0, 13.0)) { mut v =>
+            v.spacer("display_gap", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 49.0 })
+            v.col("right_column", ui.Box.fixed(126.0, 49.0)) { mut v =>
+                v.row("ticker_top_pad", ui.Box.fixed(126.0, 1.0)) { mut _v => {} }
+                v.row("ticker_row", ui.Box.fixed(126.0, 13.0)) { mut v =>
                     v.spacer("ticker_left", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 13.0 })
                     macamp.draw_ticker(s, mut v)
                     v.spacer("ticker_right", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 13.0 })
                 }
-                v.row("readout_pad", ui.Box.fixed(161.0, 4.0)) { mut _v => {} }
-                v.row("readout_row", ui.Box.fixed(161.0, 10.0)) { mut v =>
+                v.row("readout_pad", ui.Box.fixed(126.0, 4.0)) { mut _v => {} }
+                v.row("readout_row", ui.Box.fixed(126.0, 10.0)) { mut v =>
                     macamp.draw_readouts(s, mut v)
                 }
-                v.row("slider_pad", ui.Box.fixed(161.0, 6.0)) { mut _v => {} }
+                v.row("slider_pad", ui.Box.fixed(126.0, 6.0)) { mut _v => {} }
                 macamp.draw_sliders(s, mut v)
-                v.row("right_bottom", ui.Box.fixed(161.0, 2.0)) { mut _v => {} }
+                v.row("right_bottom", ui.Box.fixed(126.0, 2.0)) { mut _v => {} }
             }
-            v.spacer("display_right", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 49.0 })
+            v.spacer("display_right", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 49.0 })
         }
     }
 }
