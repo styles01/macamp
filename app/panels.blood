@@ -110,20 +110,6 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
         v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
         v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
         v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
-        v.stack("eq_title_hit", ui.Box.fixed(275.0, 14.0)) { mut v =>
-            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
-                let start = ev.kind is .Start
-                if ev.kind is .Cancel { .None }
-                else { .Some(Msg.DragWindow { id: WinId.Eq, dx: ev.dx, dy: ev.dy, start: start }) }
-            })
-            v.row("eq_title_pad", ui.Box.fixed(275.0, 4.0)) { mut _v => {} }
-            v.row("eq_title_controls", ui.Box.fixed(275.0, 7.0)) { mut v =>
-                v.spacer("eq_title_left", ui.Sizing.Fixed { pt: 245.0 }, ui.Sizing.Fixed { pt: 7.0 })
-                macamp.hit_button(mut v, "eq_close", 7.0, 7.0, Msg.Eq)
-                v.spacer("eq_title_right", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 7.0 })
-            }
-            v.row("eq_title_bottom", ui.Box.fixed(275.0, 3.0)) { mut _v => {} }
-        }
         v.row("eq_title_gap", ui.Box.fixed(275.0, 4.0)) { mut _v => {} }
         v.row("eq_controls", ui.Box.fixed(275.0, 12.0)) { mut v =>
             v.spacer("eq_control_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 12.0 })
@@ -166,48 +152,8 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                 }
             }
         } else {
-            v.row("eq_sliders", ui.Box.fixed(275.0, 60.0)) { mut v =>
-                v.spacer("eq_preamp_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 60.0 })
-                v.stack("eq_preamp", ui.Box.fixed(28.0, 60.0)) { mut v =>
-                    v.canvas("eq_preamp_thumb", ui.Size { w: 28.0, h: 60.0 }, |mut c, _t| {
-                        macamp.paint_eq_slider(mut c, s.preamp, s.eq_enabled)
-                    })
-                    if s.eq_enabled {
-                        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
-                            if ev.kind is .Cancel { .None }
-                            else {
-                                let ratio = std.num.clamp(ev.ratio_y(), 0.0, 1.0).to_f64()
-                                .Some(Msg.Preamp { db: macamp.snap_db(12.0 - ratio * 24.0) })
-                            }
-                        })
-                    }
-                }
-                v.spacer("eq_preamp_gap", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 60.0 })
-                loop (i: u64 = 0u64) {
-                    if i >= 10u64 { break }
-                    v.stack("eq_band_hit_${i}", ui.Box.fixed(14.0, 60.0)) { mut v =>
-                        v.canvas("eq_band_thumb_${i}", ui.Size { w: 14.0, h: 60.0 }, |mut c, _t| {
-                            macamp.paint_eq_slider(mut c, s.eq[i.to_u32()], s.eq_enabled)
-                        })
-                        if s.eq_enabled {
-                            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
-                                if ev.kind is .Cancel { .None }
-                                else {
-                                    let ratio = std.num.clamp(ev.ratio_y(), 0.0, 1.0).to_f64()
-                                    .Some(Msg.Band { ix: i, db: macamp.snap_db(12.0 - ratio * 24.0) })
-                                }
-                            })
-                        }
-                    }
-                    if i < 9u64 {
-                        v.spacer("eq_band_gap_${i}", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 60.0 })
-                    }
-                    continue(i + 1u64)
-                }
-                v.spacer("eq_sliders_right", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 60.0 })
-            }
-        }
         v.row("eq_bottom_pad", ui.Box.fixed(275.0, 12.0)) { mut _v => {} }
+        }
     }
 }
 
