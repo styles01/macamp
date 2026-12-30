@@ -832,6 +832,7 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             v.key(ui.KeyIn.Char { ch: 109u32 }, ui.Mods {}, Msg.Mute)
             v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
             v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.Shade)
+            v.key(ui.KeyIn.Char { ch: 100u32 }, ui.Mods {}, Msg.Dock)
             v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
             v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
             v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })

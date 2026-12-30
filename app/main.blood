@@ -29,6 +29,7 @@ namespace macamp
     Shade
     ShadeEq
     ShadePl
+    Dock
     Quit
     Show
     WindowFocus { focused: bool }
