@@ -551,7 +551,13 @@ pub fn disabled_button(mut v: ui.View<Msg>, key: str, label: str, width: f32, he
 }
 
 priv fn classic_titlebar(_s: State, mut v: ui.View<Msg>) {
-    v.stack("titlebar_hit", ui.Box.fixed(275.0, 14.0)) { mut v =>
+    let hit_style = v.style(ui.Style {
+        overlay: true
+        blocks_input: true
+        anchor_x: 0.0
+        anchor_y: 0.0
+    })
+    v.stack("titlebar_hit", ui.Box.fixed(275.0, 14.0).with_style(hit_style)) { mut v =>
         v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
             let start = ev.kind is .Start
             if ev.kind is .Cancel { .None }
