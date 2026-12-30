@@ -124,6 +124,41 @@ priv fn Playlist.rebuild(mut p: Playlist) {
     }
 }
 
+
+pub fn Playlist.sort_paths(mut p: Playlist) {
+    p.tracks.sort()
+    p.ix = 0u64
+    p.rebuild()
+}
+
+pub fn Playlist.reverse(mut p: Playlist) {
+    p.tracks.reverse()
+    p.rebuild()
+}
+
+pub fn Playlist.randomize(mut p: Playlist) {
+    let n = p.tracks.len()
+    let rng = std.rand.seeded(p.seed + n)
+    p.seed += 1u64
+    if n > 1u64 {
+        let i: u64 = n - 1u64
+        while i > 0u64 {
+            let j = rng.below(i + 1u64)
+            p.tracks.swap(i, j)
+            i -= 1u64
+        }
+    }
+    p.ix = 0u64
+    p.rebuild()
+}
+
+pub fn Playlist.clear(mut p: Playlist) {
+    p.tracks.clear()
+    p.ix = 0u64
+    p.scroll_offset = 0i64
+    p.rebuild()
+}
+
 pub fn Playlist.new() -> Playlist { Playlist {} }
 
 /// Largest first-row offset that still fills the viewport when possible.

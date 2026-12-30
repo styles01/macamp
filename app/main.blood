@@ -30,6 +30,10 @@ namespace macamp
     ShadeEq
     ShadePl
     Dock
+    SortList
+    ReverseList
+    RandomList
+    ClearList
     Quit
     Show
     WindowFocus { focused: bool }
