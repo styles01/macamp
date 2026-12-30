@@ -18,35 +18,35 @@
 <linearGradient id="blueSelect" x1="0" y1="48" x2="0" y2="62" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0000d6" /><stop offset="0.5" stop-color="#0000c6" /><stop offset="1" stop-color="#0000a0" /></linearGradient>
 <linearGradient id="scrollThumb" x1="0" y1="20" x2="0" y2="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#edffff" /><stop offset="0.5" stop-color="#bfcdd3" /><stop offset="1" stop-color="#adb4c4" /></linearGradient>
 </defs>
-<rect x="0" y="0" width="275" height="232" fill="url(#bodyMetal)" />
-<rect x="0" y="0" width="275" height="232" fill="url(#depth)" />
+<rect x="0" y="0" width="275" height="232" fill="#242438" />
+<rect x="0" y="0" width="275" height="232" fill="#181829" />
 <rect x="1" y="1" width="273" height="2" fill="#5c5c63" opacity="0.55" />
 <rect x="1" y="2" width="2" height="228" fill="#5c5c63" opacity="0.55" />
 <rect x="2" y="230" width="272" height="2" fill="#14141f" opacity="0.8" />
 <rect x="273" y="2" width="2" height="228" fill="#14141f" opacity="0.8" />
-<rect x="2" y="2" width="272" height="11" fill="url(#titleBody)" />
+<rect x="2" y="2" width="272" height="11" fill="#242438" />
 <rect x="2" y="2" width="272" height="11" fill="url(#brushLines)" opacity="0.75" />
-<rect x="2" y="1" width="272" height="2" fill="url(#titleMetal)" />
-<rect x="2" y="13" width="272" height="2" fill="url(#titleMetal)" />
+<rect x="2" y="1" width="272" height="2" fill="#717186" />
+<rect x="2" y="13" width="272" height="2" fill="#717186" />
 <rect x="10" y="14" width="264" height="2" fill="#717186" opacity="0.55" />
 <rect x="7" y="5" width="83" height="5" fill="#1e1f25" />
-<rect x="8" y="6" width="81" height="3" fill="url(#goldTape)" />
+<rect x="8" y="6" width="81" height="3" fill="#a3946a" />
 <rect x="8" y="6" width="2" height="3" fill="#a3946a" />
 <rect x="87" y="6" width="2" height="3" fill="#736c52" />
 <rect x="184" y="5" width="59" height="5" fill="#1e1f25" />
-<rect x="185" y="6" width="57" height="3" fill="url(#goldTape)" />
+<rect x="185" y="6" width="57" height="3" fill="#a3946a" />
 <rect x="185" y="6" width="2" height="3" fill="#a3946a" />
 <rect x="240" y="6" width="2" height="3" fill="#736c52" />
 <g id="window-controls">
-<rect x="245" y="4" width="7" height="7" fill="url(#bronzeFace)" />
+<rect x="245" y="4" width="7" height="7" fill="#b69c54" />
 <rect x="245" y="4" width="7" height="2" fill="#6b5d43" />
 <rect x="245" y="9" width="7" height="2" fill="#352d10" />
 <rect x="247" y="7" width="3" height="2" fill="#b69c54" />
-<rect x="255" y="4" width="7" height="7" fill="url(#bronzeFace)" />
+<rect x="255" y="4" width="7" height="7" fill="#b69c54" />
 <rect x="255" y="4" width="7" height="2" fill="#6b5d43" />
 <rect x="255" y="9" width="7" height="2" fill="#352d10" />
 <rect x="257" y="6" width="3" height="3" fill="#45413c" stroke="#b69c54" stroke-width="2" />
-<rect x="265" y="4" width="7" height="7" fill="url(#bronzeFace)" />
+<rect x="265" y="4" width="7" height="7" fill="#b69c54" />
 <rect x="265" y="4" width="7" height="2" fill="#6b5d43" />
 <rect x="265" y="9" width="7" height="2" fill="#352d10" />
 <path d="M267 6L271 10 M271 6L267 10" fill="none" stroke="#b69c54" stroke-width="2" />
@@ -63,7 +63,7 @@
 <rect x="239" y="22" width="8" height="170" fill="#080810" stroke="#000000" stroke-width="0.6"/>
 <rect x="240" y="23" width="6" height="168" fill="#141425"/>
 <path d="M243 24L240 28H246Z" fill="#bfcdd3"/>
-<rect x="240" y="50" width="6" height="28" fill="url(#scrollThumb)" stroke="#000000" stroke-width="0.5"/>
+<rect x="240" y="50" width="6" height="28" fill="#bfcdd3" stroke="#000000" stroke-width="0.5"/>
 <rect x="241" y="53" width="4" height="1" fill="#5b5b62"/>
 <rect x="241" y="62" width="4" height="1" fill="#5b5b62"/>
 <rect x="241" y="71" width="4" height="1" fill="#5b5b62"/>
@@ -123,11 +123,11 @@
 <g transform="translate(242.69 90.58) scale(0.6923076923076923)" fill="none" stroke="#2f374d" stroke-width="1.30" stroke-linecap="square" stroke-linejoin="miter" />
 <g transform="translate(247.54 90.58) scale(0.6923076923076923)" fill="none" stroke="#2f374d" stroke-width="1.30" stroke-linecap="square" stroke-linejoin="miter" />
 <rect x="126" y="97" width="66" height="15" fill="#080810" stroke="#000000" stroke-width="0.6"/>
-<rect x="128" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
-<rect x="141" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
-<rect x="154" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
-<rect x="167" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
-<rect x="180" y="99" width="12" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.4"/>
+<rect x="128" y="99" width="12" height="11" fill="#bfcdd3" stroke="#000000" stroke-width="0.4"/>
+<rect x="141" y="99" width="12" height="11" fill="#bfcdd3" stroke="#000000" stroke-width="0.4"/>
+<rect x="154" y="99" width="12" height="11" fill="#bfcdd3" stroke="#000000" stroke-width="0.4"/>
+<rect x="167" y="99" width="12" height="11" fill="#bfcdd3" stroke="#000000" stroke-width="0.4"/>
+<rect x="180" y="99" width="12" height="11" fill="#bfcdd3" stroke="#000000" stroke-width="0.4"/>
 <g id="pl_transport" fill="#00e200">
 <path d="M140 102V110H142V102Z M149 102L142 106L149 110Z" />
 <polygon points="160 102 160 110 167 106" />
@@ -169,4 +169,5 @@
 </g>
 </g>
 </g>
+<rect id="window_outline" x="0.5" y="0.5" width="274" height="115" fill="none" stroke="#000000" stroke-width="1"/>
 </svg>
