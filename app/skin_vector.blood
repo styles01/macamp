@@ -138,6 +138,18 @@ pub fn paint_visualizer(mut c: ui.canvas.Ctx, s: State) {
             macamp.vector_fill(mut c, x, 0.0, 3.0, base, dim)
             i += 1u64
         }
+        let trace = ui.canvas.StrokeStyle.plain(lime)
+        let k: u64 = 0u64
+        while k < 121u64 {
+            let x0 = k.to_f32()
+            let x1 = (k + 1u64).to_f32()
+            let phase = k.to_f64() * 0.11 + s.visual_frame.frame.to_f64() * 0.045
+            let y0 = (10.0 + phase.sin() * 3.2).to_f32()
+            let phase1 = (k + 1u64).to_f64() * 0.11 + s.visual_frame.frame.to_f64() * 0.045
+            let y1 = (10.0 + phase1.sin() * 3.2).to_f32()
+            c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), trace)
+            k += 1u64
+        }
     }
 }
 
