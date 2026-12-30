@@ -499,6 +499,9 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                     }
                     s.eq_x = s.eq_base_x + dx
                     s.eq_y = s.eq_base_y + dy
+                    if s.eq_x - s.origin_x > -10.0 && s.eq_x - s.origin_x < 10.0 { s.eq_x = s.origin_x }
+                    if s.eq_x - (s.origin_x + 275.0) > -10.0 && s.eq_x - (s.origin_x + 275.0) < 10.0 { s.eq_x = s.origin_x + 275.0 }
+                    if s.eq_y - (s.origin_y - 116.0) > -10.0 && s.eq_y - (s.origin_y - 116.0) < 10.0 { s.eq_y = s.origin_y - 116.0 }
                 }
                 WinId.Pl => {
                     if start {
@@ -507,6 +510,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                     }
                     s.pl_x = s.pl_base_x + dx
                     s.pl_y = s.pl_base_y + dy
+                    if s.pl_x - (s.origin_x + 275.0) > -10.0 && s.pl_x - (s.origin_x + 275.0) < 10.0 { s.pl_x = s.origin_x + 275.0 }
+                    if s.pl_y - s.origin_y > -10.0 && s.pl_y - s.origin_y < 10.0 { s.pl_y = s.origin_y }
                 }
             }
         }
