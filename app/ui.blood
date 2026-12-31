@@ -12,15 +12,29 @@ pub fn fill(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, ink: ui.Color)
 }
 
 priv fn seg(mut c: ui.canvas.Ctx, x: f32, y: f32, mask: u16, ink: ui.Color, dim: ui.Color) {
-    fill(mut c, x + 2.0, y, 7.0, 2.0, if mask & 1u16 != 0u16 { ink } else { dim })
-    fill(mut c, x + 9.0, y + 2.0, 2.0, 7.0, if mask & 2u16 != 0u16 { ink } else { dim })
-    fill(mut c, x + 9.0, y + 9.0, 2.0, 7.0, if mask & 4u16 != 0u16 { ink } else { dim })
-    fill(mut c, x + 2.0, y + 16.0, 7.0, 2.0, if mask & 8u16 != 0u16 { ink } else { dim })
-    fill(mut c, x, y + 9.0, 2.0, 7.0, if mask & 16u16 != 0u16 { ink } else { dim })
-    fill(mut c, x, y + 2.0, 2.0, 7.0, if mask & 32u16 != 0u16 { ink } else { dim })
-    fill(mut c, x + 2.0, y + 8.0, 7.0, 2.0, if mask & 64u16 != 0u16 { ink } else { dim })
+    let off = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    let a = mask & 1u16 != 0u16
+    let b = mask & 2u16 != 0u16
+    let c2 = mask & 4u16 != 0u16
+    let d = mask & 8u16 != 0u16
+    let e = mask & 16u16 != 0u16
+    let f = mask & 32u16 != 0u16
+    let g = mask & 64u16 != 0u16
+    fill(mut c, x + 2.0, y, 7.0, 2.0, if a { ink } else { dim })
+    if a { fill(mut c, x + 3.0, y + 0.5, 5.0, 1.0, off) }
+    fill(mut c, x + 9.0, y + 2.0, 2.0, 7.0, if b { ink } else { dim })
+    if b { fill(mut c, x + 9.5, y + 3.0, 1.0, 5.0, off) }
+    fill(mut c, x + 9.0, y + 9.0, 2.0, 7.0, if c2 { ink } else { dim })
+    if c2 { fill(mut c, x + 9.5, y + 10.0, 1.0, 5.0, off) }
+    fill(mut c, x + 2.0, y + 16.0, 7.0, 2.0, if d { ink } else { dim })
+    if d { fill(mut c, x + 3.0, y + 16.5, 5.0, 1.0, off) }
+    fill(mut c, x, y + 9.0, 2.0, 7.0, if e { ink } else { dim })
+    if e { fill(mut c, x + 0.5, y + 10.0, 1.0, 5.0, off) }
+    fill(mut c, x, y + 2.0, 2.0, 7.0, if f { ink } else { dim })
+    if f { fill(mut c, x + 0.5, y + 3.0, 1.0, 5.0, off) }
+    fill(mut c, x + 2.0, y + 8.0, 7.0, 2.0, if g { ink } else { dim })
+    if g { fill(mut c, x + 3.0, y + 8.5, 5.0, 1.0, off) }
 }
-
 priv fn digit(mut c: ui.canvas.Ctx, x: f32, y: f32, d: u64, ink: ui.Color, dim: ui.Color) {
     let mask: u16 = match d {
         0u64 => 63u16

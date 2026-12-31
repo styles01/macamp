@@ -24,16 +24,29 @@ priv fn led_digit(mut c: ui.canvas.Ctx, x: f32, y: f32, d: u64, ink: ui.Color, d
         9u64 => 111u16
         _ => 0u16
     }
-    // Two-point segments remain legible at the original 9x13 digit cell size.
-    macamp.vector_fill(mut c, x + 2.0, y, 5.0, 2.0, if mask & 1u16 != 0u16 { ink } else { dim })
-    macamp.vector_fill(mut c, x + 7.0, y + 2.0, 2.0, 4.0, if mask & 2u16 != 0u16 { ink } else { dim })
-    macamp.vector_fill(mut c, x + 7.0, y + 7.0, 2.0, 4.0, if mask & 4u16 != 0u16 { ink } else { dim })
-    macamp.vector_fill(mut c, x + 2.0, y + 11.0, 5.0, 2.0, if mask & 8u16 != 0u16 { ink } else { dim })
-    macamp.vector_fill(mut c, x, y + 7.0, 2.0, 4.0, if mask & 16u16 != 0u16 { ink } else { dim })
-    macamp.vector_fill(mut c, x, y + 2.0, 2.0, 4.0, if mask & 32u16 != 0u16 { ink } else { dim })
-    macamp.vector_fill(mut c, x + 2.0, y + 6.0, 5.0, 2.0, if mask & 64u16 != 0u16 { ink } else { dim })
+    let off = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    let a = mask & 1u16 != 0u16
+    let b = mask & 2u16 != 0u16
+    let c2 = mask & 4u16 != 0u16
+    let d2 = mask & 8u16 != 0u16
+    let e = mask & 16u16 != 0u16
+    let f = mask & 32u16 != 0u16
+    let g = mask & 64u16 != 0u16
+    macamp.vector_fill(mut c, x + 2.0, y, 5.0, 2.0, if a { ink } else { dim })
+    if a { macamp.vector_fill(mut c, x + 3.0, y + 0.5, 3.0, 1.0, off) }
+    macamp.vector_fill(mut c, x + 7.0, y + 2.0, 2.0, 4.0, if b { ink } else { dim })
+    if b { macamp.vector_fill(mut c, x + 7.5, y + 3.0, 1.0, 2.0, off) }
+    macamp.vector_fill(mut c, x + 7.0, y + 7.0, 2.0, 4.0, if c2 { ink } else { dim })
+    if c2 { macamp.vector_fill(mut c, x + 7.5, y + 8.0, 1.0, 2.0, off) }
+    macamp.vector_fill(mut c, x + 2.0, y + 11.0, 5.0, 2.0, if d2 { ink } else { dim })
+    if d2 { macamp.vector_fill(mut c, x + 3.0, y + 11.5, 3.0, 1.0, off) }
+    macamp.vector_fill(mut c, x, y + 7.0, 2.0, 4.0, if e { ink } else { dim })
+    if e { macamp.vector_fill(mut c, x + 0.5, y + 8.0, 1.0, 2.0, off) }
+    macamp.vector_fill(mut c, x, y + 2.0, 2.0, 4.0, if f { ink } else { dim })
+    if f { macamp.vector_fill(mut c, x + 0.5, y + 3.0, 1.0, 2.0, off) }
+    macamp.vector_fill(mut c, x + 2.0, y + 6.0, 5.0, 2.0, if g { ink } else { dim })
+    if g { macamp.vector_fill(mut c, x + 3.0, y + 6.5, 3.0, 1.0, off) }
 }
-
 /// Four 9x13 LED digits in the original 63x13 time well.
 pub fn paint_led_time(mut c: ui.canvas.Ctx, ms: u64, ink: ui.Color, dim: ui.Color) {
     let secs = ms / 1000u64
@@ -64,16 +77,16 @@ pub fn paint_play_state(mut c: ui.canvas.Ctx, s: State) {
     macamp.vector_fill(mut c, 0.0, 8.0, 2.0, 2.0, red)
     if s.playing {
         let a = ui.canvas.Pt.new(6.0, 2.0)
-        let b = ui.canvas.Pt.new(6.0, 11.0)
-        let d = ui.canvas.Pt.new(11.0, 6.5)
+        let b = ui.canvas.Pt.new(6.0, 10.0)
+        let d = ui.canvas.Pt.new(10.0, 6.5)
         c.tri_solid(a, b, d, green, ui.engine.TRI_SHARP_CA)
     } else if s.loaded {
         macamp.vector_fill(mut c, 6.0, 2.0, 2.0, 9.0, green)
         macamp.vector_fill(mut c, 9.0, 2.0, 2.0, 9.0, green)
     } else {
         let a = ui.canvas.Pt.new(6.0, 2.0)
-        let b = ui.canvas.Pt.new(6.0, 11.0)
-        let d = ui.canvas.Pt.new(11.0, 6.5)
+        let b = ui.canvas.Pt.new(6.0, 10.0)
+        let d = ui.canvas.Pt.new(10.0, 6.5)
         c.tri_solid(a, b, d, green, ui.engine.TRI_SHARP_CA)
     }
 }
