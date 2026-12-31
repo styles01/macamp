@@ -53,9 +53,11 @@ pub fn vector_toggle(mut v: ui.View<Msg>, key: str, w: f32, h: f32, active: bool
     })
     v.stack(key, ui.Box.fixed(w, h).with_style(style)) { mut v =>
         v.on_click(move msg)
-        v.canvas("${key}_led", ui.Size { w: w, h: h }, |mut c, _t| {
-            macamp.paint_toggle_led(mut c, w, h, active)
-        })
+        if key == "shuf" || key == "rep" {
+            v.canvas("${key}_led", ui.Size { w: w, h: h }, |mut c, _t| {
+                macamp.paint_toggle_led(mut c, w, h, active)
+            })
+        }
     }
 }
 
