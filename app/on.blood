@@ -17,8 +17,8 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Chann
         match t {
             .Position { ms, rate, kbps } => {
                 s.pos_ms = ms
-                s.rate = rate
-                s.kbps = kbps
+                if rate > 0u64 { s.rate = rate }
+                if kbps > 0u64 { s.kbps = kbps }
             }
             .Channels { channels } => {
                 if s.loaded { s.channels = channels }
