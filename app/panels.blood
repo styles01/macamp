@@ -277,7 +277,9 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                             let name = s.tracks.get_view(i)
                             if name is .Some(n) {
                                 let selected = i == s.ix
-                                let row_bg = if selected {
+                                let row_bg = if i == s.loaded_ix {
+                                    blue
+                                } else if selected {
                                     if s.playlist_focus { blue } else { gray }
                                 } else { black }
                                 let row_ink = if selected { white } else { green }
@@ -294,6 +296,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                 }
                                 v.row("track_row_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
                                     v.canvas("track_${i}", ui.Size { w: 228.0, h: 17.0 }, |mut c, _t| {
+                                        macamp.fill(mut c, 0.0, 0.0, 228.0, 17.0, row_bg)
                                         macamp.paint_pixel_text(mut c, 2.0, 4.0, row_label, row_ink, 1.0)
                                     })
                                     v.on_input({ move ev =>
