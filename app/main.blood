@@ -257,7 +257,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if s.pl_on {
         sh.window_with(WinId.Pl, "MacAMP Playlist", ui.app.WindowSpec {
             kind: .OverlayHud {
-                size: ui.app.Size { w: if s.double_size { 550.0 } else { 275.0 }, h: if s.pl_shade { 14.0 } else if s.double_size { 464.0 } else { 232.0 } }
+                size: ui.app.Size { w: if s.double_size { 550.0 } else { 275.0 }, h: if s.pl_shade { 14.0 } else if s.double_size { 232.0 } else { 116.0 } }
                 origin: .None
                 level: ui.WindowLevel.Status
                 close: .Hide
