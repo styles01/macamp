@@ -267,3 +267,24 @@ pub fn paint_eq_handles(mut c: ui.canvas.Ctx, s: State) {
         i += 1u64
     }
 }
+
+/// Live 6 px playlist scrollbar thumb inside the 8 px groove at x239 y22 h170.
+pub fn paint_pl_scrollbar(mut c: ui.canvas.Ctx, s: State) {
+    let max = s.playlist.max_scroll()
+    let thumb_h = if max <= 0i64 { 168.0 } else { 28.0 }
+    let ratio = if max <= 0i64 { 0.0 } else { s.playlist.scroll_offset.to_f64() / max.to_f64() }
+    let y = 23.0 + (ratio * (168.0 - thumb_h).to_f64()).to_f32()
+    let hi = ui.Color.srgb(236u8, 244u8, 248u8, 1.0)
+    let lo = ui.Color.srgb(94u8, 107u8, 121u8, 1.0)
+    let face = ui.Color.srgb(189u8, 206u8, 214u8, 1.0)
+    let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    macamp.vector_fill(mut c, 240.0, y + 1.0, 6.0, thumb_h, black)
+    macamp.vector_fill(mut c, 240.0, y, 6.0, thumb_h, face)
+    macamp.vector_fill(mut c, 241.0, y + 1.0, 4.0, thumb_h - 2.0, hi)
+    macamp.vector_fill(mut c, 241.0, y + thumb_h - 3.0, 4.0, 2.0, lo)
+    if thumb_h > 12.0 {
+        macamp.vector_fill(mut c, 241.0, y + 3.0, 4.0, 1.0, lo)
+        macamp.vector_fill(mut c, 241.0, y + 8.0, 4.0, 1.0, lo)
+        macamp.vector_fill(mut c, 241.0, y + 13.0, 4.0, 1.0, lo)
+    }
+}

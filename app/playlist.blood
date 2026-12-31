@@ -8,7 +8,7 @@ pub struct Playlist {
     tracks: Vec<str> = Vec.new()
     ix: u64 = 0
     /// First fully visible row; kept separate from Blood's implicit Scroll offset.
-    scroll_offset: i64 = 0
+    pub scroll_offset: i64 = 0
     shuffle: bool = false
     repeat: bool = false
     repeat_one: bool = false

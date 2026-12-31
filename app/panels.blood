@@ -208,6 +208,17 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
     })
     v.stack("pl_panel", ui.Box.fixed(275.0, 232.0).with_style(overlay)) { mut v =>
         v.image("pl_skin", ui.Size { w: 275.0, h: 232.0 }, macamp.skin_image(3u32))
+        let sb_style = v.style(ui.Style {
+            overlay: true
+            blocks_input: false
+            anchor_x: 0.0
+            anchor_y: 0.0
+        })
+        v.stack("pl_scroll_overlay", ui.Box.fixed(275.0, 232.0).with_style(sb_style)) { mut v =>
+            v.canvas("pl_scroll_live", ui.Size { w: 275.0, h: 232.0 }, |mut c, _t| {
+                macamp.paint_pl_scrollbar(mut c, s)
+            })
+        }
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
         v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.ShadePl)
         v.key(ui.KeyIn.Left, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: -10.0, dy: 0.0 })
