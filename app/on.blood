@@ -8,7 +8,7 @@ priv fn clear_metadata(mut s: State) {
     s.channels = 0u64
 }
 
-priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channel<Order>) -> std.Option<[f64; 20]> {
+priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channel<Order>) -> std.Option<[f64; 20]> needs { sound.Mac } {
     let fresh: [f64; 20] = [0.0; 20]
     let has_fresh = false
     let ts: Vec<Told> = []
@@ -65,7 +65,7 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Chann
     if has_fresh { .Some(fresh) } else { .None }
 }
 
-priv fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) {
+priv fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) needs { sound.Mac } {
     s.err = ""
     macamp.clear_metadata(mut s)
     s.marquee_ms = 0u64
@@ -74,6 +74,21 @@ priv fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) {
     s.loading = true
     s.spectrum.reset()
     s.playing = false
+    let probe: std.Option<sound.File> = try { std.Option.Some(sound.File.open("${path}")?) } catch { e => std.Option.None }
+    match move probe {
+        .Some(f) => {
+            let rate = sound.File.rate(f).to_u64()
+            let kbps = sound.File.bit_rate(f)
+            let channels = sound.File.channels(f)
+            let frames = sound.File.length(f)
+            if rate > 0u64 { s.rate = rate }
+            if kbps > 0u64 { s.kbps = kbps }
+            if channels > 0u64 { s.channels = channels }
+            if rate > 0u64 { s.duration_ms = frames * 1000u64 / rate }
+            sound.File.close(move f)
+        }
+        .None => {}
+    }
     let _ = orders.try_send(.Load { path: "${path}" })
 }
 
@@ -84,7 +99,7 @@ priv fn set_volume(mut s: State, orders: std.sync.Channel<Order>, v: f64) {
     let _ = orders.try_send(.Volume { v: audible })
 }
 
-pub fn add_valid_paths(mut s: State, orders: std.sync.Channel<Order>, valid: Vec<str>) {
+pub fn add_valid_paths(mut s: State, orders: std.sync.Channel<Order>, valid: Vec<str>) needs { sound.Mac } {
     let empty_before = s.playlist.tracks.is_empty()
     let load_new = empty_before || !s.loaded
     let first_new = s.playlist.tracks.len()
@@ -100,7 +115,7 @@ pub fn add_valid_paths(mut s: State, orders: std.sync.Channel<Order>, valid: Vec
     }
 }
 
-pub fn pick_files(mut s: State, orders: std.sync.Channel<Order>) needs { std.sys.Fs, ui.desktop.Host } {
+pub fn pick_files(mut s: State, orders: std.sync.Channel<Order>) needs { std.sys.Fs, ui.desktop.Host, sound.Mac } {
     let opts = ui.desktop.OpenFileOptions {
         title: .Some("Add audio files to MacAMP"),
         prompt: .Some("Add"),
@@ -143,7 +158,7 @@ pub fn pick_files(mut s: State, orders: std.sync.Channel<Order>) needs { std.sys
     }
 }
 
-pub fn on_with_picker(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, ui.desktop.Host } {
+pub fn on_with_picker(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, ui.desktop.Host, sound.Mac } {
     if msg is .PickFiles {
         macamp.pick_files(mut s, orders)
     } else {
@@ -168,7 +183,7 @@ priv fn path_error(path: str) -> std.Option<str> needs { std.sys.Fs } {
     .None
 }
 
-pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs } {
+pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
     // Position events carry the metadata readouts as well as the clock. Drain
     // them on scripted/input messages too; timer-only draining can leave the
     // initial zero values on screen when no timer event is delivered.
