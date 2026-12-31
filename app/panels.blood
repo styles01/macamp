@@ -209,7 +209,7 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
+pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
     if !s.pl_on || s.err != "" { return }
     let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
     let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
@@ -299,7 +299,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                     .with_bg(row_bg)
                                     .with_color(row_ink)
                                     .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
-                                let label = macamp.file_label("${n}")
+                                let label = macamp.id3_label("${n}", macamp.file_label("${n}"))
                                 let dur = s.playlist.duration_at(i)
                                 let row_name = "${i + 1u64}. ${label}"
                                 let row_dur = if dur > 0u64 { mmss(dur) } else { "" }

@@ -892,7 +892,7 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
     }
 }
 
-pub fn draw_id(id: WinId, s: State, mut v: ui.View<Msg>) {
+pub fn draw_id(id: WinId, s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
     match id {
         WinId.Main => macamp.draw(id, s, mut v)
         WinId.Eq => macamp.eq_panel(s, mut v)

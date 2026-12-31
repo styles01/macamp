@@ -384,3 +384,42 @@ pub fn Playlist.remove_selected(mut p: Playlist) {
     p.clamp_scroll()
 }
 
+/// Read ID3v2 title/artist for playlist display; falls back to filename.
+pub fn id3_label(path: str, move fallback: str) -> str needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { e => return fallback }
+    let b = std.bytes.Bytes.from_vec(move bytes)
+    if b.len() < 10u64 { return fallback }
+    if b.byte(0u64) != 0x49u8 || b.byte(1u64) != 0x44u8 || b.byte(2u64) != 0x33u8 { return fallback }
+    let ver = b.byte(3u64)
+    let tag_size = (b.byte(6u64).to_u64() << 21u64) | (b.byte(7u64).to_u64() << 14u64)
+        | (b.byte(8u64).to_u64() << 7u64) | b.byte(9u64).to_u64()
+    let tag_end = std.num.min(10u64 + tag_size, b.len())
+    let p = 10u64
+    let artist = ""
+    let title = ""
+    while p + 10u64 <= tag_end {
+        let id = [b.byte(p), b.byte(p + 1u64), b.byte(p + 2u64), b.byte(p + 3u64)]
+        let fsize = if ver == 4u8 {
+            (b.byte(p + 4u64).to_u64() << 21u64) | (b.byte(p + 5u64).to_u64() << 14u64)
+                | (b.byte(p + 6u64).to_u64() << 7u64) | b.byte(p + 7u64).to_u64()
+        } else {
+            (b.byte(p + 4u64).to_u64() << 24u64) | (b.byte(p + 5u64).to_u64() << 16u64)
+                | (b.byte(p + 6u64).to_u64() << 8u64) | b.byte(p + 7u64).to_u64()
+        }
+        if fsize == 0u64 { break }
+        let start = p + 10u64
+        let end = std.num.min(start + fsize, b.len())
+        if start + 1u64 < end {
+            let raw = std.text.from_utf8_lossy(std.bytes.Bytes.view_range(b, start + 1u64, end))
+            let text = std.text.trim(raw)
+            if id[0] == 0x54u8 && id[1] == 0x49u8 && id[2] == 0x54u8 && id[3] == 0x32u8 { title = "${text}" }
+            if id[0] == 0x54u8 && id[1] == 0x50u8 && id[2] == 0x45u8 && id[3] == 0x31u8 { artist = "${text}" }
+        }
+        p = start + fsize
+    }
+    if title.len() > 0u64 && artist.len() > 0u64 { return "${artist} - ${title}" }
+    if title.len() > 0u64 { return "${title}" }
+    if artist.len() > 0u64 { return "${artist}" }
+    return fallback
+}
+
