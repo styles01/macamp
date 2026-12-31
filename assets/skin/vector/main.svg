@@ -9,6 +9,7 @@
 <linearGradient id="goldTape" x1="0" y1="4" x2="0" y2="11" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4a3d18"/><stop offset="0.18" stop-color="#b9a25c"/><stop offset="0.4" stop-color="#e3d091"/><stop offset="0.62" stop-color="#8d7a3e"/><stop offset="0.82" stop-color="#c9b36a"/><stop offset="1" stop-color="#3d3214"/></linearGradient>
 <linearGradient id="bronzeFace" x1="0" y1="4" x2="0" y2="11" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#887749" /><stop offset="0.35" stop-color="#6b5d43" /><stop offset="0.7" stop-color="#45413c" /><stop offset="1" stop-color="#352d10" /></linearGradient>
 <linearGradient id="buttonFace" x1="0" y1="88" x2="0" y2="105" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#dfe6ea" /><stop offset=".12" stop-color="#c9d3db" /><stop offset=".40" stop-color="#b1bdc7" /><stop offset=".72" stop-color="#97a3ae" /><stop offset="1" stop-color="#7f8b96" /></linearGradient>
+<linearGradient id="buttonFaceDark" x1="0" y1="57" x2="0" y2="70" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4a5058" /><stop offset=".2" stop-color="#393f47" /><stop offset=".75" stop-color="#292e35" /><stop offset="1" stop-color="#1d2127" /></linearGradient>
 <linearGradient id="amberFill" x1="0" y1="61" x2="0" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#975d21" /><stop offset="0.333" stop-color="#bf6d1b" /><stop offset="0.667" stop-color="#d97c1f" /><stop offset="1" stop-color="#db842f" /></linearGradient>
 <linearGradient id="greenFill" x1="0" y1="61" x2="0" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#157f0a" /><stop offset="0.333" stop-color="#18920b" /><stop offset="0.667" stop-color="#28991c" /><stop offset="1" stop-color="#1e6916" /></linearGradient>
 <linearGradient id="seekGroove" x1="0" y1="72" x2="0" y2="81" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1e1e2f" /><stop offset="0.3" stop-color="#2b2b44" /><stop offset="0.7" stop-color="#30304c" /><stop offset="1" stop-color="#25253a" /></linearGradient>
@@ -428,14 +429,14 @@
 </g>
 <g id="eq-pl-buttons">
 <rect x="218" y="57" width="25" height="13" fill="#07070d"/>
-<rect x="219" y="58" width="23" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.5"/>
+<rect x="219" y="58" width="23" height="11" fill="url(#buttonFaceDark)" stroke="#000000" stroke-width="0.5"/>
 <rect x="219" y="58" width="23" height="1" fill="#f7fdff" opacity="0.85"/>
 <rect x="219" y="58" width="1" height="11" fill="#f7fdff" opacity="0.55"/>
 <rect x="219" y="68" width="23" height="1" fill="#4a5a6b"/>
 <rect x="241" y="58" width="1" height="11" fill="#4a5a6b"/>
-<g id="eq_label" fill="#22222e"><path transform="translate(226.8879 66)" d="M0.36376953125 0.0V-3.5791015625H3.017578125V-2.9736328125H1.08642578125V-2.18017578125H2.88330078125V-1.5771484375H1.08642578125V-0.60302734375H3.0859375V0.0Z"/><path transform="translate(230.2229 66)" d="M3.24462890625 -0.4541015625Q3.5107421875 -0.263671875 3.8232421875 -0.1513671875L3.55712890625 0.35888671875Q3.3935546875 0.31005859375 3.2373046875 0.224609375Q3.203125 0.20751953125 2.75634765625 -0.0927734375Q2.40478515625 0.06103515625 1.9775390625 0.06103515625Q1.15234375 0.06103515625 0.684814453125 -0.4248046875Q0.21728515625 -0.91064453125 0.21728515625 -1.78955078125Q0.21728515625 -2.666015625 0.68603515625 -3.153076171875Q1.15478515625 -3.64013671875 1.9580078125 -3.64013671875Q2.75390625 -3.64013671875 3.22021484375 -3.153076171875Q3.6865234375 -2.666015625 3.6865234375 -1.78955078125Q3.6865234375 -1.32568359375 3.55712890625 -0.97412109375Q3.45947265625 -0.70556640625 3.24462890625 -0.4541015625ZM2.66357421875 -0.86181640625Q2.802734375 -1.025390625 2.872314453125 -1.25732421875Q2.94189453125 -1.4892578125 2.94189453125 -1.78955078125Q2.94189453125 -2.40966796875 2.66845703125 -2.716064453125Q2.39501953125 -3.0224609375 1.953125 -3.0224609375Q1.51123046875 -3.0224609375 1.236572265625 -2.71484375Q0.9619140625 -2.4072265625 0.9619140625 -1.78955078125Q0.9619140625 -1.162109375 1.236572265625 -0.850830078125Q1.51123046875 -0.53955078125 1.93115234375 -0.53955078125Q2.08740234375 -0.53955078125 2.2265625 -0.5908203125Q2.0068359375 -0.73486328125 1.77978515625 -0.8154296875L1.982421875 -1.22802734375Q2.3388671875 -1.10595703125 2.66357421875 -0.86181640625Z"/></g>
+<g id="eq_label" fill="#e4e9ef"><path transform="translate(226.8879 66)" d="M0.36376953125 0.0V-3.5791015625H3.017578125V-2.9736328125H1.08642578125V-2.18017578125H2.88330078125V-1.5771484375H1.08642578125V-0.60302734375H3.0859375V0.0Z"/><path transform="translate(230.2229 66)" d="M3.24462890625 -0.4541015625Q3.5107421875 -0.263671875 3.8232421875 -0.1513671875L3.55712890625 0.35888671875Q3.3935546875 0.31005859375 3.2373046875 0.224609375Q3.203125 0.20751953125 2.75634765625 -0.0927734375Q2.40478515625 0.06103515625 1.9775390625 0.06103515625Q1.15234375 0.06103515625 0.684814453125 -0.4248046875Q0.21728515625 -0.91064453125 0.21728515625 -1.78955078125Q0.21728515625 -2.666015625 0.68603515625 -3.153076171875Q1.15478515625 -3.64013671875 1.9580078125 -3.64013671875Q2.75390625 -3.64013671875 3.22021484375 -3.153076171875Q3.6865234375 -2.666015625 3.6865234375 -1.78955078125Q3.6865234375 -1.32568359375 3.55712890625 -0.97412109375Q3.45947265625 -0.70556640625 3.24462890625 -0.4541015625ZM2.66357421875 -0.86181640625Q2.802734375 -1.025390625 2.872314453125 -1.25732421875Q2.94189453125 -1.4892578125 2.94189453125 -1.78955078125Q2.94189453125 -2.40966796875 2.66845703125 -2.716064453125Q2.39501953125 -3.0224609375 1.953125 -3.0224609375Q1.51123046875 -3.0224609375 1.236572265625 -2.71484375Q0.9619140625 -2.4072265625 0.9619140625 -1.78955078125Q0.9619140625 -1.162109375 1.236572265625 -0.850830078125Q1.51123046875 -0.53955078125 1.93115234375 -0.53955078125Q2.08740234375 -0.53955078125 2.2265625 -0.5908203125Q2.0068359375 -0.73486328125 1.77978515625 -0.8154296875L1.982421875 -1.22802734375Q2.3388671875 -1.10595703125 2.66357421875 -0.86181640625Z"/></g>
 <rect x="243" y="57" width="25" height="13" fill="#07070d"/>
-<rect x="244" y="58" width="23" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.5"/>
+<rect x="244" y="58" width="23" height="11" fill="url(#buttonFaceDark)" stroke="#000000" stroke-width="0.5"/>
 <rect x="244" y="58" width="23" height="1" fill="#f7fdff" opacity="0.85"/>
 <rect x="244" y="58" width="1" height="11" fill="#f7fdff" opacity="0.55"/>
 <rect x="244" y="68" width="23" height="1" fill="#4a5a6b"/>
@@ -444,23 +445,23 @@
 </g>
 <g id="transport">
 <rect x="16" y="88" width="21" height="16" fill="#07070d"/>
-<rect x="17" y="89" width="19" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="17" y="89" width="19" height="14" rx="1" fill="url(#buttonFaceDark)" stroke="#7f91a3" stroke-width="0.5"/>
 <rect x="17" y="89" width="19" height="1" fill="#f7fdff" opacity="0.8"/>
 <rect x="17" y="102" width="19" height="1" fill="#5c6f85" opacity="0.7"/>
 <rect x="39" y="88" width="21" height="16" fill="#07070d"/>
-<rect x="40" y="89" width="19" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="40" y="89" width="19" height="14" rx="1" fill="url(#buttonFaceDark)" stroke="#7f91a3" stroke-width="0.5"/>
 <rect x="40" y="89" width="19" height="1" fill="#f7fdff" opacity="0.8"/>
 <rect x="40" y="102" width="19" height="1" fill="#5c6f85" opacity="0.7"/>
 <rect x="62" y="88" width="21" height="16" fill="#07070d"/>
-<rect x="63" y="89" width="19" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="63" y="89" width="19" height="14" rx="1" fill="url(#buttonFaceDark)" stroke="#7f91a3" stroke-width="0.5"/>
 <rect x="63" y="89" width="19" height="1" fill="#f7fdff" opacity="0.8"/>
 <rect x="63" y="102" width="19" height="1" fill="#5c6f85" opacity="0.7"/>
 <rect x="85" y="88" width="21" height="16" fill="#07070d"/>
-<rect x="86" y="89" width="19" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="86" y="89" width="19" height="14" rx="1" fill="url(#buttonFaceDark)" stroke="#7f91a3" stroke-width="0.5"/>
 <rect x="86" y="89" width="19" height="1" fill="#f7fdff" opacity="0.8"/>
 <rect x="86" y="102" width="19" height="1" fill="#5c6f85" opacity="0.7"/>
 <rect x="108" y="88" width="24" height="16" fill="#07070d"/>
-<rect x="109" y="89" width="22" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="109" y="89" width="22" height="14" rx="1" fill="url(#buttonFaceDark)" stroke="#7f91a3" stroke-width="0.5"/>
 <rect x="109" y="89" width="22" height="1" fill="#f7fdff" opacity="0.8"/>
 <rect x="109" y="102" width="22" height="1" fill="#5c6f85" opacity="0.7"/>
 <g id="glyph-prev">
@@ -495,7 +496,7 @@
 </g></g>
 <g id="eject_face">
 <rect x="136" y="88" width="22" height="16" fill="#07070d"/>
-<rect x="137" y="89" width="20" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="137" y="89" width="20" height="14" rx="1" fill="url(#buttonFaceDark)" stroke="#7f91a3" stroke-width="0.5"/>
 <rect x="137" y="89" width="20" height="1" fill="#f7fdff" opacity="0.8"/>
 <rect x="137" y="102" width="20" height="1" fill="#5c6f85" opacity="0.7"/>
 <polygon points="147 91 142 96 152 96" fill="#1b2b40"/>
