@@ -9,6 +9,7 @@ namespace macamp
     Play
     Pause
     Stop
+    Eject
     Prev
     Next
     Seek { delta_ms: i64 }

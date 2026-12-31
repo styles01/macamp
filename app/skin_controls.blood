@@ -331,7 +331,7 @@ pub fn draw_transport_hits(s: State, mut v: ui.View<Msg>) {
         v.spacer("transport_gap_1", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 28.0 })
         v.col("add_control", ui.Box.fixed(22.0, 28.0)) { mut v =>
             v.row("add_top_pad", ui.Box.fixed(22.0, 1.0)) { mut _v => {} }
-            macamp.hit_button(mut v, "add", 22.0, 16.0, Msg.PickFiles)
+            macamp.hit_button(mut v, "eject", 22.0, 16.0, Msg.Eject)
             v.row("add_bottom_pad", ui.Box.fixed(22.0, 11.0)) { mut _v => {} }
         }
         v.spacer("transport_gap_2", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 28.0 })
