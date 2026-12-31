@@ -205,7 +205,7 @@ pub fn draw_readouts(s: State, mut v: ui.View<Msg>) {
         v.text_box("rate_unit", "kHz", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 10.0 }, label_style)
         v.spacer("channel_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
         let mono_style = v.style(ui.Style {
-            color: .Some(ui.Color.srgb(106u8, 116u8, 124u8, 1.0))
+            color: .Some(if s.channels == 1u64 { ui.Color.srgb(0u8, 255u8, 64u8, 1.0) } else { ui.Color.srgb(38u8, 48u8, 54u8, 1.0) })
             font: ui.Font.sized(5.0, ui.FACE_MONO)
             text_trim: .Cap
         })
