@@ -294,9 +294,12 @@ pub fn paint_pl_scrollbar(mut c: ui.canvas.Ctx, s: State) {
 pub fn paint_mute(mut c: ui.canvas.Ctx, muted: bool) {
     let ink = if muted { ui.Color.srgb(120u8, 130u8, 138u8, 1.0) } else { ui.Color.srgb(224u8, 220u8, 200u8, 1.0) }
     macamp.vector_fill(mut c, 1.0, 5.0, 2.0, 3.0, ink)
-    macamp.vector_fill(mut c, 3.0, 3.0, 2.0, 7.0, ink)
-    macamp.vector_fill(mut c, 5.0, 4.0, 2.0, 5.0, ink)
+    macamp.vector_fill(mut c, 3.0, 4.0, 1.0, 5.0, ink)
+    macamp.vector_fill(mut c, 4.0, 3.0, 1.0, 7.0, ink)
+    macamp.vector_fill(mut c, 5.0, 2.0, 1.0, 9.0, ink)
     if muted {
-        macamp.vector_fill(mut c, 1.0, 10.0, 8.0, 1.0, ui.Color.srgb(200u8, 50u8, 30u8, 1.0))
+        macamp.vector_fill(mut c, 6.0, 4.0, 1.0, 1.0, ui.Color.srgb(200u8, 50u8, 30u8, 1.0))
+        macamp.vector_fill(mut c, 7.0, 5.0, 1.0, 1.0, ui.Color.srgb(200u8, 50u8, 30u8, 1.0))
+        macamp.vector_fill(mut c, 8.0, 6.0, 1.0, 1.0, ui.Color.srgb(200u8, 50u8, 30u8, 1.0))
     }
 }

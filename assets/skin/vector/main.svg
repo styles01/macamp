@@ -433,7 +433,7 @@
 <rect x="219" y="58" width="1" height="11" fill="#f7fdff" opacity="0.55"/>
 <rect x="219" y="68" width="23" height="1" fill="#4a5a6b"/>
 <rect x="241" y="58" width="1" height="11" fill="#4a5a6b"/>
-<g id="eq_label"><path d="M225 62h1v1h-1zM226 62h1v1h-1zM227 62h1v1h-1zM228 62h1v1h-1zM225 63h1v1h-1zM225 64h1v1h-1zM226 64h1v1h-1zM227 64h1v1h-1zM225 65h1v1h-1zM225 66h1v1h-1zM226 66h1v1h-1zM227 66h1v1h-1zM228 66h1v1h-1zM232 62h1v1h-1zM233 62h1v1h-1zM234 62h1v1h-1zM231 63h1v1h-1zM235 63h1v1h-1zM231 64h1v1h-1zM235 64h1v1h-1zM231 65h1v1h-1zM233 65h1v1h-1zM235 65h1v1h-1zM232 66h1v1h-1zM233 66h1v1h-1zM234 66h1v1h-1z" fill="#22222e"/></g>
+<g id="eq_label"><path d="M225 62h1v1h-1zM226 62h1v1h-1zM227 62h1v1h-1zM228 62h1v1h-1zM225 63h1v1h-1zM225 64h1v1h-1zM226 64h1v1h-1zM227 64h1v1h-1zM225 65h1v1h-1zM225 66h1v1h-1zM226 66h1v1h-1zM227 66h1v1h-1zM228 66h1v1h-1zM232 61h1v1h-1zM233 61h1v1h-1zM234 61h1v1h-1zM231 62h1v1h-1zM235 62h1v1h-1zM231 63h1v1h-1zM235 63h1v1h-1zM231 64h1v1h-1zM233 64h1v1h-1zM235 64h1v1h-1zM232 65h1v1h-1zM233 65h1v1h-1zM234 65h1v1h-1zM234 66h1v1h-1z" fill="#22222e"/></g>
 <rect x="243" y="57" width="25" height="13" fill="#07070d"/>
 <rect x="244" y="58" width="23" height="11" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.5"/>
 <rect x="244" y="58" width="23" height="1" fill="#f7fdff" opacity="0.85"/>

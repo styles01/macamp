@@ -2,7 +2,12 @@ namespace macamp
 
 /// Vector SVG background plus live controls at the measured Winamp zones.
 pub fn draw_main(s: State, mut v: ui.View<Msg>) {
-    v.stack("skin_root", ui.Box.fixed(275.0, 116.0)) { mut v =>
+    let root_style = v.style(ui.Style {
+        scale: if s.double_size { 2.0 } else { 1.0 }
+        anchor_x: 0.0
+        anchor_y: 0.0
+    })
+    v.stack("skin_root", ui.Box.fixed(275.0, 116.0).with_style(root_style)) { mut v =>
         v.image("vector_main", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(1u32))
         v.col("skin_overlay", ui.Box.fixed(275.0, 116.0)) { mut v =>
             v.row("titlebar_space", ui.Box.fixed(275.0, 14.0)) { mut _v => {} }

@@ -20,6 +20,7 @@ namespace macamp
     VolDown
     Mute
     ToggleTime
+    DoubleSize
     Eq
     Pl
     Shuffle
@@ -81,6 +82,7 @@ pub struct State {
     pub pos_ms: u64 = 0
     pub duration_ms: u64 = 0
     pub show_remaining: bool = false
+    pub double_size: bool = false
     pub kbps: u64 = 0
     pub rate: u64 = 0
     /// Source channel count reported by the decoder; zero means unknown/unloaded.
@@ -221,7 +223,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if !s.headless || (!s.eq_on && !s.pl_on) {
         sh.window_with(WinId.Main, "MacAMP", ui.app.WindowSpec {
             kind: .OverlayHud {
-                size: ui.app.Size { w: 275.0, h: if s.shade { 14.0 } else { 116.0 } }
+                size: ui.app.Size { w: if s.double_size { 550.0 } else { 275.0 }, h: if s.shade { 14.0 } else if s.double_size { 232.0 } else { 116.0 } }
                 origin: .None
                 level: ui.WindowLevel.Status
                 close: .Hide
