@@ -244,13 +244,13 @@ pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
                 macamp.paint_mute(mut c, s.muted)
             })
         }
-        v.stack("volume", ui.Box.fixed(34.0, 13.0).with_style(slider_style)) { mut v =>
+        v.stack("volume", ui.Box.fixed(31.0, 13.0).with_style(slider_style)) { mut v =>
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
                 else { .Some(Msg.Volume { v: macamp.thumb_ratio(ev, 14.0).to_f64() }) }
             })
-            v.canvas("volume_track", ui.Size { w: 34.0, h: 13.0 }, |mut c, _t| {
-                macamp.paint_slider(mut c, 34.0, 13.0, s.volume, volume_ink, !s.muted)
+            v.canvas("volume_track", ui.Size { w: 31.0, h: 13.0 }, |mut c, _t| {
+                macamp.paint_slider(mut c, 31.0, 13.0, s.volume, volume_ink, !s.muted)
             })
         }
         v.on_input({ move ev =>
@@ -261,9 +261,9 @@ pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
                 _ => .Pass
             }
         })
-        v.spacer("slider_gap_1", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 13.0 })
+        v.spacer("slider_gap_1", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 13.0 })
         // The speaker API has gain but no per-channel balance control.
-        v.stack("balance", ui.Box.fixed(38.0, 13.0).with_style(slider_style)) { mut v =>
+        v.stack("balance", ui.Box.fixed(36.0, 13.0).with_style(slider_style)) { mut v =>
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
                 else { .Some(Msg.Balance { v: macamp.thumb_ratio(ev, 14.0).to_f64() }) }
@@ -276,20 +276,21 @@ pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
                     _ => .Pass
                 }
             })
-            v.canvas("balance_track", ui.Size { w: 38.0, h: 13.0 }, |mut c, _t| {
-                macamp.paint_slider(mut c, 38.0, 13.0, s.balance, ui.Color.srgb(0u8, 198u8, 60u8, 1.0), true)
+            v.canvas("balance_track", ui.Size { w: 36.0, h: 13.0 }, |mut c, _t| {
+                macamp.paint_slider(mut c, 36.0, 13.0, s.balance, ui.Color.srgb(0u8, 198u8, 60u8, 1.0), true)
             })
         }
-        v.spacer("slider_gap_2", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 13.0 })
-        v.col("eq_control", ui.Box.fixed(18.0, 13.0)) { mut v =>
+        v.spacer("slider_gap_2", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 13.0 })
+        v.col("eq_control", ui.Box.fixed(23.0, 13.0)) { mut v =>
             v.row("eq_top_pad", ui.Box.fixed(20.0, 1.0)) { mut _v => {} }
-            macamp.vector_toggle(mut v, "eq", 18.0, 12.0, s.eq_on, Msg.Eq)
+            macamp.vector_toggle(mut v, "eq", 23.0, 12.0, s.eq_on, Msg.Eq)
         }
-        v.col("pl_control", ui.Box.fixed(18.0, 13.0)) { mut v =>
+        v.spacer("eq_pl_gap", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 13.0 })
+        v.col("pl_control", ui.Box.fixed(23.0, 13.0)) { mut v =>
             v.row("pl_top_pad", ui.Box.fixed(20.0, 1.0)) { mut _v => {} }
-            macamp.vector_toggle(mut v, "pl", 18.0, 12.0, s.pl_on, Msg.Pl)
+            macamp.vector_toggle(mut v, "pl", 23.0, 12.0, s.pl_on, Msg.Pl)
         }
-        v.spacer("slider_right", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 13.0 })
+        v.spacer("slider_right", ui.Sizing.Fixed { pt: 0.0 }, ui.Sizing.Fixed { pt: 13.0 })
     }
 }
 
