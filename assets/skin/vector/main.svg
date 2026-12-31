@@ -513,8 +513,6 @@
 <rect x="213" y="89" width="29" height="14" fill="url(#buttonFace)" stroke="#4a5a6b" stroke-width="0.5"/>
 <rect x="213" y="89" width="29" height="1" fill="#f7fdff" opacity="0.8"/>
 <rect x="213" y="102" width="29" height="1" fill="#4a5a6b"/>
-<rect x="165" y="93" width="2" height="2" fill="#00d600"/>
-<rect x="215" y="93" width="2" height="2" fill="#00d600"/>
 
 <g id="rep_icon" fill="none" stroke="#22222e" stroke-width="1.1" stroke-linecap="square" stroke-linejoin="miter">
 <path d="M221 93H232M229.5 90.5L232 93L229.5 95.5"/>
