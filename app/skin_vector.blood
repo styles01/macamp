@@ -63,7 +63,8 @@ pub fn paint_led_time(mut c: ui.canvas.Ctx, ms: u64, ink: ui.Color, dim: ui.Colo
 /// Classic seven-segment 00:00 clock; idle shows bright phosphor zeros, not dashes.
 pub fn paint_led_time_state(mut c: ui.canvas.Ctx, s: State, ink: ui.Color, dim: ui.Color) {
     if s.loaded && s.duration_ms > 0u64 {
-        macamp.paint_led_time(mut c, s.pos_ms, ink, dim)
+        let ms = if s.show_remaining && s.duration_ms > s.pos_ms { s.duration_ms - s.pos_ms } else { s.pos_ms }
+        macamp.paint_led_time(mut c, ms, ink, dim)
     } else {
         macamp.paint_led_time(mut c, 0u64, ink, dim)
     }

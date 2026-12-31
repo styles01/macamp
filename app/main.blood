@@ -19,6 +19,7 @@ namespace macamp
     VolUp
     VolDown
     Mute
+    ToggleTime
     Eq
     Pl
     Shuffle
@@ -79,6 +80,7 @@ pub struct State {
     pub muted: bool = false
     pub pos_ms: u64 = 0
     pub duration_ms: u64 = 0
+    pub show_remaining: bool = false
     pub kbps: u64 = 0
     pub rate: u64 = 0
     /// Source channel count reported by the decoder; zero means unknown/unloaded.
