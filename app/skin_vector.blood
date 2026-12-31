@@ -241,6 +241,17 @@ pub fn paint_eq_handles(mut c: ui.canvas.Ctx, s: State) {
     let lo = ui.Color.srgb(108u8, 120u8, 134u8, 1.0)
     let face = ui.Color.srgb(189u8, 206u8, 214u8, 1.0)
     let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    let trace = ui.canvas.StrokeStyle.plain(ui.Color.srgb(196u8, 226u8, 62u8, 1.0))
+    let px: [f32; 7] = [82.0, 100.0, 118.0, 136.0, 154.0, 172.0, 190.0]
+    let k: u64 = 0u64
+    while k < 6u64 {
+        let d0 = s.eq[k.to_u32()]
+        let d1 = s.eq[(k + 1u64).to_u32()]
+        let y0 = 64.0 - (d0 / 12.0) * 25.0
+        let y1 = 64.0 - (d1 / 12.0) * 25.0
+        c.line(ui.canvas.Pt.new(px[k.to_u32()], y0.to_f32()), ui.canvas.Pt.new(px[(k + 1u64).to_u32()], y1.to_f32()), trace)
+        k += 1u64
+    }
     let xs: [f32; 10] = [82.0, 100.0, 118.0, 136.0, 154.0, 172.0, 190.0, 208.0, 226.0, 244.0]
     let i: u64 = 0u64
     while i < 11u64 {
