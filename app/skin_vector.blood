@@ -214,6 +214,7 @@ pub fn paint_seek(mut c: ui.canvas.Ctx, w: f32, ratio: f64, enabled: bool) {
             if enabled { ui.Color.mix_srgb(amber_lo, amber_hi, t) } else { ui.Color.srgb(70u8, 70u8, 82u8, 1.0) })
         i += 1u64
     }
+    macamp.vector_fill(mut c, 2.0, 3.8, w - 4.0, 0.6, ui.Color.srgb(151u8, 93u8, 33u8, 0.55))
     let thumb_w = 18.0
     let thumb_x = if enabled { 2.0 + (w - thumb_w - 4.0) * clamped.to_f32() } else { 2.0 }
     macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w, 9.0, shadow)
