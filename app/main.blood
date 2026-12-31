@@ -14,6 +14,7 @@ namespace macamp
     Seek { delta_ms: i64 }
     SeekRatio { ratio: f32 }
     Volume { v: f64 }
+    Balance { v: f64 }
     VolUp
     VolDown
     Mute
@@ -73,6 +74,7 @@ pub struct State {
     pub loading: bool = false
     pub playing: bool = false
     pub volume: f64 = 0.7
+    pub balance: f64 = 0.5
     pub muted: bool = false
     pub pos_ms: u64 = 0
     pub duration_ms: u64 = 0

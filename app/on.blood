@@ -300,6 +300,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 }
             }
         }
+        Msg.Balance { v: v } => s.balance = std.num.clamp(v, 0.0, 1.0)
         Msg.Volume { v: v } => macamp.set_volume(mut s, orders, v)
         Msg.VolUp => macamp.set_volume(mut s, orders, s.volume + 0.05)
         Msg.VolDown => macamp.set_volume(mut s, orders, s.volume - 0.05)
