@@ -147,7 +147,7 @@ pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
     })
     let error_style = v.style(ui.Style {
         color: .Some(red)
-        font: ui.Font.aligned(5.2, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(4.8, ui.FACE_MONO, .Left)
         text_trim: .Cap
     })
     let status = if s.err != "" {
