@@ -393,7 +393,7 @@ pub fn icon_button(mut v: ui.View<Msg>, key: str, kind: u64, width: f32, height:
         color: .Some(clear)
         hover_color: .Some(clear)
         pressed_color: .Some(clear)
-        font: ui.Font.aligned(1.0, ui.FACE_MONO, .Center)
+        font: ui.Font.aligned(1.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
         opacity: 1.0
     })
@@ -531,7 +531,7 @@ pub fn classic_button(mut v: ui.View<Msg>, key: str, label: str, width: f32, hei
         color: .Some(ink)
         hover_color: .Some(ink)
         pressed_color: .Some(ink)
-        font: ui.Font.aligned(7.0, ui.FACE_MONO, .Center)
+        font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
         opacity: 1.0
     })
@@ -552,7 +552,7 @@ pub fn disabled_button(mut v: ui.View<Msg>, key: str, label: str, width: f32, he
         corners: .Sharp
         pad: ui.Insets.all(1.0)
         color: .Some(dim)
-        font: ui.Font.aligned(7.0, ui.FACE_MONO, .Center)
+        font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
         opacity: 1.0
     })
@@ -632,32 +632,32 @@ priv fn classic_track_info(s: State, mut v: ui.View<Msg>) {
     let red = ui.Color.srgb(255u8, 80u8, 80u8, 1.0)
     let marquee_style = v.style(ui.Style {
         color: .Some(green)
-        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(8.0, ui.FACE_REGULAR, .Left)
         text_trim: .Cap
     })
     let error_style = v.style(ui.Style {
         color: .Some(red)
-        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(8.0, ui.FACE_REGULAR, .Left)
         text_trim: .Cap
     })
     let value_style = v.style(ui.Style {
         color: .Some(green)
-        font: ui.Font.aligned(7.0, ui.FACE_MONO, .Center)
+        font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
     })
     let label_style = v.style(ui.Style {
         color: .Some(green)
-        font: ui.Font.aligned(7.0, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Left)
         text_trim: .Cap
     })
     let mono_style = v.style(ui.Style {
         color: .Some(if s.channels == 1u64 { green } else { gray })
-        font: ui.Font.aligned(7.0, ui.FACE_MONO, .Center)
+        font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
     })
     let stereo_style = v.style(ui.Style {
         color: .Some(if s.channels == 2u64 { green } else { gray })
-        font: ui.Font.aligned(7.0, ui.FACE_MONO, .Center)
+        font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
     })
     let volume_ink = if s.muted { gray } else { yellow }

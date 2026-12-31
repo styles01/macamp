@@ -14,7 +14,7 @@ priv fn panel_titlebar(title: str, close: Msg, drag_id: WinId, mut v: ui.View<Ms
     let title_ink = ui.Color.srgb(220u8, 220u8, 230u8, 1.0)
     let title_style = v.style(ui.Style {
         color: .Some(title_ink)
-        font: ui.Font.aligned(6.0, ui.FACE_MONO, .Center)
+        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
     })
     v.stack("panel_titlebar", ui.Box.fixed(275.0, 14.0)) { mut v =>
@@ -41,7 +41,7 @@ priv fn panel_titlebar(title: str, close: Msg, drag_id: WinId, mut v: ui.View<Ms
             v.spacer("panel_title_grip", ui.Sizing.Fixed { pt: 56.0 }, ui.Sizing.Fixed { pt: 14.0 })
             let title_vector = v.style(ui.Style.plain()
                 .with_color(title_ink)
-                .with_font(ui.Font.aligned(7.0, ui.FACE_MONO, .Center)))
+                .with_font(ui.Font.aligned(7.0, ui.FACE_REGULAR, .Center)))
             v.text_box("panel_title", title, ui.Sizing.Fixed { pt: 190.0 }, ui.Sizing.Fixed { pt: 14.0 }, title_vector)
             v.spacer("panel_title_tail", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 })
             if drag_id is WinId.Eq {
@@ -117,7 +117,7 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
         color: .Some(green)
         hover_color: .Some(green)
         pressed_color: .Some(green)
-        font: ui.Font.aligned(7.0, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Left)
         text_trim: .Cap
     })
     v.stack("eq_panel", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
@@ -216,7 +216,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
     let time_style = v.style(ui.Style {
         bg: .Some(black)
         color: .Some(green)
-        font: ui.Font.sized(7.0, ui.FACE_MONO)
+        font: ui.Font.sized(7.0, ui.FACE_REGULAR)
         text_trim: .Cap
     })
     v.stack("pl_panel", ui.Box.fixed(275.0, 232.0).with_style(overlay)) { mut v =>
@@ -289,7 +289,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
                                 let row_style = v.style(ui.Style.plain()
                                     .with_bg(row_bg)
                                     .with_color(row_ink)
-                                    .with_font(ui.Font.sized(7.5, ui.FACE_MONO)))
+                                    .with_font(ui.Font.sized(7.5, ui.FACE_REGULAR)))
                                 let label = macamp.id3_label("${n}", macamp.file_label("${n}"))
                                 let dur = s.playlist.duration_at(i)
                                 let row_name = "${i + 1u64}. ${label}"
@@ -301,10 +301,10 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
                                         })
                                         let row_text_style = v.style(ui.Style.plain()
                                             .with_color(row_ink)
-                                            .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+                                            .with_font(ui.Font.sized(8.0, ui.FACE_REGULAR)))
                                         let dur_style = v.style(ui.Style.plain()
                                             .with_color(row_ink)
-                                            .with_font(ui.Font.aligned(6.0, ui.FACE_MONO, .Right)))
+                                            .with_font(ui.Font.aligned(6.0, ui.FACE_REGULAR, .Right)))
                                         v.row("track_line_${i}", ui.Box.fixed(228.0, 12.0)) { mut v =>
                                             v.text_box("track_text_${i}", row_name, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, row_text_style)
                                             v.text_box("track_dur_${i}", row_dur, ui.Sizing.Fixed { pt: 36.0 }, ui.Sizing.Fixed { pt: 12.0 }, dur_style)
@@ -357,7 +357,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
                 v.spacer("pl_total_gap", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 let total_style = v.style(ui.Style.plain()
                     .with_color(ui.Color.srgb(150u8, 220u8, 150u8, 1.0))
-                    .with_font(ui.Font.aligned(5.0, ui.FACE_MONO, .Right)))
+                    .with_font(ui.Font.aligned(5.0, ui.FACE_REGULAR, .Right)))
                 v.text_box("pl_total", macamp.mmss(s.playlist.total_ms()), ui.Sizing.Fixed { pt: 38.0 }, ui.Sizing.Fixed { pt: 14.0 }, total_style)
                 v.spacer("pl_action_right", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 })
             }
@@ -417,16 +417,16 @@ pub fn path_panel(s: State, mut v: ui.View<Msg>) {
     let panel = v.style(ui.Style.plain()
         .with_bg(chrome).with_border(1.0, rim).with_pad_all(4.0))
     let label = v.style(ui.Style.plain()
-        .with_color(white).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+        .with_color(white).with_font(ui.Font.sized(9.0, ui.FACE_REGULAR)))
     let error_label = v.style(ui.Style.plain()
-        .with_color(ui.Color.srgb(255u8, 80u8, 80u8, 1.0)).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+        .with_color(ui.Color.srgb(255u8, 80u8, 80u8, 1.0)).with_font(ui.Font.sized(9.0, ui.FACE_REGULAR)))
     let button = v.style(ui.Style.plain()
         .with_bg(chrome).with_border(1.0, rim).with_color(white)
         .with_hover_bg(ui.Color.srgb(70u8, 70u8, 90u8, 1.0))
         .with_pressed_bg(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
         .with_hover_border(white).with_pressed_border(rim)
         .with_hover_color(white).with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
-        .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+        .with_font(ui.Font.sized(8.0, ui.FACE_REGULAR)))
     let open_button = v.style(ui.Style.plain()
         .with_bg(ui.Color.srgb(0u8, 180u8, 0u8, 1.0)).with_border(1.0, white)
         .with_hover_bg(ui.Color.srgb(0u8, 220u8, 0u8, 1.0))
@@ -435,14 +435,14 @@ pub fn path_panel(s: State, mut v: ui.View<Msg>) {
         .with_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
         .with_hover_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
         .with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
-        .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+        .with_font(ui.Font.sized(8.0, ui.FACE_REGULAR)))
     let disabled_button = v.style(ui.Style {
         bg: .Some(chrome)
         border_w: 1.0
         border: .Some(rim)
         pad: ui.Insets.all(1.0)
         color: .Some(white)
-        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Center)
+        font: ui.Font.aligned(8.0, ui.FACE_REGULAR, .Center)
         opacity: 0.7
     })
     let field_style = v.style(ui.Style {
@@ -452,7 +452,7 @@ pub fn path_panel(s: State, mut v: ui.View<Msg>) {
         pressed_border: .Some(green)
         pad: ui.Insets.all(2.0)
         color: .Some(white)
-        font: ui.Font.sized(10.0, ui.FACE_MONO)
+        font: ui.Font.sized(10.0, ui.FACE_REGULAR)
     })
     let error_field_style = v.style(ui.Style {
         bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
@@ -461,7 +461,7 @@ pub fn path_panel(s: State, mut v: ui.View<Msg>) {
         pressed_border: .Some(green)
         pad: ui.Insets.all(2.0)
         color: .Some(white)
-        font: ui.Font.sized(10.0, ui.FACE_MONO)
+        font: ui.Font.sized(10.0, ui.FACE_REGULAR)
     })
     v.col("path_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
@@ -481,7 +481,7 @@ pub fn path_panel(s: State, mut v: ui.View<Msg>) {
             v.col("path_panel", ui.Box.fixed(195.0, 64.0).with_style(panel)) { mut v =>
                 v.text_box("path_title", if s.entry_invalid && s.entry_error != "" { s.entry_error.clone() } else if s.err == "" { "OPEN FILE" } else { "INVALID PATH" }, ui.Sizing.Fixed { pt: 179.0 }, ui.Sizing.Fixed { pt: 10.0 }, if s.entry_invalid || s.err != "" { error_label } else { label })
                 v.field("path_input", "PATH", s.entry,
-                    ui.FieldSpec { w: .Fixed(179.0), h: .Fixed(20.0), font: .Some(ui.Font.sized(10.0, ui.FACE_MONO)), style: if s.entry_invalid { error_field_style } else { field_style } },
+                    ui.FieldSpec { w: .Fixed(179.0), h: .Fixed(20.0), font: .Some(ui.Font.sized(10.0, ui.FACE_REGULAR)), style: if s.entry_invalid { error_field_style } else { field_style } },
                     { move text => Msg.Entry { text: text } })
                 v.on_key(ui.KeyIn.Enter, ui.Mods {}, Msg.Path { text: s.entry.clone() })
                 v.row("path_buttons", ui.Box.fixed(187.0, 20.0)) { mut v =>
@@ -516,11 +516,11 @@ pub fn help_panel(s: State, mut v: ui.View<Msg>) {
         corners: .Sharp
     })
     let label = v.style(ui.Style.plain()
-        .with_color(white).with_font(ui.Font.sized(7.0, ui.FACE_MONO)))
+        .with_color(white).with_font(ui.Font.sized(7.0, ui.FACE_REGULAR)))
     let title = v.style(ui.Style.plain()
-        .with_color(green).with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+        .with_color(green).with_font(ui.Font.sized(8.0, ui.FACE_REGULAR)))
     let muted = v.style(ui.Style.plain()
-        .with_color(gray).with_font(ui.Font.sized(7.0, ui.FACE_MONO)))
+        .with_color(gray).with_font(ui.Font.sized(7.0, ui.FACE_REGULAR)))
     let disabled_style = v.style(ui.Style.plain())
     v.stack("help_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
         v.canvas("help_chrome", ui.Size { w: 275.0, h: 116.0 }, |mut c, _t| {
@@ -605,16 +605,16 @@ pub fn error_panel(s: State, mut v: ui.View<Msg>) {
     let panel = v.style(ui.Style.plain()
         .with_bg(chrome).with_border(1.0, rim).with_pad_all(4.0))
     let label = v.style(ui.Style.plain()
-        .with_color(white).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+        .with_color(white).with_font(ui.Font.sized(9.0, ui.FACE_REGULAR)))
     let title = v.style(ui.Style.plain()
-        .with_color(red).with_font(ui.Font.sized(9.0, ui.FACE_MONO)))
+        .with_color(red).with_font(ui.Font.sized(9.0, ui.FACE_REGULAR)))
     let button = v.style(ui.Style.plain()
         .with_bg(chrome).with_border(1.0, rim).with_color(white)
         .with_hover_bg(ui.Color.srgb(70u8, 70u8, 90u8, 1.0))
         .with_pressed_bg(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
         .with_hover_border(white).with_pressed_border(rim)
         .with_hover_color(white).with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
-        .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+        .with_font(ui.Font.sized(8.0, ui.FACE_REGULAR)))
     v.col("error_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.DismissError)
         v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)

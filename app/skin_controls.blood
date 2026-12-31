@@ -142,12 +142,12 @@ pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
     let red = ui.Color.srgb(255u8, 26u8, 26u8, 1.0)
     let marquee_style = v.style(ui.Style {
         color: .Some(green)
-        font: ui.Font.aligned(4.5, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(4.5, ui.FACE_REGULAR, .Left)
         text_trim: .Cap
     })
     let error_style = v.style(ui.Style {
         color: .Some(red)
-        font: ui.Font.aligned(4.8, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(4.8, ui.FACE_REGULAR, .Left)
         text_trim: .Cap
     })
     let status = if s.err != "" {
@@ -165,7 +165,7 @@ pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
         let marquee_ink = if s.err == "" { green } else { red }
         let vector_marquee = v.style(ui.Style {
             color: .Some(marquee_ink)
-            font: ui.Font.aligned(7.0, ui.FACE_MONO, .Left)
+            font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Left)
             text_trim: .Cap
         })
         v.text_box("marquee_text", status, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 13.0 }, vector_marquee)
@@ -186,12 +186,12 @@ pub fn draw_readouts(s: State, mut v: ui.View<Msg>) {
     let dim = ui.Color.srgb(84u8, 105u8, 96u8, 1.0)
     let value_style = v.style(ui.Style {
         color: .Some(green)
-        font: ui.Font.aligned(5.5, ui.FACE_MONO, .Right)
+        font: ui.Font.aligned(5.5, ui.FACE_REGULAR, .Right)
         text_trim: .Cap
     })
     let label_style = v.style(ui.Style {
         color: .Some(dim)
-        font: ui.Font.aligned(4.5, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(4.5, ui.FACE_REGULAR, .Left)
         text_trim: .Cap
     })
     v.row("readouts", ui.Box.fixed(126.0, 10.0)) { mut v =>
@@ -206,14 +206,14 @@ pub fn draw_readouts(s: State, mut v: ui.View<Msg>) {
         v.spacer("channel_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
         let mono_style = v.style(ui.Style {
             color: .Some(if s.channels == 1u64 { ui.Color.srgb(0u8, 255u8, 64u8, 1.0) } else { ui.Color.srgb(106u8, 116u8, 124u8, 1.0) })
-            font: ui.Font.sized(5.0, ui.FACE_MONO)
+            font: ui.Font.sized(5.0, ui.FACE_REGULAR)
             text_trim: .Cap
         })
         v.text_box("mono", "MONO", ui.Sizing.Fixed { pt: 20.0 }, ui.Sizing.Fixed { pt: 10.0 }, mono_style)
         v.spacer("stereo_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
         let channel_style = v.style(ui.Style {
             color: .Some(if s.channels == 1u64 { ui.Color.srgb(106u8, 116u8, 124u8, 1.0) } else { ui.Color.srgb(0u8, 255u8, 64u8, 1.0) })
-            font: ui.Font.sized(5.0, ui.FACE_MONO)
+            font: ui.Font.sized(5.0, ui.FACE_REGULAR)
             text_trim: .Cap
         })
         v.text_box("stereo", "STEREO", ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 10.0 }, channel_style)
