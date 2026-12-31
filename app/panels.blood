@@ -277,13 +277,13 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 v.spacer("pl_action_gap_2", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 macamp.pl_action(mut v, "pl_sel", 22.0, Msg.Select { ix: 0u64 }, false)
                 v.spacer("pl_action_gap_3", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                macamp.pl_action(mut v, "pl_misc", 22.0, Msg.Help, false)
+                macamp.pl_action(mut v, "pl_misc", 22.0, Msg.SortList, true)
                 v.spacer("pl_action_gap_4", ui.Sizing.Fixed { pt: 36.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 if s.duration_ms > 0u64 {
                     v.text_box("pl_position", macamp.position_of(s), ui.Sizing.Fixed { pt: 92.0 }, ui.Sizing.Fixed { pt: 10.0 }, time_style)
                 }
                 v.spacer("pl_action_gap_5", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                macamp.pl_action(mut v, "pl_opts", 22.0, Msg.Help, false)
+                macamp.pl_action(mut v, "pl_opts", 22.0, Msg.Help, true)
                 v.spacer("pl_action_right", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 })
             }
             v.row("pl_transport", ui.Box.fixed(275.0, 10.0)) { mut v =>
