@@ -15,7 +15,7 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
             v.row("position_row", ui.Box.fixed(275.0, 10.0)) { mut v =>
                 v.spacer("position_left", ui.Sizing.Fixed { pt: 109.0 }, ui.Sizing.Fixed { pt: 10.0 })
                 macamp.draw_position(s, mut v)
-                v.spacer("position_right", ui.Sizing.Fixed { pt: 105.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("position_right", ui.Sizing.Fixed { pt: 76.0 }, ui.Sizing.Fixed { pt: 10.0 })
             }
             v.row("transport_pad", ui.Box.fixed(275.0, 6.0)) { mut _v => {} }
             macamp.draw_transport_hits(s, mut v)

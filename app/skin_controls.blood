@@ -161,9 +161,13 @@ pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
     }
     v.col("ticker", ui.Box.fixed(126.0, 13.0)) { mut v =>
         let ink = if s.err == "" { green } else { red }
-        v.canvas("marquee", ui.Size { w: 126.0, h: 13.0 }, |mut c, _t| {
-            macamp.paint_pixel_text(mut c, 0.0, 2.0, status, ink, 1.0)
+        let marquee_ink = if s.err == "" { green } else { red }
+        let vector_marquee = v.style(ui.Style {
+            color: .Some(marquee_ink)
+            font: ui.Font.aligned(7.0, ui.FACE_MONO, .Left)
+            text_trim: .Cap
         })
+        v.text_box("marquee_text", status, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 13.0 }, vector_marquee)
     }
 }
 
@@ -306,15 +310,15 @@ pub fn draw_position(s: State, mut v: ui.View<Msg>) {
             opacity: 1.0
         })
     } else { ui.StyleId.none() }
-    v.stack("seek", ui.Box.fixed(61.0, 10.0).with_style(seek_style)) { mut v =>
+    v.stack("seek", ui.Box.fixed(90.0, 10.0).with_style(seek_style)) { mut v =>
         if enabled {
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
                 else { .Some(Msg.SeekRatio { ratio: macamp.thumb_ratio(ev, 15.0) }) }
             })
         }
-        v.canvas("seek_track", ui.Size { w: 61.0, h: 10.0 }, |mut c, _t| {
-            macamp.paint_seek(mut c, 61.0, ratio, enabled)
+        v.canvas("seek_track", ui.Size { w: 90.0, h: 10.0 }, |mut c, _t| {
+            macamp.paint_seek(mut c, 90.0, ratio, enabled)
         })
     }
 }

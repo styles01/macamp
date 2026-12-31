@@ -308,10 +308,15 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                     "${i + 1u64}. ${label}"
                                 }
                                 v.row("track_row_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
-                                    v.canvas("track_${i}", ui.Size { w: 228.0, h: 17.0 }, |mut c, _t| {
-                                        macamp.fill(mut c, 0.0, 0.0, 228.0, 17.0, row_bg)
-                                        macamp.paint_pixel_text(mut c, 2.0, 4.0, row_label, row_ink, 1.0)
-                                    })
+                                    v.stack("track_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
+                                        v.canvas("track_bg_${i}", ui.Size { w: 228.0, h: 17.0 }, |mut c, _t| {
+                                            macamp.fill(mut c, 0.0, 0.0, 228.0, 17.0, row_bg)
+                                        })
+                                        let row_text_style = v.style(ui.Style.plain()
+                                            .with_color(row_ink)
+                                            .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+                                        v.text_box("track_text_${i}", row_label, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 17.0 }, row_text_style)
+                                    }
                                     v.on_input({ move ev =>
                                         match ev.kind {
                                             .Down { clicks } => {
