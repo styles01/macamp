@@ -50,6 +50,16 @@ priv fn draw_display(s: State, mut v: ui.View<Msg>) {
             }
             v.spacer("display_right", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 49.0 })
         }
+        v.on_input({ move ev =>
+            match ev.kind {
+                .Wheel { dy: d, .. } => {
+                    if d > 0.0 { .Send(Msg.ResizeStep { delta: 0.1 }) }
+                    else if d < 0.0 { .Send(Msg.ResizeStep { delta: -0.1 }) }
+                    else { .Pass }
+                }
+                _ => .Pass
+            }
+        })
         let grip_style = v.style(ui.Style {
             overlay: true
             anchor_x: 0.0
