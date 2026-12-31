@@ -89,6 +89,7 @@ priv fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) needs { s
         }
         .None => {}
     }
+    s.loading = false
     let _ = orders.try_send(.Load { path: "${path}" })
 }
 

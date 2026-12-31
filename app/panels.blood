@@ -268,7 +268,11 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                     .with_color(row_ink)
                                     .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
                                 let label = macamp.file_label("${n}")
-                                let row_label = "${i + 1u64}. ${label}"
+                                let row_label = if i == s.loaded_ix && s.duration_ms > 0u64 {
+                                    "${i + 1u64}. ${label}  ${macamp.duration_of(s)}"
+                                } else {
+                                    "${i + 1u64}. ${label}"
+                                }
                                 v.row("track_row_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
                                     v.canvas("track_${i}", ui.Size { w: 228.0, h: 17.0 }, |mut c, _t| {
                                         macamp.paint_pixel_text(mut c, 2.0, 4.0, row_label, row_ink, 1.0)
