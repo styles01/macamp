@@ -59,6 +59,7 @@ pub fn pixel_text_width(text: str, scale: f32) -> f32 {
 
 /// Draw hard-edged pixel text. Adjacent 1px cells make it read like the skin font.
 pub fn paint_pixel_text(mut c: ui.canvas.Ctx, x0: f32, y0: f32, text: str, ink: ui.Color, scale: f32) {
+    let stroke = ui.canvas.StrokeStyle.plain(ink)
     let x = x0
     for ch: u32 in text.chars() {
         let g = if ch >= 97u32 && ch <= 122u32 { ch - 32u32 } else { ch }
@@ -66,11 +67,15 @@ pub fn paint_pixel_text(mut c: ui.canvas.Ctx, x0: f32, y0: f32, text: str, ink: 
         if g != 32u32 {
             let r: u64 = 0u64
             while r < 7u64 {
+                let start: i64 = -1i64
                 let col: u64 = 0u64
-                while col < 5u64 {
-                    let bit = (bits >> (34u64 - (r * 5u64 + col))) & 1u64
-                    if bit == 1u64 {
-                        macamp.vector_fill(mut c, x + col.to_f32() * scale, y0 + r.to_f32() * scale, scale, scale, ink)
+                while col <= 5u64 {
+                    let lit = if col < 5u64 { ((bits >> (34u64 - (r * 5u64 + col))) & 1u64) == 1u64 } else { false }
+                    if lit && start < 0i64 { start = col.to_i64() }
+                    if !lit && start >= 0i64 {
+                        let yy = y0 + r.to_f32() * scale + scale * 0.5
+                        c.line(ui.canvas.Pt.new(x + start.to_f32() * scale, yy), ui.canvas.Pt.new(x + col.to_f32() * scale, yy), stroke)
+                        start = -1i64
                     }
                     col += 1u64
                 }

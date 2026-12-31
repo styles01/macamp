@@ -160,8 +160,10 @@ pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
         macamp.status_of(s)
     }
     v.col("ticker", ui.Box.fixed(126.0, 13.0)) { mut v =>
-        v.text_box("marquee", status, ui.Sizing.Fixed { pt: 126.0 }, ui.Sizing.Fixed { pt: 13.0 },
-            if s.err == "" { marquee_style } else { error_style })
+        let ink = if s.err == "" { green } else { red }
+        v.canvas("marquee", ui.Size { w: 126.0, h: 13.0 }, |mut c, _t| {
+            macamp.paint_pixel_text(mut c, 0.0, 2.0, status, ink, 1.0)
+        })
     }
 }
 

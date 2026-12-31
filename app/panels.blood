@@ -48,7 +48,11 @@ priv fn panel_titlebar(title: str, close: Msg, drag_id: WinId, mut v: ui.View<Ms
         })
         v.row("panel_titlebar_content", ui.Box.fixed(275.0, 14.0)) { mut v =>
             v.spacer("panel_title_grip", ui.Sizing.Fixed { pt: 56.0 }, ui.Sizing.Fixed { pt: 14.0 })
-            v.text_box("panel_title", title, ui.Sizing.Fixed { pt: 190.0 }, ui.Sizing.Fixed { pt: 14.0 }, title_style)
+            v.canvas("panel_title", ui.Size { w: 190.0, h: 14.0 }, |mut c, _t| {
+                let ink = ui.Color.srgb(224u8, 226u8, 232u8, 1.0)
+                let tw = title.len().to_f32() * 6.0
+                macamp.paint_pixel_text(mut c, (190.0 - tw) * 0.5, 3.5, title, ink, 1.0)
+            })
             v.spacer("panel_title_tail", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 })
             macamp.classic_button(mut v, "panel_close", "X", 9.0, 14.0, false, close)
             v.spacer("panel_title_right", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 14.0 })
