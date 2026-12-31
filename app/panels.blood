@@ -321,35 +321,35 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 v.spacer("pl_action_right", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 })
             }
             v.row("pl_transport", ui.Box.fixed(275.0, 10.0)) { mut v =>
-                v.spacer("pl_transport_left", ui.Sizing.Fixed { pt: 138.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("pl_transport_left", ui.Sizing.Fixed { pt: 128.0 }, ui.Sizing.Fixed { pt: 10.0 })
                 if s.tracks.is_empty() || !s.playlist.can_previous() {
-                    macamp.passive_hit(mut v, "pl_prev_disabled", 9.0, 10.0)
+                    macamp.passive_hit(mut v, "pl_prev_disabled", 12.0, 10.0)
                 } else {
-                    macamp.hit_button(mut v, "pl_prev", 9.0, 10.0, Msg.Prev)
+                    macamp.hit_button(mut v, "pl_prev", 12.0, 10.0, Msg.Prev)
                 }
-                v.spacer("pl_transport_gap_1", ui.Sizing.Fixed { pt: 11.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("pl_transport_gap_1", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 10.0 })
                 if s.tracks.is_empty() {
-                    macamp.passive_hit(mut v, "pl_play_disabled", 8.0, 10.0)
+                    macamp.passive_hit(mut v, "pl_play_disabled", 12.0, 10.0)
                 } else {
-                    macamp.hit_button(mut v, "pl_play", 8.0, 10.0, Msg.Play)
+                    macamp.hit_button(mut v, "pl_play", 12.0, 10.0, Msg.Play)
                 }
-                v.spacer("pl_transport_gap_2", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("pl_transport_gap_2", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 10.0 })
                 if s.tracks.is_empty() {
-                    macamp.passive_hit(mut v, "pl_pause_disabled", 8.0, 10.0)
+                    macamp.passive_hit(mut v, "pl_pause_disabled", 12.0, 10.0)
                 } else {
-                    macamp.hit_button(mut v, "pl_pause", 8.0, 10.0, Msg.Pause)
+                    macamp.hit_button(mut v, "pl_pause", 12.0, 10.0, Msg.Pause)
                 }
-                v.spacer("pl_transport_gap_3", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("pl_transport_gap_3", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 10.0 })
                 if s.tracks.is_empty() {
-                    macamp.passive_hit(mut v, "pl_stop_disabled", 8.0, 10.0)
+                    macamp.passive_hit(mut v, "pl_stop_disabled", 12.0, 10.0)
                 } else {
-                    macamp.hit_button(mut v, "pl_stop", 8.0, 10.0, Msg.Stop)
+                    macamp.hit_button(mut v, "pl_stop", 12.0, 10.0, Msg.Stop)
                 }
-                v.spacer("pl_transport_gap_4", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("pl_transport_gap_4", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 10.0 })
                 if s.tracks.is_empty() || !s.playlist.can_next() {
-                    macamp.passive_hit(mut v, "pl_next_disabled", 11.0, 10.0)
+                    macamp.passive_hit(mut v, "pl_next_disabled", 12.0, 10.0)
                 } else {
-                    macamp.hit_button(mut v, "pl_next", 11.0, 10.0, Msg.Next)
+                    macamp.hit_button(mut v, "pl_next", 12.0, 10.0, Msg.Next)
                 }
                 v.spacer("pl_transport_gap_5", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 10.0 })
                 if s.duration_ms > 0u64 {
