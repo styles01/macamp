@@ -470,9 +470,9 @@
 <polygon points="32 91 32 101 22.8 96" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.22"/>
 <path d="M22.8 91.4V100.6M23.8 96L31 92" fill="none" stroke="#f4fcff" stroke-width="0.3" opacity="0.55"/>
 </g><g id="glyph-play">
-<path d="M45 92H47L49 94L51 95L53 96V98L51 98L50 99L49 100L48 101H46V101H45V92Z" fill="#97A8B9"/>
-<path d="M45 92H47L49 94L51 95L53 96" fill="none" stroke="#4A5A6B" stroke-width="1"/>
-<path d="M53 96V98L51 98L50 99L49 100L48 101H46L45 101" fill="none" stroke="#EDFFFF" stroke-width="1"/>
+<polygon points="45,92 45,101 53,96" fill="#97A8B9"/>
+<path d="M45 92V101M45 92L53 96" fill="none" stroke="#4A5A6B" stroke-width="1"/>
+<path d="M53 96L45 101" fill="none" stroke="#EDFFFF" stroke-width="1"/>
 </g><g id="glyph-pause">
 <rect x="66" y="92" width="4" height="10" fill="#97A8B9"/>
 <rect x="73" y="92" width="4" height="10" fill="#97A8B9"/>
@@ -483,9 +483,9 @@
 <path d="M90 92H100M90 92V102" fill="none" stroke="#4A5A6B" stroke-width="1"/>
 <path d="M100 92V102H90M90 102H100" fill="none" stroke="#EDFFFF" stroke-width="1"/>
 </g><g id="glyph-next">
-<path d="M114 92L115 92L116 94L117 95L118 96L119 96L119 97L118 98L117 99L116 100L115 100L114 100Z" fill="#97A8B9"/>
-<path d="M114 92H115L116 94L117 95L118 96" fill="none" stroke="#4A5A6B" stroke-width="1"/>
-<path d="M119 96V97L118 98L117 99L116 100H115L114 100" fill="none" stroke="#EDFFFF" stroke-width="1"/>
+<polygon points="114,92 114,100 119,96" fill="#97A8B9"/>
+<path d="M114 92V100M114 92L119 96" fill="none" stroke="#4A5A6B" stroke-width="1"/>
+<path d="M119 96L114 100" fill="none" stroke="#EDFFFF" stroke-width="1"/>
 <rect x="121" y="92" width="3" height="9" fill="#97A8B9"/>
 <path d="M121 92H124M121 92V101" fill="none" stroke="#4A5A6B" stroke-width="1"/>
 <path d="M124 92V101H121M121 101H124" fill="none" stroke="#EDFFFF" stroke-width="1"/>
@@ -495,8 +495,12 @@
 <rect x="137" y="89" width="20" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
 <rect x="137" y="89" width="20" height="1" fill="#f7fdff" opacity="0.8"/>
 <rect x="137" y="102" width="20" height="1" fill="#5c6f85" opacity="0.7"/>
-<polygon points="147 91 142 96 152 96" fill="#1b2b40"/>
-<rect x="142" y="98" width="10" height="2" fill="#1b2b40"/>
+<polygon points="146,92 142,97 151,97" fill="#97A8B9"/>
+<path d="M146 92L142 97M146 92L151 97" fill="none" stroke="#4A5A6B" stroke-width="1"/>
+<path d="M142 97H151" fill="none" stroke="#EDFFFF" stroke-width="1"/>
+<rect x="141" y="99" width="11" height="1" fill="#4A5A6B"/>
+<rect x="141" y="100" width="11" height="1" fill="#97A8B9"/>
+<rect x="141" y="101" width="11" height="1" fill="#EDFFFF"/>
 </g>
 <g id="shuffle-repeat">
 <rect x="163" y="89" width="48" height="15" fill="#07070d"/>
