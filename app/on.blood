@@ -376,6 +376,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             }
         }
         Msg.Close => {
+            macamp.save_config(s)
             let _ = orders.try_send(.Quit)
             cmds.quit()
         }
@@ -399,7 +400,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             s.pl_x = s.origin_x + 283.0
             s.pl_y = s.origin_y
         }
-        Msg.Quit => { let _ = orders.try_send(.Quit); cmds.quit() }
+        Msg.Quit => { macamp.save_config(s); let _ = orders.try_send(.Quit); cmds.quit() }
         Msg.Show => s.visible = true
         // Focus changes must not reopen a window closed by the user.
         Msg.WindowFocus { .. } => {}
@@ -615,3 +616,35 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         }
     }
 }
+
+priv fn config_path() -> str needs { std.sys.Env } {
+    let home = std.sys.home_dir() ?? "/tmp"
+    "${home}/Library/Application Support/MacAMP/config.txt"
+}
+
+/// Load persisted user settings. Missing or malformed values keep defaults.
+pub fn load_config(mut s: State) needs { std.sys.Env, std.sys.Fs } {
+    let path = macamp.config_path()
+    let text = try { std.sys.Fs.read_text(path)? } catch { e => return }
+    for line in std.text.lines(text) {
+        let kv = std.text.splitn(line, "=", 2u64)
+        if kv.len() < 2u64 { continue }
+        let key = std.text.trim(kv[0])
+        let num = try { std.text.parse_u64(std.text.trim(kv[1]))? } catch { e => continue }
+        if key == "volume" { s.volume = (num.to_f64() / 100.0).clamp(0.0, 1.0) }
+        if key == "balance" { s.balance = (num.to_f64() / 100.0).clamp(0.0, 1.0) }
+        if key == "eq" { s.eq_on = num != 0u64 }
+        if key == "shuffle" { s.shuffle = num != 0u64 }
+        if key == "repeat" { s.repeat = num != 0u64 }
+    }
+}
+
+/// Persist the small set of settings Winamp keeps across launches.
+pub fn save_config(s: State) needs { std.sys.Env, std.sys.Fs } {
+    let path = macamp.config_path()
+    let dir = "${std.sys.home_dir() ?? "/tmp"}/Library/Application Support/MacAMP"
+    let _ = try { std.sys.Fs.create_dir(dir)? } catch { e => {} }
+    let body = "volume=${(s.volume * 100.0).to_u64()}\nbalance=${(s.balance * 100.0).to_u64()}\neq=${if s.eq_on { 1u64 } else { 0u64 }}\nshuffle=${if s.shuffle { 1u64 } else { 0u64 }}\nrepeat=${if s.repeat { 1u64 } else { 0u64 }}\n"
+    let _ = try { std.sys.write_text(path, body)? } catch { e => {} }
+}
+

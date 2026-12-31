@@ -249,6 +249,7 @@ pub fn main() -> u8 {
         let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
         let quit = orders.sink()
         let s = State {}
+        macamp.load_config(mut s)
         for arg in std.os.args() {
             if arg == "--headless-render" { s.headless = true }
             if arg == "--eq" { s.eq_on = true }
