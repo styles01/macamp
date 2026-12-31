@@ -7,6 +7,7 @@ pub const PLAYLIST_VISIBLE_ROWS: u64 = 10u64
 pub struct Playlist {
     tracks: Vec<str> = Vec.new()
     pub durations: Vec<u64> = Vec.new()
+    selected: Vec<bool> = Vec.new()
     ix: u64 = 0
     /// First fully visible row; kept separate from Blood's implicit Scroll offset.
     pub scroll_offset: i64 = 0
@@ -215,6 +216,7 @@ pub fn Playlist.add(mut p: Playlist, move path: str) {
     if !t.is_empty() {
         p.tracks.push(t)
         p.durations.push(0u64)
+        p.selected.push(false)
         p.rebuild()
         p.clamp_scroll()
         if !p.tracks.is_empty() {
@@ -245,6 +247,7 @@ pub fn Playlist.remove(mut p: Playlist, i: u64) {
     if i < p.tracks.len() {
         let _ = p.tracks.try_remove(i)
         if i < p.durations.len() { let _ = p.durations.try_remove(i) }
+        if i < p.selected.len() { let _ = p.selected.try_remove(i) }
         if i < p.ix {
             p.ix -= 1u64
         }
@@ -271,9 +274,21 @@ pub fn Playlist.cycle_repeat(mut p: Playlist) {
 
 pub fn Playlist.select(mut p: Playlist, i: u64) {
     if !p.tracks.is_empty() {
+        let j: u64 = 0u64
+        while j < p.selected.len() { p.selected[j] = false; j += 1u64 }
         p.ix = std.num.min(i, p.tracks.len() - 1u64)
+        if p.ix < p.selected.len() { p.selected[p.ix] = true }
         if p.shuffle { p.pos = p.order.index_of(p.ix) ?? 0u64 }
     }
+}
+
+pub fn Playlist.select_all(mut p: Playlist) {
+    let j: u64 = 0u64
+    while j < p.selected.len() { p.selected[j] = true; j += 1u64 }
+}
+
+pub fn Playlist.is_selected(p: Playlist, i: u64) -> bool {
+    i < p.selected.len() && p.selected[i]
 }
 
 pub fn Playlist.current(p: Playlist) -> std.Option<str> {

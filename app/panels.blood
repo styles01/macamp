@@ -289,7 +289,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                             if i >= end || i >= s.tracks.len() { break }
                             let name = s.tracks.get_view(i)
                             if name is .Some(n) {
-                                let selected = i == s.ix
+                                let selected = i == s.ix || s.playlist.is_selected(i)
                                 let row_bg = if i == s.loaded_ix {
                                     blue
                                 } else if selected {
