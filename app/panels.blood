@@ -120,7 +120,7 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
     })
     v.stack("eq_panel", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
         v.image("eq_skin", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(2u32))
-        macamp.panel_titlebar("EQ", Msg.Eq, WinId.Eq, mut v)
+        macamp.panel_titlebar("WINAMP EQUALIZER", Msg.Eq, WinId.Eq, mut v)
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
         v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.ShadeEq)
         v.key(ui.KeyIn.Left, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Eq, dx: -10.0, dy: 0.0 })
