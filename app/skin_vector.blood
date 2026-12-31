@@ -130,7 +130,7 @@ pub fn paint_visualizer(mut c: ui.canvas.Ctx, s: State) {
             } else {
                 std.num.clamp(macamp.Spectrum.at(s.spectrum, i) * 0.8, 0.0, 16.0)
             }
-            let level = if level < 0.2 { 2.0 + (i % 5u64).to_f64() * 1.5 } else { level }
+            let level = if level < 0.2 { 4.0 + (i % 7u64).to_f64() * 1.8 } else { level }
             let x = i.to_f32() * 6.0
             let level_f = level.to_f32()
             let base = 16.0 - level_f
