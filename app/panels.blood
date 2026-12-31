@@ -360,6 +360,11 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 v.spacer("pl_action_gap_4", ui.Sizing.Fixed { pt: 36.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 v.spacer("pl_action_gap_5", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 macamp.pl_action(mut v, "pl_opts", 22.0, Msg.Help, true)
+                v.spacer("pl_total_gap", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 14.0 })
+                let total_style = v.style(ui.Style.plain()
+                    .with_color(ui.Color.srgb(150u8, 220u8, 150u8, 1.0))
+                    .with_font(ui.Font.aligned(5.0, ui.FACE_MONO, .Right)))
+                v.text_box("pl_total", macamp.mmss(s.playlist.total_ms()), ui.Sizing.Fixed { pt: 38.0 }, ui.Sizing.Fixed { pt: 14.0 }, total_style)
                 v.spacer("pl_action_right", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 })
             }
             v.row("pl_transport", ui.Box.fixed(275.0, 10.0)) { mut v =>
