@@ -176,12 +176,12 @@ pub fn paint_slider(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, ink: ui.Co
     macamp.vector_fill(mut c, 1.0, 3.0, fill_w, 7.0, if enabled { ink } else { lo })
     macamp.vector_fill(mut c, 1.0, 3.0, fill_w, 1.0, ui.Color.mix_srgb(ink, hi, 0.45))
     macamp.vector_fill(mut c, 1.0, 9.0, fill_w, 1.0, ui.Color.mix_srgb(ink, groove, 0.45))
-    let thumb_w = 13.0
+    let thumb_w = 10.0
     let thumb_x = 1.0 + (w - thumb_w - 2.0) * clamped.to_f32()
-    macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w, 15.0, shadow)
-    macamp.vector_fill(mut c, thumb_x, 0.0, thumb_w, h, lo)
-    macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w - 2.0, h - 2.0, hi)
-    macamp.vector_fill(mut c, thumb_x + 1.0, h - 3.0, thumb_w - 2.0, 2.0, lo)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 2.0, thumb_w, 11.0, shadow)
+    macamp.vector_fill(mut c, thumb_x, 1.0, thumb_w, 11.0, lo)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 2.0, thumb_w - 2.0, 8.0, hi)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 9.0, thumb_w - 2.0, 2.0, lo)
             }
 /// Full-width 126x9 seek track with a compact metal thumb.
 pub fn paint_seek(mut c: ui.canvas.Ctx, w: f32, ratio: f64, enabled: bool) {
