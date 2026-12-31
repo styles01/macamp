@@ -176,6 +176,8 @@ pub fn pick_files(mut s: State, orders: std.sync.Channel<Order>) needs { std.sys
 pub fn on_with_picker(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, ui.desktop.Host, sound.Mac } {
     if msg is .PickFiles {
         macamp.pick_files(mut s, orders)
+    } else if msg is .OpenPlaylist {
+        macamp.open_playlist(mut s)
     } else {
         macamp.on(mut s, move msg, mut cmds, orders, told)
     }
@@ -343,6 +345,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.VolDown => macamp.set_volume(mut s, orders, s.volume - 0.05)
         Msg.ToggleTime => s.show_remaining = !s.show_remaining
         Msg.DoubleSize => s.double_size = !s.double_size
+        Msg.OpenPlaylist => {}
         Msg.SavePlaylist => {
             let home = std.sys.home_dir() ?? "/tmp"
             let dir = "${home}/Music"
@@ -671,3 +674,30 @@ pub fn save_config(s: State) needs { std.sys.Env, std.sys.Fs } {
     let _ = try { std.sys.write_text(path, body)? } catch { e => {} }
 }
 
+pub fn open_playlist(mut s: State) needs { std.sys.Fs, ui.desktop.Host, sound.Mac } {
+    let opts = ui.desktop.OpenFileOptions {
+        title: .Some("Open playlist"),
+        prompt: .Some("Open"),
+        can_choose_files: true,
+        can_choose_directories: false,
+        allows_multiple: false,
+        allowed_extensions: ["m3u", "m3u8", "pls"]
+    }
+    let result = try { ui.desktop.open_files(opts)? } catch { e => {
+        macamp.set_error(mut s, "PLAYLIST PICKER UNAVAILABLE")
+        .None
+    } }
+    if result is .Some(paths) {
+        for path in paths {
+            let text = try { std.sys.Fs.read_text("${path}")? } catch { e => {
+                macamp.set_error(mut s, "COULD NOT READ PLAYLIST")
+                ""
+            } }
+            if !text.is_empty() {
+                let list = macamp.parse_m3u(text, macamp.base_of("${path}"))
+                let _ = macamp.replace_playlist(mut s, list)
+            }
+            break
+        }
+    }
+}
