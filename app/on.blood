@@ -362,6 +362,13 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.ReverseList => { s.playlist.reverse(); macamp.sync_playlist(mut s) }
         Msg.RandomList => { s.playlist.randomize(); macamp.sync_playlist(mut s) }
         Msg.ClearList => { s.playlist.clear(); macamp.sync_playlist(mut s) }
+        Msg.Nudge { id, dx, dy } => {
+            match id {
+                WinId.Main => { s.origin_x += dx; s.origin_y += dy }
+                WinId.Eq => { s.eq_x += dx; s.eq_y += dy }
+                WinId.Pl => { s.pl_x += dx; s.pl_y += dy }
+            }
+        }
         Msg.Dock => {
             s.eq_x = s.origin_x
             s.eq_y = s.origin_y - 116.0

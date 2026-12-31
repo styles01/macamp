@@ -34,6 +34,7 @@ namespace macamp
     ReverseList
     RandomList
     ClearList
+    Nudge { id: WinId, dx: f32, dy: f32 }
     Quit
     Show
     WindowFocus { focused: bool }
