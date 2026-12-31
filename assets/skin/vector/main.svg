@@ -34,8 +34,7 @@
 <g id="gauge_icon">
 <ellipse cx="10" cy="7.5" rx="5" ry="3.4" fill="#8d7a3e" stroke="#000000" stroke-width="0.6"/>
 <ellipse cx="10" cy="7.2" rx="4.2" ry="2.5" fill="#e3d091"/>
-<ellipse cx="10" cy="7.4" rx="2.3" ry="1.6" fill="#2e2a22"/>
-<path d="M10 7.4L12.4 5.9" stroke="#f4e7b0" stroke-width="0.8"/>
+<path d="M9.0 4.7H12.1L10.4 6.9H12.5L8.0 10.6L9.4 7.9H7.5Z" fill="#f4e7b0" stroke="#2e2a22" stroke-width="0.45"/>
 </g>
 <rect x="19" y="4" width="95" height="7" fill="#1e1f25" />
 <path d="M19 5.5H114 M19 8.5H114 M161 5.5H242 M161 8.5H242" stroke="#f0dfa0" stroke-width="0.5" opacity="0.35"/>

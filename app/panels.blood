@@ -280,7 +280,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
             v.row("pl_list_row", ui.Box.fixed(275.0, 174.0)) { mut v =>
                 v.spacer("pl_list_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 174.0 })
                 v.col("pl_tracks", ui.Box.fixed(228.0, 174.0)) { mut v =>
-                    v.row("pl_list_top", ui.Box.fixed(228.0, 17.0)) { mut _v => {} }
+                    v.row("pl_list_top", ui.Box.fixed(228.0, 12.0)) { mut _v => {} }
                     if !s.tracks.is_empty() {
                         let first = s.playlist.first_visible()
                         let end = s.playlist.visible_end()
@@ -298,14 +298,14 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
                                 let row_style = v.style(ui.Style.plain()
                                     .with_bg(row_bg)
                                     .with_color(row_ink)
-                                    .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
+                                    .with_font(ui.Font.sized(6.5, ui.FACE_MONO)))
                                 let label = macamp.id3_label("${n}", macamp.file_label("${n}"))
                                 let dur = s.playlist.duration_at(i)
                                 let row_name = "${i + 1u64}. ${label}"
                                 let row_dur = if dur > 0u64 { mmss(dur) } else { "" }
-                                v.row("track_row_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
-                                    v.stack("track_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
-                                        v.canvas("track_bg_${i}", ui.Size { w: 228.0, h: 17.0 }, |mut c, _t| {
+                                v.row("track_row_${i}", ui.Box.fixed(228.0, 12.0)) { mut v =>
+                                    v.stack("track_${i}", ui.Box.fixed(228.0, 12.0)) { mut v =>
+                                        v.canvas("track_bg_${i}", ui.Size { w: 228.0, h: 12.0 }, |mut c, _t| {
                                             macamp.fill(mut c, 0.0, 0.0, 228.0, 17.0, row_bg)
                                         })
                                         let row_text_style = v.style(ui.Style.plain()
@@ -313,10 +313,10 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
                                             .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
                                         let dur_style = v.style(ui.Style.plain()
                                             .with_color(row_ink)
-                                            .with_font(ui.Font.aligned(7.5, ui.FACE_MONO, .Right)))
-                                        v.row("track_line_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
-                                            v.text_box("track_text_${i}", row_name, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 17.0 }, row_text_style)
-                                            v.text_box("track_dur_${i}", row_dur, ui.Sizing.Fixed { pt: 36.0 }, ui.Sizing.Fixed { pt: 17.0 }, dur_style)
+                                            .with_font(ui.Font.aligned(6.0, ui.FACE_MONO, .Right)))
+                                        v.row("track_line_${i}", ui.Box.fixed(228.0, 12.0)) { mut v =>
+                                            v.text_box("track_text_${i}", row_name, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, row_text_style)
+                                            v.text_box("track_dur_${i}", row_dur, ui.Sizing.Fixed { pt: 36.0 }, ui.Sizing.Fixed { pt: 12.0 }, dur_style)
                                         }
                                     }
                                     v.on_input({ move ev =>
