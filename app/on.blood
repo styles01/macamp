@@ -427,8 +427,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         }
         Msg.Dock => {
             s.eq_x = s.origin_x
-            s.eq_y = s.origin_y - 116.0
-            s.pl_x = s.origin_x + 283.0
+            s.eq_y = s.origin_y - s.dock_h
+            s.pl_x = s.origin_x + s.dock_w
             s.pl_y = s.origin_y
         }
         Msg.Quit => { macamp.save_config(s); let _ = orders.try_send(.Quit); cmds.quit() }

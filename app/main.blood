@@ -114,10 +114,12 @@ pub struct State {
     pub entry_error: str = ""
     pub visible: bool = true
     pub headless: bool = false
-    pub origin_x: f32 = 650.0
+    pub origin_x: f32 = 100.0
     pub origin_y: f32 = 585.0
     pub drag_base_x: f32 = 100.0
     pub drag_base_y: f32 = 100.0
+    pub dock_w: f32 = 440.0
+    pub dock_h: f32 = 186.0
     pub eq_x: f32 = 660.0
     pub eq_y: f32 = 664.0
     pub eq_base_x: f32 = 540.0
@@ -317,11 +319,16 @@ pub fn main() -> u8 {
             let last_eq_y = s.eq_y
             let last_pl_x = s.pl_x
             let last_pl_y = s.pl_y
+            let docked = false
             loop {
                 if !main_ready && runner.is_open(WinId.Main) {
                     main_ready = runner.with_window(WinId.Main, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 1u32, "assets/skin/vector/main.svg");
                         let _ = sh.set_ui_scale(2500u64);
+                        let _ = sh.set_panel_origin(s.origin_x, s.origin_y);
+                        let sz = sh.pixel_size()
+                        s.dock_w = sz.w.to_f32() / 2.0
+                        s.dock_h = sz.h.to_f32() / 2.0
                     });
                 }
                 if s.eq_on && !eq_ready && runner.is_open(WinId.Eq) {
@@ -360,6 +367,13 @@ pub fn main() -> u8 {
                         }
                     } },
                 ) { break }
+                if main_ready && eq_ready && pl_ready && !docked {
+                    s.eq_x = s.origin_x
+                    s.eq_y = s.origin_y - s.dock_h
+                    s.pl_x = s.origin_x + s.dock_w
+                    s.pl_y = s.origin_y
+                    docked = true
+                }
                 if s.origin_x != last_x || s.origin_y != last_y {
                     let _ = runner.with_window(WinId.Main, |mut sh| {
                         let _ = sh.set_panel_origin(s.origin_x, s.origin_y);
