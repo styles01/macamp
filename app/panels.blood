@@ -319,9 +319,6 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 v.spacer("pl_action_gap_3", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 macamp.pl_action(mut v, "pl_misc", 22.0, Msg.SortList, true)
                 v.spacer("pl_action_gap_4", ui.Sizing.Fixed { pt: 36.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                if s.duration_ms > 0u64 {
-                    v.text_box("pl_position", macamp.position_of(s), ui.Sizing.Fixed { pt: 92.0 }, ui.Sizing.Fixed { pt: 10.0 }, time_style)
-                }
                 v.spacer("pl_action_gap_5", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 macamp.pl_action(mut v, "pl_opts", 22.0, Msg.Help, true)
                 v.spacer("pl_action_right", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 })
@@ -358,9 +355,6 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                     macamp.hit_button(mut v, "pl_next", 12.0, 10.0, Msg.Next)
                 }
                 v.spacer("pl_transport_gap_5", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 10.0 })
-                if s.duration_ms > 0u64 {
-                    v.text_box("pl_duration", macamp.duration_of(s), ui.Sizing.Fixed { pt: 33.0 }, ui.Sizing.Fixed { pt: 8.0 }, time_style)
-                }
                 v.spacer("pl_transport_right", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 10.0 })
             }
             v.row("pl_footer_bottom", ui.Box.fixed(275.0, 6.0)) { mut _v => {} }
