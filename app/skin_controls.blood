@@ -198,7 +198,8 @@ pub fn draw_readouts(s: State, mut v: ui.View<Msg>) {
         v.text_box("rate", macamp.rate_label(s), ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 10.0 }, value_style)
         v.spacer("rate_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
         v.text_box("rate_unit", "kHz", ui.Sizing.Fixed { pt: 18.0 }, ui.Sizing.Fixed { pt: 10.0 }, label_style)
-        v.spacer("readout_fill", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 10.0 })
+        v.spacer("channel_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
+        v.text_box("channels", if s.channels == 1u64 { "MONO" } else { "STEREO" }, ui.Sizing.Fixed { pt: 38.0 }, ui.Sizing.Fixed { pt: 10.0 }, label_style)
     }
 }
 
