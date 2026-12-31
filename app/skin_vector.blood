@@ -271,7 +271,7 @@ pub fn paint_eq_handles(mut c: ui.canvas.Ctx, s: State) {
 /// Live 6 px playlist scrollbar thumb inside the 8 px groove at x239 y22 h170.
 pub fn paint_pl_scrollbar(mut c: ui.canvas.Ctx, s: State) {
     let max = s.playlist.max_scroll()
-    let thumb_h = 28.0
+    let thumb_h = 18.0
     let ratio = if max <= 0i64 { 0.0 } else { s.playlist.scroll_offset.to_f64() / max.to_f64() }
     let y = 23.0 + (ratio * (168.0 - thumb_h).to_f64()).to_f32()
     let hi = ui.Color.srgb(236u8, 244u8, 248u8, 1.0)
