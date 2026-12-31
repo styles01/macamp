@@ -262,6 +262,17 @@ pub fn paint_eq_handles(mut c: ui.canvas.Ctx, s: State) {
         k += 1u64
     }
     let xs: [f32; 10] = [82.0, 100.0, 118.0, 136.0, 154.0, 172.0, 190.0, 208.0, 226.0, 244.0]
+    let fill_hi = ui.Color.srgb(216u8, 154u8, 38u8, 0.55)
+    let fill_lo = ui.Color.srgb(42u8, 120u8, 48u8, 0.45)
+    let f: u64 = 0u64
+    while f < 10u64 {
+        let db = s.eq[f.to_u32()]
+        let cy = 64.0 - (db / 12.0).to_f32() * 25.0
+        let fx = xs[f.to_u32()]
+        if cy < 64.0 { macamp.vector_fill(mut c, fx + 3.0, cy, 3.0, 64.0 - cy, fill_hi) }
+        else if cy > 64.0 { macamp.vector_fill(mut c, fx + 3.0, 64.0, 3.0, cy - 64.0, fill_lo) }
+        f += 1u64
+    }
     let i: u64 = 0u64
     while i < 11u64 {
         let db = if i == 0u64 { s.preamp } else { s.eq[i - 1u64] }
