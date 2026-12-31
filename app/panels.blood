@@ -131,6 +131,12 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
         text_trim: .Cap
     })
     v.stack("eq_panel", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
+        let eq_content_style = v.style(ui.Style {
+            scale: if s.double_size { 2.0 } else { 1.0 }
+            anchor_x: 0.0
+            anchor_y: 0.0
+        })
+        v.stack("eq_scaled", ui.Box.fixed(275.0, 116.0).with_style(eq_content_style)) { mut v =>
         v.image("eq_skin", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(2u32))
         macamp.panel_titlebar("WINAMP EQUALIZER", Msg.Eq, WinId.Eq, mut v)
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
@@ -200,6 +206,7 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                 macamp.paint_eq_handles(mut c, s)
             })
         }
+        }
     }
 }
 
@@ -223,6 +230,12 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
         text_trim: .Cap
     })
     v.stack("pl_panel", ui.Box.fixed(275.0, 232.0).with_style(overlay)) { mut v =>
+        let pl_content_style = v.style(ui.Style {
+            scale: if s.double_size { 2.0 } else { 1.0 }
+            anchor_x: 0.0
+            anchor_y: 0.0
+        })
+        v.stack("pl_scaled", ui.Box.fixed(275.0, 232.0).with_style(pl_content_style)) { mut v =>
         v.image("pl_skin", ui.Size { w: 275.0, h: 232.0 }, macamp.skin_image(3u32))
         v.row("pl_title_drag", ui.Box.fixed(275.0, 14.0)) { mut v =>
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
@@ -382,6 +395,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 v.spacer("pl_transport_right", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 10.0 })
             }
             v.row("pl_footer_bottom", ui.Box.fixed(275.0, 6.0)) { mut _v => {} }
+        }
         }
     }
 }
