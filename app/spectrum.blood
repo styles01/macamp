@@ -222,3 +222,8 @@ pub fn Spectrum.at(s: Spectrum, band: u64) -> f64 { s.level[band] }
 priv fn spectrum_levels(s: Spectrum) -> [f64; 20] { s.level }
 
 priv fn spectrum_peaks(s: Spectrum) -> [f64; 20] { s.peak }
+
+pub fn Spectrum.peak_at(s: Spectrum, i: u64) -> f64 {
+    if i < 20u64 { s.peak[i] } else { 0.0 }
+}
+

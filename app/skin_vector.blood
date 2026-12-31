@@ -150,6 +150,11 @@ pub fn paint_visualizer(mut c: ui.canvas.Ctx, s: State) {
                 macamp.vector_fill(mut c, x, base, 3.0, 1.0, cap)
             }
             macamp.vector_fill(mut c, x, 0.0, 3.0, base, dim)
+            let peak = std.num.clamp(s.spectrum.peak_at(i), 0.0, 16.0).to_f32()
+            if peak > 1.0 {
+                let py = std.num.clamp(16.0 - peak - 1.0, 0.0, 15.0)
+                macamp.vector_fill(mut c, x, py, 3.0, 1.0, cap)
+            }
             i += 1u64
         }
     }
