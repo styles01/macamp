@@ -234,3 +234,25 @@ pub fn paint_toggle_led(mut c: ui.canvas.Ctx, w: f32, h: f32, active: bool) {
     macamp.vector_fill(mut c, 5.0, 5.0, 3.0, 3.0, socket)
     macamp.vector_fill(mut c, 5.5, 5.5, 2.0, 2.0, ink)
 }
+
+/// Live 9x8 handles over the static EQ troughs. Preamp at x25; ten bands from x82.
+pub fn paint_eq_handles(mut c: ui.canvas.Ctx, s: State) {
+    let hi = ui.Color.srgb(226u8, 236u8, 242u8, 1.0)
+    let lo = ui.Color.srgb(108u8, 120u8, 134u8, 1.0)
+    let face = ui.Color.srgb(189u8, 206u8, 214u8, 1.0)
+    let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    let xs: [f32; 10] = [82.0, 100.0, 118.0, 136.0, 154.0, 172.0, 190.0, 208.0, 226.0, 244.0]
+    let i: u64 = 0u64
+    while i < 11u64 {
+        let db = if i == 0u64 { s.preamp } else { s.eq[i - 1u64] }
+        let center = 64.0 - (db / 12.0).to_f32() * 25.0
+        let y = std.num.clamp(center - 4.0, 39.0, 90.0)
+        let x = if i == 0u64 { 23.0 } else { xs[i - 1u64] }
+        macamp.vector_fill(mut c, x, y + 2.0, 9.0, 2.0, black)
+        macamp.vector_fill(mut c, x, y + 4.0, 9.0, 8.0, face)
+        macamp.vector_fill(mut c, x, y + 4.0, 9.0, 2.0, hi)
+        macamp.vector_fill(mut c, x, y + 10.0, 9.0, 2.0, lo)
+        macamp.vector_fill(mut c, x, y + 12.0, 9.0, 2.0, black)
+        i += 1u64
+    }
+}

@@ -173,6 +173,17 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
         } else {
         v.row("eq_bottom_pad", ui.Box.fixed(275.0, 12.0)) { mut _v => {} }
         }
+        let handle_style = v.style(ui.Style {
+            overlay: true
+            blocks_input: false
+            anchor_x: 0.0
+            anchor_y: 0.0
+        })
+        v.stack("eq_handles_overlay", ui.Box.fixed(275.0, 116.0).with_style(handle_style)) { mut v =>
+            v.canvas("eq_live_handles", ui.Size { w: 275.0, h: 116.0 }, |mut c, _t| {
+                macamp.paint_eq_handles(mut c, s)
+            })
+        }
     }
 }
 
