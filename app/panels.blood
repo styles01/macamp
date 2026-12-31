@@ -245,12 +245,12 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
         v.key(ui.KeyIn.Down, ui.Mods {}, Msg.PlaylistDown)
         v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.PlaylistEnter)
         macamp.panel_titlebar("PLAYLIST", Msg.Pl, WinId.Pl, mut v)
-        v.row("pl_title_gap", ui.Box.fixed(275.0, 4.0)) { mut _v => {} }
+        v.row("pl_title_gap", ui.Box.fixed(275.0, 18.0)) { mut _v => {} }
         v.col("pl_list", ui.Box.fixed(275.0, 174.0)) { mut v =>
             v.row("pl_list_row", ui.Box.fixed(275.0, 174.0)) { mut v =>
                 v.spacer("pl_list_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 174.0 })
                 v.col("pl_tracks", ui.Box.fixed(228.0, 174.0)) { mut v =>
-                    v.row("pl_list_top", ui.Box.fixed(228.0, 3.0)) { mut _v => {} }
+                    v.row("pl_list_top", ui.Box.fixed(228.0, 17.0)) { mut _v => {} }
                     if !s.tracks.is_empty() {
                         let first = s.playlist.first_visible()
                         let end = s.playlist.visible_end()
