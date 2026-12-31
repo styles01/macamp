@@ -76,13 +76,13 @@ pub fn paint_play_state(mut c: ui.canvas.Ctx, s: State) {
     macamp.vector_fill(mut c, 0.0, 2.0, 2.0, 2.0, green)
     macamp.vector_fill(mut c, 0.0, 8.0, 2.0, 2.0, red)
     if s.playing {
+        macamp.vector_fill(mut c, 6.0, 2.0, 2.0, 9.0, green)
+        macamp.vector_fill(mut c, 9.0, 2.0, 2.0, 9.0, green)
+    } else if s.loaded {
         let a = ui.canvas.Pt.new(6.0, 2.0)
         let b = ui.canvas.Pt.new(6.0, 10.0)
         let d = ui.canvas.Pt.new(10.0, 6.5)
         c.tri_solid(a, b, d, green, ui.engine.TRI_SHARP_CA)
-    } else if s.loaded {
-        macamp.vector_fill(mut c, 6.0, 2.0, 2.0, 9.0, green)
-        macamp.vector_fill(mut c, 9.0, 2.0, 2.0, 9.0, green)
     } else {
         let a = ui.canvas.Pt.new(6.0, 2.0)
         let b = ui.canvas.Pt.new(6.0, 10.0)
