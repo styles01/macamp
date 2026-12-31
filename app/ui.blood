@@ -870,6 +870,8 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             v.key(ui.KeyIn.Char { ch: 115u32 }, ui.Mods { cmd: true }, Msg.SavePlaylist)
             v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { cmd: true }, Msg.OpenPlaylist)
             v.key(ui.KeyIn.Char { ch: 97u32 }, ui.Mods { cmd: true }, Msg.SelectAll)
+            v.key(ui.KeyIn.Char { ch: 105u32 }, ui.Mods { cmd: true }, Msg.InvertSelection)
+            v.key(ui.KeyIn.Delete, ui.Mods { cmd: true }, Msg.RemoveSelected)
             v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
             v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.Shade)
             v.key(ui.KeyIn.Char { ch: 100u32 }, ui.Mods {}, Msg.Dock)

@@ -347,6 +347,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.DoubleSize => s.double_size = !s.double_size
         Msg.OpenPlaylist => {}
         Msg.SelectAll => s.playlist.select_all()
+        Msg.InvertSelection => s.playlist.invert_selection()
+        Msg.RemoveSelected => s.playlist.remove_selected()
         Msg.SavePlaylist => {
             let home = std.sys.home_dir() ?? "/tmp"
             let dir = "${home}/Music"

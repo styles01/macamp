@@ -23,6 +23,8 @@ namespace macamp
     DoubleSize
     SavePlaylist
     SelectAll
+    InvertSelection
+    RemoveSelected
     OpenPlaylist
     Eq
     Pl
