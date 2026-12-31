@@ -568,10 +568,10 @@ pub fn help_panel(s: State, mut v: ui.View<Msg>) {
                                 v.text_box("help_text_4", "ADD browse  CMD+P path  DELETE remove", ui.Sizing.Fixed { pt: 269.0 }, ui.Sizing.Fixed { pt: 9.0 }, label)
                             }
                             v.row("help_line_5", ui.Box.fixed(269.0, 9.0)) { mut v =>
-                                v.text_box("help_text_5", "M mute  SHUF/REP  double-click plays", ui.Sizing.Fixed { pt: 269.0 }, ui.Sizing.Fixed { pt: 9.0 }, muted)
+                                v.text_box("help_text_5", "M mute  SHUF/REP  CMD+A all  CMD+I invert", ui.Sizing.Fixed { pt: 269.0 }, ui.Sizing.Fixed { pt: 9.0 }, muted)
                             }
                             v.row("help_line_6", ui.Box.fixed(269.0, 9.0)) { mut v =>
-                                v.text_box("help_text_6", "CMD+W close  CMD+Q quit  ESC dismiss", ui.Sizing.Fixed { pt: 269.0 }, ui.Sizing.Fixed { pt: 9.0 }, label)
+                                v.text_box("help_text_6", "CMD+DEL remove  CMD+S save  CMD+O open", ui.Sizing.Fixed { pt: 269.0 }, ui.Sizing.Fixed { pt: 9.0 }, label)
                             }
                             v.row("help_bottom", ui.Box.fixed(269.0, 1.0)) { mut _v => {} }
                         }
