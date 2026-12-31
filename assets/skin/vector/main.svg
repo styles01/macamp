@@ -441,51 +441,59 @@
 <rect x="244" y="58" width="1" height="11" fill="#f7fdff" opacity="0.55"/>
 <rect x="244" y="68" width="23" height="1" fill="#4a5a6b"/>
 <rect x="266" y="58" width="1" height="11" fill="#4a5a6b"/>
-<g transform="translate(244 58)"><path d="M8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM8 3h1v1h-1zM12 3h1v1h-1zM8 4h1v1h-1zM12 4h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM8 6h1v1h-1zM8 7h1v1h-1zM8 8h1v1h-1zM13 2h1v1h-1zM13 3h1v1h-1zM13 4h1v1h-1zM13 5h1v1h-1zM13 6h1v1h-1zM13 7h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1z" fill="#22222e"/></g>
+<g transform="translate(244 58)"><path transform="translate(8 2) scale(0.8) translate(-8 -2)" d="M8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM8 3h1v1h-1zM12 3h1v1h-1zM8 4h1v1h-1zM12 4h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM8 6h1v1h-1zM8 7h1v1h-1zM8 8h1v1h-1zM13 2h1v1h-1zM13 3h1v1h-1zM13 4h1v1h-1zM13 5h1v1h-1zM13 6h1v1h-1zM13 7h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1z" fill="#22222e"/></g>
 </g>
 <g id="transport">
-<rect x="17" y="90" width="115" height="15" fill="#07070d" opacity="0.42"/>
-<rect x="16" y="88" width="116" height="16" rx="3" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
-<rect x="17" y="88.6" width="114" height="1.6" fill="#f7fdff" opacity="0.72"/>
-<rect x="17" y="102.4" width="114" height="1.0" fill="#5c6f85" opacity="0.55"/>
-<rect x="18" y="90.5" width="112" height="0.5" fill="#ffffff" opacity="0.09"/><rect x="18" y="91.9" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="93.3" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="94.7" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="96.1" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="97.5" width="112" height="0.5" fill="#1b2533" opacity="0.06"/><rect x="18" y="98.9" width="112" height="0.5" fill="#ffffff" opacity="0.09"/><rect x="18" y="100.3" width="112" height="0.5" fill="#ffffff" opacity="0.09"/><rect x="18" y="101.7" width="112" height="0.5" fill="#ffffff" opacity="0.09"/>
-<g stroke="#6f8295" stroke-width="0.7" opacity="0.55"><path d="M39 89V103M62 89V103M85 89V103M108 89V103"/></g>
-<g stroke="#f2fbff" stroke-width="0.35" opacity="0.35"><path d="M39.8 89V103M62.8 89V103M85.8 89V103M108.8 89V103"/></g>
+<rect x="16" y="88" width="21" height="16" fill="#07070d"/>
+<rect x="17" y="89" width="19" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="17" y="89" width="19" height="1" fill="#f7fdff" opacity="0.8"/>
+<rect x="17" y="102" width="19" height="1" fill="#5c6f85" opacity="0.7"/>
+<rect x="39" y="88" width="21" height="16" fill="#07070d"/>
+<rect x="40" y="89" width="19" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="40" y="89" width="19" height="1" fill="#f7fdff" opacity="0.8"/>
+<rect x="40" y="102" width="19" height="1" fill="#5c6f85" opacity="0.7"/>
+<rect x="62" y="88" width="21" height="16" fill="#07070d"/>
+<rect x="63" y="89" width="19" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="63" y="89" width="19" height="1" fill="#f7fdff" opacity="0.8"/>
+<rect x="63" y="102" width="19" height="1" fill="#5c6f85" opacity="0.7"/>
+<rect x="85" y="88" width="21" height="16" fill="#07070d"/>
+<rect x="86" y="89" width="19" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="86" y="89" width="19" height="1" fill="#f7fdff" opacity="0.8"/>
+<rect x="86" y="102" width="19" height="1" fill="#5c6f85" opacity="0.7"/>
+<rect x="108" y="88" width="24" height="16" fill="#07070d"/>
+<rect x="109" y="89" width="22" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="109" y="89" width="22" height="1" fill="#f7fdff" opacity="0.8"/>
+<rect x="109" y="102" width="22" height="1" fill="#5c6f85" opacity="0.7"/>
 <g id="glyph-prev">
 <rect x="23.3" y="91.8" width="1.8" height="8.4" fill="#080e18" opacity="0.36"/>
 <polygon points="32.8 91.8 32.8 100.2 23.8 96" fill="#080e18" opacity="0.36"/>
 <rect x="22.2" y="91" width="2.0" height="10" rx="0.4" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.18"/>
 <polygon points="32 91 32 101 22.8 96" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.22"/>
 <path d="M22.8 91.4V100.6M23.8 96L31 92" fill="none" stroke="#f4fcff" stroke-width="0.3" opacity="0.55"/>
-</g>
-<g id="glyph-play">
+</g><g id="glyph-play">
 <rect x="45.2" y="91.8" width="1.5" height="8.4" fill="#080e18" opacity="0.4"/>
 <polygon points="48.4 91.8 48.4 100.2 56.2 96" fill="#080e18" opacity="0.4"/>
 <rect x="44.1" y="91" width="1.7" height="10" rx="0.35" fill="url(#glyphNavy)" stroke="#cfe0ec" stroke-width="0.16"/>
 <polygon points="47 91 47 101 56.2 96" fill="url(#glyphNavy)" stroke="#cfe0ec" stroke-width="0.24"/>
 <path d="M44.8 91.4V100.6M47.7 91.9L54.8 96" fill="none" stroke="#f7fdff" stroke-width="0.32" opacity="0.55"/>
-</g>
-<g id="glyph-pause">
+</g><g id="glyph-pause">
 <rect x="69.4" y="91.8" width="4.0" height="8.4" rx="0.4" fill="#080e18" opacity="0.4"/>
 <rect x="76.0" y="91.8" width="4.0" height="8.4" rx="0.4" fill="#080e18" opacity="0.4"/>
 <rect x="68.6" y="91" width="4.3" height="10" rx="0.5" fill="url(#glyphPause)" stroke="#c4d7e6" stroke-width="0.18"/>
 <rect x="75.2" y="91" width="4.3" height="10" rx="0.5" fill="url(#glyphPause)" stroke="#c4d7e6" stroke-width="0.18"/>
 <rect x="69.3" y="91.5" width="3.1" height="0.8" fill="#f7fdff" opacity="0.6"/>
 <rect x="75.9" y="91.5" width="3.1" height="0.8" fill="#f7fdff" opacity="0.6"/>
-</g>
-<g id="glyph-stop">
+</g><g id="glyph-stop">
 <rect x="92.4" y="91.8" width="9.6" height="8.4" rx="0.7" fill="#080e18" opacity="0.4"/>
 <rect x="91.5" y="91" width="10" height="10" rx="1.0" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.18"/>
 <rect x="92.2" y="91.6" width="8.6" height="0.9" rx="0.4" fill="#f7fdff" opacity="0.45"/>
-</g>
-<g id="glyph-next">
+</g><g id="glyph-next">
 <polygon points="113.1 91.8 121.4 96 113.1 100.2" fill="#080e18" opacity="0.36"/>
 <rect x="122.6" y="91.8" width="1.6" height="8.4" fill="#080e18" opacity="0.36"/>
 <polygon points="112.6 91 112.6 101 121.6 96" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.22"/>
 <rect x="121.9" y="91" width="2.0" height="10" rx="0.4" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.18"/>
 <path d="M113.4 91.4L120.6 96M122.7 91.4V100.6" fill="none" stroke="#f4fcff" stroke-width="0.3" opacity="0.55"/>
-</g>
-</g>
+</g></g>
 <g id="shuffle-repeat">
 <rect x="163" y="89" width="48" height="15" fill="#07070d"/>
 <rect x="164" y="90" width="46" height="13" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.5"/>
@@ -493,7 +501,7 @@
 <rect x="164" y="90" width="1" height="13" fill="#f7fdff" opacity="0.5"/>
 <rect x="164" y="102" width="46" height="1" fill="#4a5a6b"/>
 <rect x="209" y="90" width="1" height="13" fill="#4a5a6b"/>
-<path d="M175 93h1v1h-1zM176 93h1v1h-1zM177 93h1v1h-1zM178 93h1v1h-1zM174 94h1v1h-1zM174 95h1v1h-1zM175 96h1v1h-1zM176 96h1v1h-1zM177 96h1v1h-1zM178 97h1v1h-1zM178 98h1v1h-1zM174 99h1v1h-1zM175 99h1v1h-1zM176 99h1v1h-1zM177 99h1v1h-1zM179 93h1v1h-1zM183 93h1v1h-1zM179 94h1v1h-1zM183 94h1v1h-1zM179 95h1v1h-1zM183 95h1v1h-1zM179 96h1v1h-1zM180 96h1v1h-1zM181 96h1v1h-1zM182 96h1v1h-1zM183 96h1v1h-1zM179 97h1v1h-1zM183 97h1v1h-1zM179 98h1v1h-1zM183 98h1v1h-1zM179 99h1v1h-1zM183 99h1v1h-1zM184 93h1v1h-1zM188 93h1v1h-1zM184 94h1v1h-1zM188 94h1v1h-1zM184 95h1v1h-1zM188 95h1v1h-1zM184 96h1v1h-1zM188 96h1v1h-1zM184 97h1v1h-1zM188 97h1v1h-1zM184 98h1v1h-1zM188 98h1v1h-1zM185 99h1v1h-1zM186 99h1v1h-1zM187 99h1v1h-1zM189 93h1v1h-1zM190 93h1v1h-1zM191 93h1v1h-1zM192 93h1v1h-1zM193 93h1v1h-1zM189 94h1v1h-1zM189 95h1v1h-1zM189 96h1v1h-1zM190 96h1v1h-1zM191 96h1v1h-1zM192 96h1v1h-1zM189 97h1v1h-1zM189 98h1v1h-1zM189 99h1v1h-1zM194 93h1v1h-1zM195 93h1v1h-1zM196 93h1v1h-1zM197 93h1v1h-1zM198 93h1v1h-1zM194 94h1v1h-1zM194 95h1v1h-1zM194 96h1v1h-1zM195 96h1v1h-1zM196 96h1v1h-1zM197 96h1v1h-1zM194 97h1v1h-1zM194 98h1v1h-1zM194 99h1v1h-1zM199 93h1v1h-1zM199 94h1v1h-1zM199 95h1v1h-1zM199 96h1v1h-1zM199 97h1v1h-1zM199 98h1v1h-1zM199 99h1v1h-1zM200 99h1v1h-1zM201 99h1v1h-1zM202 99h1v1h-1zM203 99h1v1h-1zM204 93h1v1h-1zM205 93h1v1h-1zM206 93h1v1h-1zM207 93h1v1h-1zM208 93h1v1h-1zM204 94h1v1h-1zM204 95h1v1h-1zM204 96h1v1h-1zM205 96h1v1h-1zM206 96h1v1h-1zM207 96h1v1h-1zM204 97h1v1h-1zM204 98h1v1h-1zM204 99h1v1h-1zM205 99h1v1h-1zM206 99h1v1h-1zM207 99h1v1h-1zM208 99h1v1h-1z" fill="#22222e"/>
+<path transform="translate(174 93) scale(0.8) translate(-174 -93)" d="M175 93h1v1h-1zM176 93h1v1h-1zM177 93h1v1h-1zM178 93h1v1h-1zM174 94h1v1h-1zM174 95h1v1h-1zM175 96h1v1h-1zM176 96h1v1h-1zM177 96h1v1h-1zM178 97h1v1h-1zM178 98h1v1h-1zM174 99h1v1h-1zM175 99h1v1h-1zM176 99h1v1h-1zM177 99h1v1h-1zM179 93h1v1h-1zM183 93h1v1h-1zM179 94h1v1h-1zM183 94h1v1h-1zM179 95h1v1h-1zM183 95h1v1h-1zM179 96h1v1h-1zM180 96h1v1h-1zM181 96h1v1h-1zM182 96h1v1h-1zM183 96h1v1h-1zM179 97h1v1h-1zM183 97h1v1h-1zM179 98h1v1h-1zM183 98h1v1h-1zM179 99h1v1h-1zM183 99h1v1h-1zM184 93h1v1h-1zM188 93h1v1h-1zM184 94h1v1h-1zM188 94h1v1h-1zM184 95h1v1h-1zM188 95h1v1h-1zM184 96h1v1h-1zM188 96h1v1h-1zM184 97h1v1h-1zM188 97h1v1h-1zM184 98h1v1h-1zM188 98h1v1h-1zM185 99h1v1h-1zM186 99h1v1h-1zM187 99h1v1h-1zM189 93h1v1h-1zM190 93h1v1h-1zM191 93h1v1h-1zM192 93h1v1h-1zM193 93h1v1h-1zM189 94h1v1h-1zM189 95h1v1h-1zM189 96h1v1h-1zM190 96h1v1h-1zM191 96h1v1h-1zM192 96h1v1h-1zM189 97h1v1h-1zM189 98h1v1h-1zM189 99h1v1h-1zM194 93h1v1h-1zM195 93h1v1h-1zM196 93h1v1h-1zM197 93h1v1h-1zM198 93h1v1h-1zM194 94h1v1h-1zM194 95h1v1h-1zM194 96h1v1h-1zM195 96h1v1h-1zM196 96h1v1h-1zM197 96h1v1h-1zM194 97h1v1h-1zM194 98h1v1h-1zM194 99h1v1h-1zM199 93h1v1h-1zM199 94h1v1h-1zM199 95h1v1h-1zM199 96h1v1h-1zM199 97h1v1h-1zM199 98h1v1h-1zM199 99h1v1h-1zM200 99h1v1h-1zM201 99h1v1h-1zM202 99h1v1h-1zM203 99h1v1h-1zM204 93h1v1h-1zM205 93h1v1h-1zM206 93h1v1h-1zM207 93h1v1h-1zM208 93h1v1h-1zM204 94h1v1h-1zM204 95h1v1h-1zM204 96h1v1h-1zM205 96h1v1h-1zM206 96h1v1h-1zM207 96h1v1h-1zM204 97h1v1h-1zM204 98h1v1h-1zM204 99h1v1h-1zM205 99h1v1h-1zM206 99h1v1h-1zM207 99h1v1h-1zM208 99h1v1h-1z" fill="#22222e"/>
 <rect x="212" y="88" width="31" height="16" fill="#07070d"/>
 <rect x="213" y="89" width="29" height="14" fill="url(#buttonFace)" stroke="#4a5a6b" stroke-width="0.5"/>
 <rect x="213" y="89" width="29" height="1" fill="#f7fdff" opacity="0.8"/>
