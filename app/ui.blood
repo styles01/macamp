@@ -516,52 +516,44 @@ priv fn volume_of(s: State) -> str {
 /// Shared classic button: a painted bevel underneath a transparent hit target.
 pub fn classic_button(mut v: ui.View<Msg>, key: str, label: str, width: f32, height: f32, active: bool, msg: Msg) {
     let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
-    let ink = if active { ui.Color.srgb(28u8, 107u8, 53u8, 1.0) }
-        else { ui.Color.srgb(65u8, 75u8, 82u8, 1.0) }
+    let face = if active { ui.Color.srgb(160u8, 190u8, 170u8, 1.0) } else { ui.Color.srgb(189u8, 206u8, 214u8, 1.0) }
+    let ink = ui.Color.srgb(47u8, 55u8, 77u8, 1.0)
+    let border = ui.Color.srgb(74u8, 90u8, 107u8, 1.0)
     let style = v.style(ui.Style {
-        bg: .Some(clear)
-        border_w: 0.0
-        border: .Some(clear)
-        hover_bg: .Some(ui.Color.srgb(238u8, 240u8, 242u8, 0.16))
-        pressed_bg: .Some(ui.Color.srgb(75u8, 85u8, 94u8, 0.24))
-        hover_border: .Some(clear)
-        pressed_border: .Some(clear)
+        bg: .Some(face)
+        border_w: 1.0
+        border: .Some(border)
+        hover_bg: .Some(ui.Color.srgb(222u8, 232u8, 238u8, 1.0))
+        pressed_bg: .Some(ui.Color.srgb(150u8, 165u8, 180u8, 1.0))
+        hover_border: .Some(border)
+        pressed_border: .Some(border)
         corners: .Sharp
-        pad: ui.Insets.all(1.0)
+        pad: ui.Insets.all(0.0)
         color: .Some(ink)
         hover_color: .Some(ink)
         pressed_color: .Some(ink)
-        font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Center)
+        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
         opacity: 1.0
     })
-    v.stack(key, ui.Box.fixed(width, height)) { mut v =>
-        v.canvas("${key}_metal", ui.Size { w: width, h: height }, |mut c, _t| {
-            macamp.paint_classic_button(mut c, width, height, active)
-        })
-        v.button_box("${key}_hit", label, ui.Sizing.Fixed { pt: width }, ui.Sizing.Fixed { pt: height }, style, msg.clone())
-    }
+    v.button_box(key, label, ui.Sizing.Fixed { pt: width }, ui.Sizing.Fixed { pt: height }, style, msg.clone())
 }
 
 pub fn disabled_button(mut v: ui.View<Msg>, key: str, label: str, width: f32, height: f32, _style: ui.StyleId) {
-    let dim = ui.Color.srgb(75u8, 85u8, 94u8, 1.0)
+    let dim = ui.Color.srgb(100u8, 110u8, 122u8, 1.0)
+    let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
     let style = v.style(ui.Style {
-        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0))
-        border_w: 0.0
-        border: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0))
+        bg: .Some(ui.Color.srgb(175u8, 185u8, 198u8, 1.0))
+        border_w: 1.0
+        border: .Some(dim)
         corners: .Sharp
-        pad: ui.Insets.all(1.0)
+        pad: ui.Insets.all(0.0)
         color: .Some(dim)
-        font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Center)
+        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
         opacity: 1.0
     })
-    v.stack(key, ui.Box.fixed(width, height)) { mut v =>
-        v.canvas("${key}_metal", ui.Size { w: width, h: height }, |mut c, _t| {
-            macamp.paint_classic_button(mut c, width, height, false)
-        })
-        v.text_box("${key}_label", label, ui.Sizing.Fixed { pt: width }, ui.Sizing.Fixed { pt: height }, style)
-    }
+    v.text_box(key, label, ui.Sizing.Fixed { pt: width }, ui.Sizing.Fixed { pt: height }, style)
 }
 
 priv fn classic_titlebar(_s: State, mut v: ui.View<Msg>) {

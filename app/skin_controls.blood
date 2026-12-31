@@ -40,7 +40,7 @@ pub fn passive_hit(mut v: ui.View<Msg>, key: str, w: f32, h: f32) {
 pub fn vector_toggle(mut v: ui.View<Msg>, key: str, w: f32, h: f32, active: bool, move msg: Msg) {
     let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
     let style = v.style(ui.Style {
-        bg: .Some(clear)
+        bg: if active { .Some(ui.Color.srgb(0u8, 140u8, 40u8, 0.20)) } else { .Some(clear) }
         border_w: 0.0
         border: .Some(clear)
         hover_bg: .Some(ui.Color.srgb(238u8, 240u8, 242u8, 0.16))
@@ -53,11 +53,7 @@ pub fn vector_toggle(mut v: ui.View<Msg>, key: str, w: f32, h: f32, active: bool
     })
     v.stack(key, ui.Box.fixed(w, h).with_style(style)) { mut v =>
         v.on_click(move msg)
-        if key == "shuf" || key == "rep" {
-            v.canvas("${key}_led", ui.Size { w: w, h: h }, |mut c, _t| {
-                macamp.paint_toggle_led(mut c, w, h, active)
-            })
-        }
+
     }
 }
 
