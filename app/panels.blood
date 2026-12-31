@@ -301,11 +301,8 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                     .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
                                 let label = macamp.file_label("${n}")
                                 let dur = s.playlist.duration_at(i)
-                                let row_label = if dur > 0u64 {
-                                    "${i + 1u64}. ${label}  ${mmss(dur)}"
-                                } else {
-                                    "${i + 1u64}. ${label}"
-                                }
+                                let row_name = "${i + 1u64}. ${label}"
+                                let row_dur = if dur > 0u64 { mmss(dur) } else { "" }
                                 v.row("track_row_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
                                     v.stack("track_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
                                         v.canvas("track_bg_${i}", ui.Size { w: 228.0, h: 17.0 }, |mut c, _t| {
@@ -314,7 +311,13 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                         let row_text_style = v.style(ui.Style.plain()
                                             .with_color(row_ink)
                                             .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
-                                        v.text_box("track_text_${i}", row_label, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 17.0 }, row_text_style)
+                                        let dur_style = v.style(ui.Style.plain()
+                                            .with_color(row_ink)
+                                            .with_font(ui.Font.aligned(7.5, ui.FACE_MONO, .Right)))
+                                        v.row("track_line_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
+                                            v.text_box("track_text_${i}", row_name, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 17.0 }, row_text_style)
+                                            v.text_box("track_dur_${i}", row_dur, ui.Sizing.Fixed { pt: 36.0 }, ui.Sizing.Fixed { pt: 17.0 }, dur_style)
+                                        }
                                     }
                                     v.on_input({ move ev =>
                                         match ev.kind {
