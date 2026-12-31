@@ -509,7 +509,10 @@
 <rect x="165" y="93" width="2" height="2" fill="#00d600"/>
 <rect x="215" y="93" width="2" height="2" fill="#00d600"/>
 
-<g id="rep_icon" fill="none" stroke="#22222e" stroke-width="1.2" stroke-linejoin="miter"><path d="M221 96H231L228.5 93.5M231 96L228.5 98.5"/><path d="M235 94H225L227.5 91.5M225 94L227.5 96.5"/></g>
+<g id="rep_icon" fill="none" stroke="#22222e" stroke-width="1.1" stroke-linecap="square" stroke-linejoin="miter">
+<path d="M221 93H232M229.5 90.5L232 93L229.5 95.5"/>
+<path d="M232 97H221M223.5 94.5L221 97L223.5 99.5"/>
+</g>
 </g>
 
 <g id="bolt">
