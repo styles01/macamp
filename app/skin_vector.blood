@@ -201,7 +201,7 @@ pub fn paint_seek(mut c: ui.canvas.Ctx, w: f32, ratio: f64, enabled: bool) {
     macamp.vector_fill(mut c, w - 1.0, 1.0, 1.0, 8.0, gold_lo)
     macamp.vector_fill(mut c, 1.0, 1.0, w - 2.0, 1.0, shadow)
     macamp.vector_fill(mut c, 1.0, 8.0, w - 2.0, 1.0, groove_hi)
-    let fill_w = 2.0 + w - 4.0 * clamped.to_f32()
+    let fill_w = if clamped <= 0.0 { 2.0 } else { 2.0 + (w - 4.0) * clamped.to_f32() }
     let i: u64 = 0u64
     while i < 5u64 {
         let t = i.to_f32() / 5.0
