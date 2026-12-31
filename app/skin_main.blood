@@ -3,7 +3,7 @@ namespace macamp
 /// Vector SVG background plus live controls at the measured Winamp zones.
 pub fn draw_main(s: State, mut v: ui.View<Msg>) {
     let root_style = v.style(ui.Style {
-        scale: if s.double_size { 2.0 } else { 1.0 }
+        scale: macamp.view_scale(s)
         anchor_x: 0.0
         anchor_y: 0.0
     })
@@ -49,6 +49,23 @@ priv fn draw_display(s: State, mut v: ui.View<Msg>) {
                 v.row("right_bottom", ui.Box.fixed(126.0, 2.0)) { mut _v => {} }
             }
             v.spacer("display_right", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 49.0 })
+        }
+        let grip_style = v.style(ui.Style {
+            overlay: true
+            anchor_x: 0.0
+            anchor_y: 1.0
+        })
+        v.stack("resize_grip", ui.Box.fixed(14.0, 14.0).with_style(grip_style)) { mut v =>
+            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                if ev.kind is .Cancel { .None }
+                else { .Some(Msg.Resize { factor: s.resize_scale.to_f64() + (ev.dx + ev.dy).to_f64() / 550.0 }) }
+            })
+            v.canvas("resize_grip_gfx", ui.Size { w: 14.0, h: 14.0 }, |mut c, _t| {
+                let ink = ui.Color.srgb(190u8, 200u8, 208u8, 0.7)
+                let st = ui.canvas.StrokeStyle.plain(ink)
+                c.line(ui.canvas.Pt.new(3.0, 12.0), ui.canvas.Pt.new(12.0, 3.0), st)
+                c.line(ui.canvas.Pt.new(7.0, 12.0), ui.canvas.Pt.new(12.0, 7.0), st)
+            })
         }
     }
 }

@@ -21,6 +21,7 @@ namespace macamp
     Mute
     ToggleTime
     DoubleSize
+    Resize { factor: f64 }
     SavePlaylist
     SelectAll
     InvertSelection
@@ -71,6 +72,10 @@ namespace macamp
     Tick
 }
 
+pub fn view_scale(s: State) -> f32 {
+    if s.double_size { 2.0 } else { s.resize_scale }
+}
+
 pub struct State {
     /// Authoritative playlist state. The tracks/ix/shuffle/repeat fields below
     /// are UI snapshots kept in sync for the existing panels.
@@ -88,6 +93,7 @@ pub struct State {
     pub duration_ms: u64 = 0
     pub show_remaining: bool = false
     pub double_size: bool = false
+    pub resize_scale: f32 = 1.0
     pub kbps: u64 = 0
     pub rate: u64 = 0
     /// Source channel count reported by the decoder; zero means unknown/unloaded.
@@ -228,7 +234,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if !s.headless || (!s.eq_on && !s.pl_on) {
         sh.window_with(WinId.Main, "MacAMP", ui.app.WindowSpec {
             kind: .OverlayHud {
-                size: ui.app.Size { w: if s.double_size { 550.0 } else { 275.0 }, h: if s.shade { 14.0 } else if s.double_size { 232.0 } else { 116.0 } }
+                size: ui.app.Size { w: 275.0 * macamp.view_scale(s), h: if s.shade { 14.0 } else { 116.0 * macamp.view_scale(s) } }
                 origin: .None
                 level: ui.WindowLevel.Status
                 close: .Hide
