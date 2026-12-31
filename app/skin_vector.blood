@@ -143,26 +143,30 @@ pub fn paint_visualizer(mut c: ui.canvas.Ctx, s: State) {
 
 /// Metal slider with an 11x8 thumb, matching the classic volume/balance zones.
 pub fn paint_slider(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, ink: ui.Color, enabled: bool) {
-    let groove = ui.Color.srgb(12u8, 12u8, 21u8, 1.0)
-    let groove_hi = ui.Color.srgb(96u8, 102u8, 124u8, 1.0)
-    let hi = ui.Color.srgb(228u8, 238u8, 244u8, 1.0)
-    let lo = ui.Color.srgb(94u8, 107u8, 121u8, 1.0)
-    let shadow = ui.Color.srgb(0u8, 0u8, 0u8, 0.5)
+    let groove = ui.Color.srgb(8u8, 8u8, 16u8, 1.0)
+    let groove_hi = ui.Color.srgb(92u8, 98u8, 118u8, 1.0)
+    let hi = ui.Color.srgb(232u8, 242u8, 248u8, 1.0)
+    let lo = ui.Color.srgb(92u8, 105u8, 120u8, 1.0)
+    let shadow = ui.Color.srgb(0u8, 0u8, 0u8, 0.55)
     let clamped = std.num.clamp(level, 0.0, 1.0)
     macamp.vector_fill(mut c, 0.0, 0.0, w, h, ui.Color.srgb(56u8, 56u8, 89u8, 1.0))
-    let gy = h / 2.0 - 2.0
-    macamp.vector_fill(mut c, 0.0, gy, w, 4.0, groove)
-    macamp.vector_fill(mut c, 2.0, gy + 1.0, (w - 4.0) * clamped.to_f32(), 2.0, if enabled { ink } else { lo })
-    macamp.vector_fill(mut c, 0.0, gy + 3.0, w, 1.0, groove_hi)
-    let scaled = std.num.clamp(level * 0.945, 0.0, 1.0)
-    let thumb_x = 2.0 + (w - 12.0) * scaled.to_f32()
-    macamp.vector_fill(mut c, thumb_x + 1.0, 3.0, 9.0, 8.0, shadow)
-    macamp.vector_fill(mut c, thumb_x, 2.0, 9.0, 8.0, lo)
-    macamp.vector_fill(mut c, thumb_x + 1.0, 3.0, 7.0, 5.0, hi)
-    macamp.vector_fill(mut c, thumb_x + 1.0, 7.0, 7.0, 2.0, lo)
-    macamp.vector_fill(mut c, thumb_x + 4.0, 4.0, 1.0, 4.0, ui.Color.srgb(28u8, 30u8, 42u8, 1.0))
+    macamp.vector_fill(mut c, 0.0, 2.0, w, 9.0, groove)
+    macamp.vector_fill(mut c, 0.0, 2.0, w, 1.0, ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
+    macamp.vector_fill(mut c, 0.0, 10.0, w, 1.0, groove_hi)
+    let fill_w = 1.0 + (w - 4.0) * clamped.to_f32()
+    macamp.vector_fill(mut c, 1.0, 3.0, fill_w, 7.0, if enabled { ink } else { lo })
+    macamp.vector_fill(mut c, 1.0, 3.0, fill_w, 1.0, ui.Color.mix_srgb(ink, hi, 0.45))
+    macamp.vector_fill(mut c, 1.0, 9.0, fill_w, 1.0, ui.Color.mix_srgb(ink, groove, 0.45))
+    let thumb_w = 13.0
+    let thumb_x = 1.0 + (w - thumb_w - 2.0) * clamped.to_f32()
+    macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w, 15.0, shadow)
+    macamp.vector_fill(mut c, thumb_x, 0.0, thumb_w, h, lo)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w - 2.0, h - 2.0, hi)
+    macamp.vector_fill(mut c, thumb_x + 1.0, h - 3.0, thumb_w - 2.0, 2.0, lo)
+    macamp.vector_fill(mut c, thumb_x + 3.0, 3.0, 1.0, h - 6.0, ui.Color.srgb(40u8, 44u8, 58u8, 1.0))
+    macamp.vector_fill(mut c, thumb_x + 6.0, 3.0, 1.0, h - 6.0, ui.Color.srgb(40u8, 44u8, 58u8, 1.0))
+    macamp.vector_fill(mut c, thumb_x + 9.0, 3.0, 1.0, h - 6.0, ui.Color.srgb(40u8, 44u8, 58u8, 1.0))
 }
-
 /// Full-width 126x9 seek track with a compact metal thumb.
 pub fn paint_seek(mut c: ui.canvas.Ctx, ratio: f64, enabled: bool) {
     let groove = ui.Color.srgb(10u8, 10u8, 18u8, 1.0)

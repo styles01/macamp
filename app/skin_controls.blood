@@ -140,7 +140,7 @@ pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
     let red = ui.Color.srgb(255u8, 26u8, 26u8, 1.0)
     let marquee_style = v.style(ui.Style {
         color: .Some(green)
-        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(6.5, ui.FACE_MONO, .Left)
         text_trim: .Cap
     })
     let error_style = v.style(ui.Style {
@@ -177,12 +177,12 @@ pub fn draw_readouts(s: State, mut v: ui.View<Msg>) {
     let dim = ui.Color.srgb(84u8, 105u8, 96u8, 1.0)
     let value_style = v.style(ui.Style {
         color: .Some(green)
-        font: ui.Font.aligned(8.0, ui.FACE_MONO, .Right)
+        font: ui.Font.aligned(6.5, ui.FACE_MONO, .Right)
         text_trim: .Cap
     })
     let label_style = v.style(ui.Style {
         color: .Some(dim)
-        font: ui.Font.aligned(6.0, ui.FACE_MONO, .Left)
+        font: ui.Font.aligned(5.2, ui.FACE_MONO, .Left)
         text_trim: .Cap
     })
     v.row("readouts", ui.Box.fixed(126.0, 10.0)) { mut v =>
