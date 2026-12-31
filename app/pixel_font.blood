@@ -1,0 +1,82 @@
+namespace macamp
+
+/// 5x7 pixel glyphs for the main display and playlist chrome.
+pub fn pixel_glyph(ch: u32) -> u64 {
+    match ch {
+        32u32 => 0x000000000u64
+        65u32 => 0x11ce57ff1u64
+        66u32 => 0x7b7bf6f7eu64
+        67u32 => 0x3b7bc6f6eu64
+        68u32 => 0x7b7bdef7eu64
+        69u32 => 0x7b18f631fu64
+        70u32 => 0x7f18fe318u64
+        71u32 => 0x33def6b4eu64
+        72u32 => 0x6f7bfef7bu64
+        73u32 => 0x7ffffffffu64
+        74u32 => 0x1ce73dadeu64
+        75u32 => 0x6fdef6b5bu64
+        76u32 => 0x6318c631eu64
+        77u32 => 0x7ffffffffu64
+        78u32 => 0x6fffffffbu64
+        79u32 => 0x335ad6b4cu64
+        80u32 => 0x7b5af6318u64
+        81u32 => 0x3b5af7bceu64
+        82u32 => 0x7b7bf6b5bu64
+        83u32 => 0x3b5a76b4eu64
+        84u32 => 0x798c6318cu64
+        85u32 => 0x6f7bdef6eu64
+        86u32 => 0x4f5a539ccu64
+        87u32 => 0x779cf294au64
+        88u32 => 0x69ce639dbu64
+        89u32 => 0x6dce61084u64
+        90u32 => 0x78c66631eu64
+        48u32 => 0x3bffbffeeu64
+        49u32 => 0x1fff18c63u64
+        50u32 => 0x3bff3211fu64
+        51u32 => 0x3bde77feeu64
+        52u32 => 0x19cef7fe6u64
+        53u32 => 0x3f18f7feeu64
+        54u32 => 0x3bfff7feeu64
+        55u32 => 0x7cc672108u64
+        56u32 => 0x3bff77ffeu64
+        57u32 => 0x7bfffffeeu64
+        47u32 => 0x1ce7fe318u64
+        46u32 => 0x7ffffffffu64
+        45u32 => 0x739ce739cu64
+        58u32 => 0x1ce0000e7u64
+        40u32 => 0x139ce7384u64
+        41u32 => 0x60e739cf8u64
+        91u32 => 0x739ce739cu64
+        93u32 => 0x7ce739cffu64
+        95u32 => 0x7ffffffffu64
+        _ => 0u64
+    }
+}
+
+pub fn pixel_text_width(text: str, scale: f32) -> f32 {
+    text.len().to_f32() * 6.0 * scale
+}
+
+/// Draw hard-edged pixel text. Adjacent 1px cells make it read like the skin font.
+pub fn paint_pixel_text(mut c: ui.canvas.Ctx, x0: f32, y0: f32, text: str, ink: ui.Color, scale: f32) {
+    let x = x0
+    for ch: u32 in text.chars() {
+        let g = if ch >= 97u32 && ch <= 122u32 { ch - 32u32 } else { ch }
+        let bits = macamp.pixel_glyph(g)
+        if g != 32u32 {
+            let r: u64 = 0u64
+            while r < 7u64 {
+                let col: u64 = 0u64
+                while col < 5u64 {
+                    let bit = (bits >> (34u64 - (r * 5u64 + col))) & 1u64
+                    if bit == 1u64 {
+                        macamp.vector_fill(mut c, x + col.to_f32() * scale, y0 + r.to_f32() * scale, scale, scale, ink)
+                    }
+                    col += 1u64
+                }
+                r += 1u64
+            }
+        }
+        x += 6.0 * scale
+    }
+}

@@ -1,6 +1,6 @@
 namespace macamp
 
-priv fn vector_fill(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+pub fn vector_fill(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
     if w <= 0.0 || h <= 0.0 { return }
     let a = ui.canvas.Pt.new(x, y)
     let b = ui.canvas.Pt.new(x + w, y)
