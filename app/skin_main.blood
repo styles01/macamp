@@ -55,17 +55,18 @@ priv fn draw_display(s: State, mut v: ui.View<Msg>) {
             anchor_x: 0.0
             anchor_y: 1.0
         })
+        v.row("resize_row", ui.Box.fixed(275.0, 14.0)) { mut v =>
+        v.spacer("resize_spacer", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 })
         v.stack("resize_grip", ui.Box.fixed(14.0, 14.0).with_style(grip_style)) { mut v =>
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
                 else { .Some(Msg.Resize { factor: s.resize_scale.to_f64() + (ev.dx + ev.dy).to_f64() / 550.0 }) }
             })
             v.canvas("resize_grip_gfx", ui.Size { w: 14.0, h: 14.0 }, |mut c, _t| {
-                let ink = ui.Color.srgb(190u8, 200u8, 208u8, 0.7)
-                let st = ui.canvas.StrokeStyle.plain(ink)
-                c.line(ui.canvas.Pt.new(3.0, 12.0), ui.canvas.Pt.new(12.0, 3.0), st)
-                c.line(ui.canvas.Pt.new(7.0, 12.0), ui.canvas.Pt.new(12.0, 7.0), st)
+                let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+                macamp.fill(mut c, 0.0, 0.0, 14.0, 14.0, clear)
             })
+        }
         }
     }
 }
