@@ -235,6 +235,12 @@ pub fn Playlist.set_duration(mut p: Playlist, i: u64, ms: u64) {
     if i < p.durations.len() { p.durations[i] = ms }
 }
 
+pub fn Playlist.total_ms(p: Playlist) -> u64 {
+    let sum: u64 = 0u64
+    for ms in p.durations { sum += ms }
+    sum
+}
+
 pub fn Playlist.remove(mut p: Playlist, i: u64) {
     if i < p.tracks.len() {
         let _ = p.tracks.try_remove(i)
