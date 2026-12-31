@@ -220,13 +220,19 @@ pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
         opacity: 1.0
     })
     v.row("sliders", ui.Box.fixed(126.0, 13.0)) { mut v =>
-        v.stack("volume", ui.Box.fixed(48.0, 13.0).with_style(slider_style)) { mut v =>
+        v.stack("mute", ui.Box.fixed(10.0, 13.0).with_style(slider_style)) { mut v =>
+            v.on_click(Msg.Mute)
+            v.canvas("mute_icon", ui.Size { w: 10.0, h: 13.0 }, |mut c, _t| {
+                macamp.paint_mute(mut c, s.muted)
+            })
+        }
+        v.stack("volume", ui.Box.fixed(38.0, 13.0).with_style(slider_style)) { mut v =>
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
                 else { .Some(Msg.Volume { v: macamp.thumb_ratio(ev, 14.0).to_f64() }) }
             })
-            v.canvas("volume_track", ui.Size { w: 48.0, h: 13.0 }, |mut c, _t| {
-                macamp.paint_slider(mut c, 48.0, 13.0, s.volume, volume_ink, !s.muted)
+            v.canvas("volume_track", ui.Size { w: 38.0, h: 13.0 }, |mut c, _t| {
+                macamp.paint_slider(mut c, 38.0, 13.0, s.volume, volume_ink, !s.muted)
             })
         }
         v.on_input({ move ev =>
