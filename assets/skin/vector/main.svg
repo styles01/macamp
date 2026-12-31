@@ -493,6 +493,14 @@
 <rect x="121.9" y="91" width="2.0" height="10" rx="0.4" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.18"/>
 <path d="M113.4 91.4L120.6 96M122.7 91.4V100.6" fill="none" stroke="#f4fcff" stroke-width="0.3" opacity="0.55"/>
 </g></g>
+<g id="eject_face">
+<rect x="136" y="88" width="22" height="16" fill="#07070d"/>
+<rect x="137" y="89" width="20" height="14" rx="1" fill="url(#buttonFace)" stroke="#7f91a3" stroke-width="0.5"/>
+<rect x="137" y="89" width="20" height="1" fill="#f7fdff" opacity="0.8"/>
+<rect x="137" y="102" width="20" height="1" fill="#5c6f85" opacity="0.7"/>
+<polygon points="147 91 142 96 152 96" fill="#1b2b40"/>
+<rect x="142" y="98" width="10" height="2" fill="#1b2b40"/>
+</g>
 <g id="shuffle-repeat">
 <rect x="163" y="89" width="48" height="15" fill="#07070d"/>
 <rect x="164" y="90" width="46" height="13" fill="url(#buttonFace)" stroke="#000000" stroke-width="0.5"/>

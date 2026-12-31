@@ -16,11 +16,9 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Chann
     for t in move ts {
         match t {
             .Position { ms, rate, kbps } => {
-                if s.loaded {
-                    s.pos_ms = ms
-                    s.rate = rate
-                    s.kbps = kbps
-                }
+                s.pos_ms = ms
+                s.rate = rate
+                s.kbps = kbps
             }
             .Channels { channels } => {
                 if s.loaded { s.channels = channels }
