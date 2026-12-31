@@ -16,6 +16,7 @@
 <linearGradient id="lcdWell" x1="0" y1="20" x2="0" y2="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#050505"/><stop offset="0.5" stop-color="#000000"/><stop offset="1" stop-color="#080810"/></linearGradient>
 <linearGradient id="blueSelect" x1="0" y1="48" x2="0" y2="62" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0000d6"/><stop offset="0.5" stop-color="#0000c6"/><stop offset="1" stop-color="#0000a0"/></linearGradient>
 <linearGradient id="scrollThumb" x1="0" y1="20" x2="0" y2="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#edffff"/><stop offset="0.5" stop-color="#bfcdd3"/><stop offset="1" stop-color="#adb4c4"/></linearGradient>
+<linearGradient id="panelTitle" x1="0" y1="0" x2="275" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3d3a2a"/><stop offset="0.25" stop-color="#4a4632"/><stop offset="0.5" stop-color="#55513a"/><stop offset="0.68" stop-color="#4a4632"/><stop offset="1" stop-color="#353326"/></linearGradient>
 </defs>
 <linearGradient id="eqBody" x1="0" y1="0" x2="275" y2="116" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#181b23"/><stop offset="0.45" stop-color="#282c37"/><stop offset="0.75" stop-color="#22262f"/><stop offset="1" stop-color="#14161c"/></linearGradient>
 <rect x="0" y="0" width="275" height="116" fill="url(#eqBody)"/>
@@ -24,7 +25,7 @@
 <rect x="1" y="2" width="2" height="112" fill="#5c5c63" opacity="0.55"/>
 <rect x="2" y="114" width="272" height="2" fill="#14141f" opacity="0.8"/>
 <rect x="273" y="2" width="2" height="112" fill="#14141f" opacity="0.8"/>
-<rect x="2" y="2" width="272" height="11" fill="#242438"/>
+<rect x="2" y="2" width="272" height="11" fill="url(#panelTitle)"/>
 <rect x="2" y="2" width="272" height="11" fill="url(#brushLines)" opacity="0.75"/>
 <rect x="2" y="1" width="272" height="2" fill="#717186"/>
 <rect x="2" y="13" width="272" height="2" fill="#717186"/>

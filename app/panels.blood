@@ -298,7 +298,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
                                 let row_style = v.style(ui.Style.plain()
                                     .with_bg(row_bg)
                                     .with_color(row_ink)
-                                    .with_font(ui.Font.sized(6.5, ui.FACE_MONO)))
+                                    .with_font(ui.Font.sized(7.5, ui.FACE_MONO)))
                                 let label = macamp.id3_label("${n}", macamp.file_label("${n}"))
                                 let dur = s.playlist.duration_at(i)
                                 let row_name = "${i + 1u64}. ${label}"
