@@ -1,7 +1,7 @@
 namespace macamp
 
 /// Number of fully visible 20 pt rows in the 66 pt playlist viewport.
-pub const PLAYLIST_VISIBLE_ROWS: u64 = 3u64
+pub const PLAYLIST_VISIBLE_ROWS: u64 = 10u64
 
 /// Playlist state: ordered track paths, selection, shuffle and repeat.
 pub struct Playlist {

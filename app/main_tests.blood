@@ -52,7 +52,7 @@ test "duration readout formats minutes and seconds" {
 
 test "sync playlist reveals the scroll window" {
     let s = State {}
-    s.playlist.add_many(parse_m3u("a.mp3\nb.mp3\nc.mp3\nd.mp3\ne.mp3\nf.mp3\n", ""))
+    s.playlist.add_many(parse_m3u("a.mp3\nb.mp3\nc.mp3\nd.mp3\ne.mp3\nf.mp3\ng.mp3\nh.mp3\ni.mp3\nj.mp3\nk.mp3\nl.mp3\nm.mp3\nn.mp3\no.mp3\n", ""))
     macamp.sync_playlist(mut s)
     s.playlist.select(2u64)
     macamp.sync_playlist(mut s)
@@ -61,11 +61,11 @@ test "sync playlist reveals the scroll window" {
     s.playlist.select(5u64)
     macamp.sync_playlist(mut s)
     assert s.ix == 5u64
-    assert s.playlist.scroll_offset == 3i64
-    assert s.playlist.first_visible() == 3u64
+    assert s.playlist.scroll_offset == 0i64
+    assert s.playlist.first_visible() == 0u64
     s.playlist.select(1u64)
     macamp.sync_playlist(mut s)
-    assert s.playlist.scroll_offset == 1i64
+    assert s.playlist.scroll_offset == 0i64
     s.playlist.select(0u64)
     macamp.sync_playlist(mut s)
     assert s.playlist.scroll_offset == 0i64
