@@ -182,7 +182,7 @@ pub fn paint_slider(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, ink: ui.Co
     macamp.vector_fill(mut c, thumb_x + 9.0, 3.0, 1.0, h - 6.0, ui.Color.srgb(40u8, 44u8, 58u8, 1.0))
 }
 /// Full-width 126x9 seek track with a compact metal thumb.
-pub fn paint_seek(mut c: ui.canvas.Ctx, ratio: f64, enabled: bool) {
+pub fn paint_seek(mut c: ui.canvas.Ctx, w: f32, ratio: f64, enabled: bool) {
     let groove = ui.Color.srgb(10u8, 10u8, 18u8, 1.0)
     let groove_hi = ui.Color.srgb(86u8, 88u8, 112u8, 1.0)
     let amber_lo = ui.Color.srgb(160u8, 82u8, 20u8, 1.0)
@@ -193,15 +193,15 @@ pub fn paint_seek(mut c: ui.canvas.Ctx, ratio: f64, enabled: bool) {
     let clamped = std.num.clamp(ratio, 0.0, 1.0)
     let gold_hi = ui.Color.srgb(226u8, 208u8, 144u8, 1.0)
     let gold_lo = ui.Color.srgb(106u8, 92u8, 52u8, 1.0)
-    macamp.vector_fill(mut c, 0.0, 0.0, 126.0, 10.0, ui.Color.srgb(56u8, 56u8, 89u8, 1.0))
-    macamp.vector_fill(mut c, 0.0, 1.0, 126.0, 8.0, groove)
-    macamp.vector_fill(mut c, 0.0, 0.0, 126.0, 1.0, gold_hi)
-    macamp.vector_fill(mut c, 0.0, 9.0, 126.0, 1.0, gold_lo)
+    macamp.vector_fill(mut c, 0.0, 0.0, w, 10.0, ui.Color.srgb(56u8, 56u8, 89u8, 1.0))
+    macamp.vector_fill(mut c, 0.0, 1.0, w, 8.0, groove)
+    macamp.vector_fill(mut c, 0.0, 0.0, w, 1.0, gold_hi)
+    macamp.vector_fill(mut c, 0.0, 9.0, w, 1.0, gold_lo)
     macamp.vector_fill(mut c, 0.0, 1.0, 1.0, 8.0, gold_hi)
-    macamp.vector_fill(mut c, 125.0, 1.0, 1.0, 8.0, gold_lo)
-    macamp.vector_fill(mut c, 1.0, 1.0, 124.0, 1.0, shadow)
-    macamp.vector_fill(mut c, 1.0, 8.0, 124.0, 1.0, groove_hi)
-    let fill_w = 2.0 + 122.0 * clamped.to_f32()
+    macamp.vector_fill(mut c, w - 1.0, 1.0, 1.0, 8.0, gold_lo)
+    macamp.vector_fill(mut c, 1.0, 1.0, w - 2.0, 1.0, shadow)
+    macamp.vector_fill(mut c, 1.0, 8.0, w - 2.0, 1.0, groove_hi)
+    let fill_w = 2.0 + w - 4.0 * clamped.to_f32()
     let i: u64 = 0u64
     while i < 5u64 {
         let t = i.to_f32() / 5.0
@@ -210,7 +210,7 @@ pub fn paint_seek(mut c: ui.canvas.Ctx, ratio: f64, enabled: bool) {
         i += 1u64
     }
     let thumb_w = 14.0
-    let thumb_x = if enabled { 2.0 + (126.0 - thumb_w - 4.0) * clamped.to_f32() } else { 2.0 }
+    let thumb_x = if enabled { 2.0 + (w - thumb_w - 4.0) * clamped.to_f32() } else { 2.0 }
     macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w, 9.0, shadow)
     macamp.vector_fill(mut c, thumb_x, 0.0, thumb_w, 8.0, metal_lo)
     macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w - 2.0, 5.0, metal_hi)
