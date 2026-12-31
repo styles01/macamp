@@ -235,6 +235,7 @@ pub fn thumb_ratio(ev: ui.DragEvent, thumb_w: f32) -> f32 {
 
 /// Active toggles get a 2x2 bright phosphor lamp at (4,4); inactive lamps stay dim.
 pub fn paint_toggle_led(mut c: ui.canvas.Ctx, w: f32, h: f32, active: bool) {
+    if active { macamp.vector_fill(mut c, 1.0, 1.0, w - 2.0, h - 2.0, ui.Color.srgb(24u8, 96u8, 24u8, 0.28)) }
     let socket = ui.Color.srgb(8u8, 8u8, 14u8, 1.0)
     let rim = ui.Color.srgb(52u8, 62u8, 78u8, 1.0)
     let ink = if active { ui.Color.srgb(0u8, 214u8, 0u8, 1.0) }
