@@ -146,10 +146,10 @@ pub fn paint_chrome(mut c: ui.canvas.Ctx) {
 
 /// Raised original Winamp titlebar with grip dots and dark purple-gray metal.
 pub fn paint_titlebar(mut c: ui.canvas.Ctx, w: f32, h: f32) {
-    let hi = ui.Color.srgb(90u8, 90u8, 122u8, 1.0)
-    let mid = ui.Color.srgb(72u8, 72u8, 104u8, 1.0)
-    let base = ui.Color.srgb(57u8, 57u8, 90u8, 1.0)
-    let lo = ui.Color.srgb(24u8, 24u8, 41u8, 1.0)
+    let hi = ui.Color.srgb(143u8, 135u8, 96u8, 1.0)
+    let mid = ui.Color.srgb(107u8, 101u8, 71u8, 1.0)
+    let base = ui.Color.srgb(74u8, 70u8, 50u8, 1.0)
+    let lo = ui.Color.srgb(38u8, 36u8, 23u8, 1.0)
     macamp.fill(mut c, 0.0, 0.0, w, h, base)
     macamp.fill(mut c, 1.0, 1.0, w - 2.0, 3.0, mid)
     macamp.fill(mut c, 1.0, 4.0, w - 2.0, 1.0, hi)

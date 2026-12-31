@@ -37,15 +37,6 @@ priv fn panel_titlebar(title: str, close: Msg, drag_id: WinId, mut v: ui.View<Ms
                 _ => .Pass
             }
         })
-        v.canvas("panel_titlebar_metal", ui.Size { w: 275.0, h: 14.0 }, |mut c, _t| {
-            macamp.paint_titlebar(mut c, 275.0, 14.0)
-        })
-        v.canvas("panel_title_cover", ui.Size { w: 56.0, h: 14.0 }, |mut c, _t| {
-            let base = ui.Color.srgb(56u8, 56u8, 88u8, 1.0)
-            let hi = ui.Color.srgb(90u8, 90u8, 122u8, 1.0)
-            macamp.fill(mut c, 0.0, 0.0, 56.0, 14.0, base)
-            macamp.fill(mut c, 0.0, 0.0, 56.0, 1.0, hi)
-        })
         v.row("panel_titlebar_content", ui.Box.fixed(275.0, 14.0)) { mut v =>
             v.spacer("panel_title_grip", ui.Sizing.Fixed { pt: 56.0 }, ui.Sizing.Fixed { pt: 14.0 })
             let title_vector = v.style(ui.Style.plain()

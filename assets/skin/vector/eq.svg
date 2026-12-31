@@ -17,6 +17,7 @@
 <linearGradient id="blueSelect" x1="0" y1="48" x2="0" y2="62" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0000d6"/><stop offset="0.5" stop-color="#0000c6"/><stop offset="1" stop-color="#0000a0"/></linearGradient>
 <linearGradient id="scrollThumb" x1="0" y1="20" x2="0" y2="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#edffff"/><stop offset="0.5" stop-color="#bfcdd3"/><stop offset="1" stop-color="#adb4c4"/></linearGradient>
 <linearGradient id="panelTitle" x1="0" y1="0" x2="275" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3d3a2a"/><stop offset="0.25" stop-color="#4a4632"/><stop offset="0.5" stop-color="#55513a"/><stop offset="0.68" stop-color="#4a4632"/><stop offset="1" stop-color="#353326"/></linearGradient>
+<linearGradient id="panelButton" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#eef2f5"/><stop offset=".14" stop-color="#d9e1e7"/><stop offset=".45" stop-color="#bcc7d0"/><stop offset=".78" stop-color="#9aa6b1"/><stop offset="1" stop-color="#7f8b96"/></linearGradient>
 </defs>
 <linearGradient id="eqBody" x1="0" y1="0" x2="275" y2="116" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#181b23"/><stop offset="0.45" stop-color="#282c37"/><stop offset="0.75" stop-color="#22262f"/><stop offset="1" stop-color="#14161c"/></linearGradient>
 <rect x="0" y="0" width="275" height="116" fill="url(#eqBody)"/>
@@ -83,7 +84,7 @@
 </g>
 <g id="eq_preset_name"><path d="M86 20h1v1h-1zM87 20h1v1h-1zM88 20h1v1h-1zM89 20h1v1h-1zM86 21h1v1h-1zM86 22h1v1h-1zM87 22h1v1h-1zM88 22h1v1h-1zM86 23h1v1h-1zM86 24h1v1h-1zM91 20h1v1h-1zM91 21h1v1h-1zM91 22h1v1h-1zM91 23h1v1h-1zM91 24h1v1h-1zM92 24h1v1h-1zM93 24h1v1h-1zM94 24h1v1h-1zM97 20h1v1h-1zM98 20h1v1h-1zM96 21h1v1h-1zM99 21h1v1h-1zM96 22h1v1h-1zM97 22h1v1h-1zM98 22h1v1h-1zM99 22h1v1h-1zM96 23h1v1h-1zM99 23h1v1h-1zM96 24h1v1h-1zM99 24h1v1h-1zM101 20h1v1h-1zM102 20h1v1h-1zM103 20h1v1h-1zM104 20h1v1h-1zM102 21h1v1h-1zM102 22h1v1h-1zM102 23h1v1h-1zM102 24h1v1h-1z" fill="#8a96a8"/></g>
 <g id="eq_presets">
-<rect x="219" y="18" width="42" height="12" fill="#bfcdd3"/>
+<rect x="219" y="18" width="42" height="12" fill="url(#panelButton)"/>
 <rect x="219" y="18" width="42" height="2" fill="#edffff" opacity="0.55"/>
 <rect x="219" y="28" width="42" height="2" fill="#4a5a6b"/>
 <rect x="219" y="20" width="2" height="8" fill="#edffff" opacity="0.35"/>
