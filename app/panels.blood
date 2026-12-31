@@ -270,7 +270,9 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                 let label = macamp.file_label("${n}")
                                 let row_label = "${i + 1u64}. ${label}"
                                 v.row("track_row_${i}", ui.Box.fixed(228.0, 17.0)) { mut v =>
-                                    v.text_box("track_${i}", row_label, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 17.0 }, row_style)
+                                    v.canvas("track_${i}", ui.Size { w: 228.0, h: 17.0 }, |mut c, _t| {
+                                        macamp.paint_pixel_text(mut c, 2.0, 4.0, row_label, row_ink, 1.0)
+                                    })
                                     v.on_input({ move ev =>
                                         match ev.kind {
                                             .Down { clicks } => {
