@@ -376,7 +376,9 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 } else {
                     macamp.hit_button(mut v, "pl_next", 12.0, 10.0, Msg.Next)
                 }
-                v.spacer("pl_transport_gap_5", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("pl_transport_gap_5", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                macamp.hit_button(mut v, "pl_eject", 12.0, 10.0, Msg.Eject)
+                v.spacer("pl_transport_fill", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 10.0 })
                 v.spacer("pl_transport_right", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 10.0 })
             }
             v.row("pl_footer_bottom", ui.Box.fixed(275.0, 6.0)) { mut _v => {} }
