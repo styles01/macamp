@@ -6,6 +6,7 @@ pub const PLAYLIST_VISIBLE_ROWS: u64 = 10u64
 /// Playlist state: ordered track paths, selection, shuffle and repeat.
 pub struct Playlist {
     tracks: Vec<str> = Vec.new()
+    pub durations: Vec<u64> = Vec.new()
     ix: u64 = 0
     /// First fully visible row; kept separate from Blood's implicit Scroll offset.
     pub scroll_offset: i64 = 0
@@ -213,6 +214,7 @@ pub fn Playlist.add(mut p: Playlist, move path: str) {
     let t = path.trim()
     if !t.is_empty() {
         p.tracks.push(t)
+        p.durations.push(0u64)
         p.rebuild()
         p.clamp_scroll()
         if !p.tracks.is_empty() {
@@ -225,9 +227,18 @@ pub fn Playlist.add_many(mut p: Playlist, move paths: Vec<str>) {
     for path in paths { p.add("${path}") }
 }
 
+pub fn Playlist.duration_at(p: Playlist, i: u64) -> u64 {
+    if i < p.durations.len() { p.durations[i] } else { 0u64 }
+}
+
+pub fn Playlist.set_duration(mut p: Playlist, i: u64, ms: u64) {
+    if i < p.durations.len() { p.durations[i] = ms }
+}
+
 pub fn Playlist.remove(mut p: Playlist, i: u64) {
     if i < p.tracks.len() {
         let _ = p.tracks.try_remove(i)
+        if i < p.durations.len() { let _ = p.durations.try_remove(i) }
         if i < p.ix {
             p.ix -= 1u64
         }

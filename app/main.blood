@@ -196,9 +196,23 @@ pub fn sync_playlist(mut s: State) {
 }
 
 /// Replace the playlist from CLI or path-entry input and return its first track.
-pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> {
+pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> needs { sound.Mac } {
     s.playlist = Playlist.new()
     s.playlist.add_many(paths.clone())
+    let i: u64 = 0u64
+    for path in paths {
+        let probe: std.Option<sound.File> = try { std.Option.Some(sound.File.open("${path}")?) } catch { e => std.Option.None }
+        match move probe {
+            .Some(f) => {
+                let rate = sound.File.rate(f).to_u64()
+                let frames = sound.File.length(f)
+                if rate > 0u64 { s.playlist.set_duration(i, frames * 1000u64 / rate) }
+                sound.File.close(move f)
+            }
+            .None => {}
+        }
+        i += 1u64
+    }
     macamp.sync_playlist(mut s)
     s.playlist.current()
 }

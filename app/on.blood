@@ -105,6 +105,20 @@ pub fn add_valid_paths(mut s: State, orders: std.sync.Channel<Order>, valid: Vec
     let load_new = empty_before || !s.loaded
     let first_new = s.playlist.tracks.len()
     s.playlist.add_many(valid.clone())
+    let di: u64 = first_new
+    for path in valid {
+        let probe: std.Option<sound.File> = try { std.Option.Some(sound.File.open("${path}")?) } catch { e => std.Option.None }
+        match move probe {
+            .Some(f) => {
+                let rate = sound.File.rate(f).to_u64()
+                let frames = sound.File.length(f)
+                if rate > 0u64 { s.playlist.set_duration(di, frames * 1000u64 / rate) }
+                sound.File.close(move f)
+            }
+            .None => {}
+        }
+        di += 1u64
+    }
     if first_new < s.playlist.tracks.len() {
         if empty_before { s.playlist.select(first_new) }
         macamp.sync_playlist(mut s)

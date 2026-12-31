@@ -81,6 +81,15 @@ priv fn preset_name(ix: u64) -> str {
     }
 }
 
+priv fn mmss(ms: u64) -> str {
+    let secs = ms / 1000u64
+    let m = secs / 60u64
+    let sec = secs % 60u64
+    let mm = if m < 10u64 { "0${m}" } else { "${m}" }
+    let ss = if sec < 10u64 { "0${sec}" } else { "${sec}" }
+    "${mm}:${ss}"
+}
+
 priv fn position_of(s: State) -> str {
     if s.duration_ms == 0u64 { return "--:--" }
     let secs = s.pos_ms / 1000u64
@@ -277,8 +286,9 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                     .with_color(row_ink)
                                     .with_font(ui.Font.sized(8.0, ui.FACE_MONO)))
                                 let label = macamp.file_label("${n}")
-                                let row_label = if i == s.loaded_ix && s.duration_ms > 0u64 {
-                                    "${i + 1u64}. ${label}  ${macamp.duration_of(s)}"
+                                let dur = s.playlist.duration_at(i)
+                                let row_label = if dur > 0u64 {
+                                    "${i + 1u64}. ${label}  ${mmss(dur)}"
                                 } else {
                                     "${i + 1u64}. ${label}"
                                 }
