@@ -337,3 +337,12 @@ pub fn Playlist.can_previous(p: Playlist) -> bool {
     if p.shuffle { return p.pos > 0u64 || p.repeat }
     p.ix > 0u64 || p.repeat
 }
+
+/// Serialize the current list as a portable M3U playlist.
+pub fn Playlist.m3u_text(p: Playlist) -> str {
+    let parts: Vec<str> = Vec.new()
+    parts.push("#EXTM3U")
+    for path in p.tracks { parts.push(path.clone()) }
+    "${std.text.join(parts, "\n")}\n"
+}
+

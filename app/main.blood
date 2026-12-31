@@ -21,6 +21,7 @@ namespace macamp
     Mute
     ToggleTime
     DoubleSize
+    SavePlaylist
     Eq
     Pl
     Shuffle
