@@ -340,7 +340,7 @@ pub fn main() -> u8 {
                 }
                 if s.pl_on && !pl_ready && runner.is_open(WinId.Pl) {
                     pl_ready = runner.with_window(WinId.Pl, |mut sh| {
-                        let _ = macamp.upload_skin_at(mut sh, 3u32, "assets/skin/vector/playlist_clean.svg", 275u64, 116u64);
+                        
                         let _ = sh.set_ui_scale(2500u64);
                         let _ = sh.set_panel_origin(700.0, 405.0);
                     });

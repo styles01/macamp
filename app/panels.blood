@@ -214,6 +214,59 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn pl_transport_icon(mut v: ui.View<Msg>, key: str, kind: u64, move msg: Msg) {
+    let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+    let style = v.style(ui.Style {
+        bg: .Some(clear)
+        border_w: 0.0
+        border: .Some(clear)
+        hover_bg: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 0.10))
+        pressed_bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.22))
+        pad: ui.Insets.all(0.0)
+    })
+    v.stack(key, ui.Box.fixed(8.0, 10.0).with_style(style)) { mut v =>
+        v.on_click(move msg)
+        v.canvas("${key}_glyph", ui.Size { w: 8.0, h: 10.0 }, |mut c, _t| {
+            let shadow = ui.Color.srgb(176u8, 148u8, 68u8, 1.0)
+            let ink = ui.Color.srgb(248u8, 244u8, 222u8, 1.0)
+            match kind {
+                0u64 => {
+                    macamp.vector_fill(mut c, 0.5, 1.0, 1.2, 6.0, shadow)
+                    macamp.vector_fill(mut c, 0.0, 1.0, 1.2, 6.0, ink)
+                    c.tri_solid(ui.canvas.Pt.new(3.0, 1.0), ui.canvas.Pt.new(3.0, 7.0), ui.canvas.Pt.new(7.0, 4.0), shadow, ui.engine.TRI_SHARP_CA)
+                    c.tri_solid(ui.canvas.Pt.new(2.3, 1.0), ui.canvas.Pt.new(2.3, 7.0), ui.canvas.Pt.new(6.3, 4.0), ink, ui.engine.TRI_SHARP_CA)
+                }
+                1u64 => {
+                    c.tri_solid(ui.canvas.Pt.new(1.5, 1.0), ui.canvas.Pt.new(1.5, 7.0), ui.canvas.Pt.new(7.5, 4.0), shadow, ui.engine.TRI_SHARP_CA)
+                    c.tri_solid(ui.canvas.Pt.new(1.0, 1.0), ui.canvas.Pt.new(1.0, 7.0), ui.canvas.Pt.new(7.0, 4.0), ink, ui.engine.TRI_SHARP_CA)
+                }
+                2u64 => {
+                    macamp.vector_fill(mut c, 2.5, 1.0, 1.5, 6.0, shadow)
+                    macamp.vector_fill(mut c, 2.0, 1.0, 1.5, 6.0, ink)
+                    macamp.vector_fill(mut c, 5.5, 1.0, 1.5, 6.0, shadow)
+                    macamp.vector_fill(mut c, 5.0, 1.0, 1.5, 6.0, ink)
+                }
+                3u64 => {
+                    macamp.vector_fill(mut c, 1.5, 1.0, 5.0, 6.0, shadow)
+                    macamp.vector_fill(mut c, 1.0, 1.0, 5.0, 6.0, ink)
+                }
+                4u64 => {
+                    c.tri_solid(ui.canvas.Pt.new(1.5, 1.0), ui.canvas.Pt.new(1.5, 7.0), ui.canvas.Pt.new(5.5, 4.0), shadow, ui.engine.TRI_SHARP_CA)
+                    c.tri_solid(ui.canvas.Pt.new(1.0, 1.0), ui.canvas.Pt.new(1.0, 7.0), ui.canvas.Pt.new(5.0, 4.0), ink, ui.engine.TRI_SHARP_CA)
+                    macamp.vector_fill(mut c, 6.5, 1.0, 1.2, 6.0, shadow)
+                    macamp.vector_fill(mut c, 6.0, 1.0, 1.2, 6.0, ink)
+                }
+                _ => {
+                    c.tri_solid(ui.canvas.Pt.new(4.0, 1.5), ui.canvas.Pt.new(0.8, 6.0), ui.canvas.Pt.new(7.2, 6.0), shadow, ui.engine.TRI_SHARP_CA)
+                    c.tri_solid(ui.canvas.Pt.new(4.0, 1.0), ui.canvas.Pt.new(1.0, 5.5), ui.canvas.Pt.new(7.0, 5.5), ink, ui.engine.TRI_SHARP_CA)
+                    macamp.vector_fill(mut c, 1.0, 6.5, 5.0, 1.2, shadow)
+                    macamp.vector_fill(mut c, 0.5, 6.0, 5.0, 1.2, ink)
+                }
+            }
+        })
+    }
+}
+
 pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
     if !s.pl_on || s.err != "" { return }
     let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
@@ -222,58 +275,129 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
     let green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
     let blue = ui.Color.srgb(0u8, 0u8, 188u8, 1.0)
     let gray = ui.Color.srgb(120u8, 130u8, 138u8, 1.0)
+    let dark_ink = ui.Color.srgb(47u8, 55u8, 77u8, 1.0)
+    let border_ink = ui.Color.srgb(74u8, 90u8, 107u8, 1.0)
+
     let root_style = v.style(ui.Style {
-        overlay: true
-        blocks_input: true
-        anchor_x: 0.0
-        anchor_y: 0.0
+        bg: .Some(ui.Color.srgb(42u8, 42u8, 68u8, 1.0))
+        gradient: .Some(ui.Gradient { from: ui.Color.srgb(57u8, 57u8, 90u8, 1.0), to: ui.Color.srgb(36u8, 36u8, 56u8, 1.0), vertical: true })
+        border_w: 0.0
+        corners: .Sharp
+        pad: ui.Insets.all(0.0)
     })
-    let flow_style = v.style(ui.Style {
-        scale: if s.double_size { 2.0 } else { 1.0 }
-        anchor_x: 0.0
-        anchor_y: 0.0
-        blocks_input: true
+    let gold_style = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(210u8, 188u8, 110u8, 1.0))
+        gradient: .Some(ui.Gradient { from: ui.Color.srgb(170u8, 142u8, 65u8, 1.0), to: ui.Color.srgb(235u8, 214u8, 145u8, 1.0), vertical: false })
+        border_w: 0.0
+        pad: ui.Insets.all(0.0)
     })
-    v.stack("pl_panel", ui.Box.fixed(275.0, 116.0).with_style(root_style)) { mut v =>
-        v.image("pl_skin", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(3u32))
-        v.col("pl_flow", ui.Box.fixed(275.0, 116.0).with_style(flow_style)) { mut v =>
-            v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
-            v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.ShadePl)
-            v.key(ui.KeyIn.Left, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: -10.0, dy: 0.0 })
-            v.key(ui.KeyIn.Right, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: 10.0, dy: 0.0 })
-            v.key(ui.KeyIn.Up, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: 0.0, dy: 10.0 })
-            v.key(ui.KeyIn.Down, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: 0.0, dy: -10.0 })
-            v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
-            v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
-            v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
-            v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
-            v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
-            v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
-            v.key(ui.KeyIn.Delete, ui.Mods {}, Msg.Remove)
-            v.key(ui.KeyIn.Char { ch: 109u32 }, ui.Mods {}, Msg.Mute)
-            v.key(ui.KeyIn.Char { ch: 115u32 }, ui.Mods { cmd: true }, Msg.SortList)
-            v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods { cmd: true }, Msg.ReverseList)
-            v.key(ui.KeyIn.Char { ch: 122u32 }, ui.Mods { cmd: true }, Msg.RandomList)
-            v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { cmd: true }, Msg.ClearList)
-            v.key(ui.KeyIn.Up, ui.Mods {}, Msg.PlaylistUp)
-            v.key(ui.KeyIn.Down, ui.Mods {}, Msg.PlaylistDown)
-            v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.PlaylistEnter)
+    let title_style = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(70u8, 68u8, 48u8, 1.0))
+        gradient: .Some(ui.Gradient { from: ui.Color.srgb(88u8, 84u8, 60u8, 1.0), to: ui.Color.srgb(55u8, 53u8, 38u8, 1.0), vertical: true })
+        border_w: 0.0
+        pad: ui.Insets.all(0.0)
+    })
+    let metal_face = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
+        gradient: .Some(ui.Gradient { from: ui.Color.srgb(230u8, 238u8, 242u8, 1.0), to: ui.Color.srgb(158u8, 171u8, 184u8, 1.0), vertical: true })
+        border_w: 1.0
+        border: .Some(border_ink)
+        corners: .Sharp
+        pad: ui.Insets.all(0.0)
+    })
+    let metal_button = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
+        gradient: .Some(ui.Gradient { from: ui.Color.srgb(230u8, 238u8, 242u8, 1.0), to: ui.Color.srgb(158u8, 171u8, 184u8, 1.0), vertical: true })
+        border_w: 1.0
+        border: .Some(border_ink)
+        hover_bg: .Some(ui.Color.srgb(215u8, 226u8, 234u8, 1.0))
+        pressed_bg: .Some(ui.Color.srgb(145u8, 160u8, 175u8, 1.0))
+        hover_border: .Some(border_ink)
+        pressed_border: .Some(border_ink)
+        corners: .Sharp
+        pad: ui.Insets.all(0.0)
+        color: .Some(dark_ink)
+        hover_color: .Some(dark_ink)
+        pressed_color: .Some(dark_ink)
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
+        text_trim: .Cap
+    })
+    let chrome_hit = v.style(ui.Style {
+        bg: .Some(clear)
+        border_w: 0.0
+        border: .Some(clear)
+        hover_bg: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 0.12))
+        pressed_bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.18))
+        pad: ui.Insets.all(0.0)
+        color: .Some(ui.Color.srgb(238u8, 240u8, 244u8, 1.0))
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
+        text_trim: .Cap
+    })
+    let time_style = v.style(ui.Style {
+        bg: .Some(black)
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(113u8, 113u8, 134u8, 1.0))
+        corners: .Sharp
+        pad: ui.Insets.all(0.0)
+        color: .Some(green)
+        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center)
+        text_trim: .Cap
+    })
 
-            v.row("pl_title_drag", ui.Box.fixed(275.0, 14.0)) { mut v =>
-                v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
-                    let start = ev.kind is .Start
-                    if ev.kind is .Cancel { .None }
-                    else { .Some(Msg.DragWindow { id: WinId.Pl, dx: ev.dx, dy: ev.dy, start: start }) }
-                })
-                v.spacer("pl_title_space", ui.Sizing.Fixed { pt: 245.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                v.spacer("pl_shade_hit", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                macamp.hit_button(mut v, "pl_close_hit", 10.0, 14.0, Msg.Pl)
-                v.spacer("pl_title_right", ui.Sizing.Fixed { pt: 12.0 }, ui.Sizing.Fixed { pt: 14.0 })
+    v.col("pl_panel", ui.Box.fixed(275.0, 116.0).with_style(root_style)) { mut v =>
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
+        v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.ShadePl)
+        v.key(ui.KeyIn.Left, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: -10.0, dy: 0.0 })
+        v.key(ui.KeyIn.Right, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: 10.0, dy: 0.0 })
+        v.key(ui.KeyIn.Up, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: 0.0, dy: 10.0 })
+        v.key(ui.KeyIn.Down, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: 0.0, dy: -10.0 })
+        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+        v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
+        v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
+        v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
+        v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
+        v.key(ui.KeyIn.Delete, ui.Mods {}, Msg.Remove)
+        v.key(ui.KeyIn.Char { ch: 109u32 }, ui.Mods {}, Msg.Mute)
+        v.key(ui.KeyIn.Char { ch: 115u32 }, ui.Mods { cmd: true }, Msg.SortList)
+        v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods { cmd: true }, Msg.ReverseList)
+        v.key(ui.KeyIn.Char { ch: 122u32 }, ui.Mods { cmd: true }, Msg.RandomList)
+        v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { cmd: true }, Msg.ClearList)
+        v.key(ui.KeyIn.Up, ui.Mods {}, Msg.PlaylistUp)
+        v.key(ui.KeyIn.Down, ui.Mods {}, Msg.PlaylistDown)
+        v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.PlaylistEnter)
+
+        v.row("pl_titlebar", ui.Box.fixed(275.0, 14.0).with_style(title_style)) { mut v =>
+            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                let start = ev.kind is .Start
+                if ev.kind is .Cancel { .None }
+                else { .Some(Msg.DragWindow { id: WinId.Pl, dx: ev.dx, dy: ev.dy, start: start }) }
+            })
+            v.spacer("pl_title_left_pad", ui.Sizing.Fixed { pt: 18.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            v.col("pl_gold_left_col", ui.Box.fixed(80.0, 14.0)) { mut v =>
+                v.spacer("pl_gold_left_top", ui.Sizing.Fixed { pt: 80.0 }, ui.Sizing.Fixed { pt: 4.0 })
+                v.row("pl_gold_left", ui.Box.fixed(80.0, 6.0).with_style(gold_style)) { mut _v => {} }
             }
-            v.spacer("pl_title_gap", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 6.0 })
+            v.spacer("pl_title_left_gap", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            let title_font = v.style(ui.Style.plain()
+                .with_color(ui.Color.srgb(238u8, 240u8, 244u8, 1.0))
+                .with_font(ui.Font.aligned(7.0, ui.FACE_BOLD, .Center)))
+            v.text_box("pl_title_text", "PLAYLIST", ui.Sizing.Fixed { pt: 68.0 }, ui.Sizing.Fixed { pt: 14.0 }, title_font)
+            v.col("pl_gold_right_col", ui.Box.fixed(74.0, 14.0)) { mut v =>
+                v.spacer("pl_gold_right_top", ui.Sizing.Fixed { pt: 74.0 }, ui.Sizing.Fixed { pt: 4.0 })
+                v.row("pl_gold_right", ui.Box.fixed(74.0, 6.0).with_style(gold_style)) { mut _v => {} }
+            }
+            v.button_box("pl_shade_btn", "_", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 14.0 }, chrome_hit, Msg.ShadePl)
+            v.button_box("pl_close_btn", "X", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 14.0 }, chrome_hit, Msg.Pl)
+            v.spacer("pl_title_right_pad", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 14.0 })
+        }
+        v.spacer("pl_title_gap", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 6.0 })
 
-            v.col("pl_list", ui.Box.fixed(275.0, 58.0)) { mut v =>
-                v.spacer("pl_list_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 2.0 })
+        v.row("pl_list_area", ui.Box.fixed(275.0, 58.0)) { mut v =>
+            v.spacer("pl_list_left_pad", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 58.0 })
+            let well_style = v.style(ui.Style { bg: .Some(black), border_w: 0.0, pad: ui.Insets.all(0.0) })
+            v.col("pl_tracks_native", ui.Box.fixed(228.0, 58.0).with_style(well_style)) { mut v =>
+                v.spacer("pl_tracks_top", ui.Sizing.Fixed { pt: 228.0 }, ui.Sizing.Fixed { pt: 2.0 })
                 loop (slot: u64 = 0u64) {
                     if slot >= 4u64 { break }
                     let ix = s.playlist.first_visible() + slot
@@ -281,14 +405,16 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
                         let name = s.tracks.get_view(ix)
                         if name is .Some(n) {
                             let selected = ix == s.ix || s.playlist.is_selected(ix)
-                            let row_bg = if ix == s.loaded_ix {
-                                blue
-                            } else if selected {
-                                if s.playlist_focus { blue } else { gray }
-                            } else { black }
+                            let row_bg = if ix == s.loaded_ix { blue }
+                                else if selected { if s.playlist_focus { blue } else { gray } }
+                                else { black }
                             let row_ink = if selected { white } else { green }
-                            let row_style = v.style(ui.Style.plain().with_bg(row_bg))
-                            let row_text_style = v.style(ui.Style.plain()
+                            let row_style = v.style(ui.Style {
+                                bg: .Some(row_bg)
+                                border_w: 0.0
+                                pad: ui.Insets.all(0.0)
+                            })
+                            let name_style = v.style(ui.Style.plain()
                                 .with_color(row_ink)
                                 .with_font(ui.Font.aligned(6.0, ui.FACE_REGULAR, .Left)))
                             let dur_style = v.style(ui.Style.plain()
@@ -298,12 +424,11 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
                             let dur = s.playlist.duration_at(ix)
                             let row_name = "${ix + 1u64}. ${label}"
                             let row_dur = if dur > 0u64 { mmss(dur) } else { "" }
-                            v.row("track_line_${ix}", ui.Box.fixed(275.0, 13.0)) { mut v =>
-                                v.spacer("track_left_${ix}", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 13.0 })
-                                v.row("track_bg_${ix}", ui.Box.fixed(228.0, 13.0).with_style(row_style)) { mut v =>
-                                    v.text_box("track_text_${ix}", row_name, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 13.0 }, row_text_style)
-                                    v.text_box("track_dur_${ix}", row_dur, ui.Sizing.Fixed { pt: 34.0 }, ui.Sizing.Fixed { pt: 13.0 }, dur_style)
-                                }
+                            v.row("track_row_${ix}", ui.Box.fixed(228.0, 13.0).with_style(row_style)) { mut v =>
+                                v.spacer("track_left_${ix}", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 13.0 })
+                                v.text_box("track_text_${ix}", row_name, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 13.0 }, name_style)
+                                v.text_box("track_dur_${ix}", row_dur, ui.Sizing.Fixed { pt: 34.0 }, ui.Sizing.Fixed { pt: 13.0 }, dur_style)
+                                v.spacer("track_right_${ix}", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 13.0 })
                             }
                             v.on_input({ move ev =>
                                 match ev.kind {
@@ -316,73 +441,74 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
                             })
                         }
                     } else {
-                        v.spacer("track_empty_${ix}", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 13.0 })
+                        v.spacer("track_empty_${ix}", ui.Sizing.Fixed { pt: 228.0 }, ui.Sizing.Fixed { pt: 13.0 })
                     }
                     continue(slot + 1u64)
                 }
-                v.spacer("pl_list_bottom", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 4.0 })
+                v.spacer("pl_tracks_bottom", ui.Sizing.Fixed { pt: 228.0 }, ui.Sizing.Fixed { pt: 4.0 })
             }
-
-            v.spacer("pl_list_gap", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 8.0 })
-            let time_style = v.style(ui.Style.plain()
-                .with_bg(black)
-                .with_color(green)
-                .with_font(ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center)))
-            v.row("pl_actions", ui.Box.fixed(275.0, 14.0)) { mut v =>
-                v.spacer("pl_action_left", ui.Sizing.Fixed { pt: 13.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                macamp.hit_button(mut v, "pl_add", 26.0, 14.0, Msg.PickFiles)
-                v.spacer("pl_gap_1", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                macamp.hit_button(mut v, "pl_rem", 26.0, 14.0, Msg.Remove)
-                v.spacer("pl_gap_2", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                macamp.hit_button(mut v, "pl_sel", 26.0, 14.0, Msg.Select { ix: 0u64 })
-                v.spacer("pl_gap_3", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                macamp.hit_button(mut v, "pl_misc", 26.0, 14.0, Msg.SortList)
-                v.spacer("pl_gap_time", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                v.text_box("pl_time", "${position_of(s)}/${mmss(s.duration_ms)}", ui.Sizing.Fixed { pt: 96.0 }, ui.Sizing.Fixed { pt: 14.0 }, time_style)
-                v.spacer("pl_gap_opts", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                macamp.hit_button(mut v, "pl_opts", 24.0, 14.0, Msg.Help)
-                v.spacer("pl_action_right", ui.Sizing.Fixed { pt: 21.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            v.spacer("pl_scroll_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 58.0 })
+            let arrow_style = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
+                border_w: 0.5
+                border: .Some(border_ink)
+                pad: ui.Insets.all(0.0)
+                color: .Some(dark_ink)
+                font: ui.Font.aligned(5.0, ui.FACE_BOLD, .Center)
+            })
+            let sb_style = v.style(ui.Style { bg: .Some(ui.Color.srgb(24u8, 24u8, 41u8, 1.0)), border_w: 0.0, pad: ui.Insets.all(0.0) })
+            v.col("pl_scrollbar", ui.Box.fixed(8.0, 58.0).with_style(sb_style)) { mut v =>
+                v.button_box("pl_scroll_up", "▲", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 10.0 }, arrow_style, Msg.PlaylistUp)
+                v.row("pl_scroll_thumb", ui.Box.fixed(8.0, 18.0).with_style(metal_face)) { mut _v => {} }
+                v.spacer("pl_scroll_mid", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 20.0 })
+                v.button_box("pl_scroll_down", "▼", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 10.0 }, arrow_style, Msg.PlaylistDown)
             }
-            v.spacer("pl_action_transport_gap", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 1.0 })
-            v.row("pl_transport", ui.Box.fixed(275.0, 10.0)) { mut v =>
-                v.spacer("pl_transport_left", ui.Sizing.Fixed { pt: 131.0 }, ui.Sizing.Fixed { pt: 10.0 })
-                if s.tracks.is_empty() || !s.playlist.can_previous() {
-                    macamp.passive_hit(mut v, "pl_prev_disabled", 8.0, 10.0)
-                } else {
-                    macamp.hit_button(mut v, "pl_prev", 8.0, 10.0, Msg.Prev)
-                }
-                v.spacer("pl_tgap_1", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-                if s.tracks.is_empty() {
-                    macamp.passive_hit(mut v, "pl_play_disabled", 8.0, 10.0)
-                } else {
-                    macamp.hit_button(mut v, "pl_play", 8.0, 10.0, Msg.Play)
-                }
-                v.spacer("pl_tgap_2", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-                if s.tracks.is_empty() {
-                    macamp.passive_hit(mut v, "pl_pause_disabled", 8.0, 10.0)
-                } else {
-                    macamp.hit_button(mut v, "pl_pause", 8.0, 10.0, Msg.Pause)
-                }
-                v.spacer("pl_tgap_3", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-                if s.tracks.is_empty() {
-                    macamp.passive_hit(mut v, "pl_stop_disabled", 8.0, 10.0)
-                } else {
-                    macamp.hit_button(mut v, "pl_stop", 8.0, 10.0, Msg.Stop)
-                }
-                v.spacer("pl_tgap_4", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-                if s.tracks.is_empty() || !s.playlist.can_next() {
-                    macamp.passive_hit(mut v, "pl_next_disabled", 8.0, 10.0)
-                } else {
-                    macamp.hit_button(mut v, "pl_next", 8.0, 10.0, Msg.Next)
-                }
-                v.spacer("pl_tgap_5", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-                macamp.hit_button(mut v, "pl_eject", 8.0, 10.0, Msg.Eject)
-                v.spacer("pl_bottom_time_gap", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 10.0 })
-                v.text_box("pl_pos_bottom", position_of(s), ui.Sizing.Fixed { pt: 33.0 }, ui.Sizing.Fixed { pt: 10.0 }, time_style)
-                v.spacer("pl_transport_right", ui.Sizing.Fixed { pt: 52.0 }, ui.Sizing.Fixed { pt: 10.0 })
-            }
-            v.spacer("pl_bottom_pad", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 5.0 })
+            v.spacer("pl_list_right_pad", ui.Sizing.Fixed { pt: 27.0 }, ui.Sizing.Fixed { pt: 58.0 })
         }
+        v.spacer("pl_list_gap", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 8.0 })
+
+        v.row("pl_actions", ui.Box.fixed(275.0, 14.0)) { mut v =>
+            v.spacer("pl_action_left", ui.Sizing.Fixed { pt: 13.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            v.button_box("pl_add", "ADD", ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 14.0 }, metal_button, Msg.PickFiles)
+            v.spacer("pl_gap_1", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            v.button_box("pl_rem", "REM", ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 14.0 }, metal_button, Msg.Remove)
+            v.spacer("pl_gap_2", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            v.button_box("pl_sel", "SEL", ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 14.0 }, metal_button, Msg.Select { ix: 0u64 })
+            v.spacer("pl_gap_3", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            v.button_box("pl_misc", "MISC", ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 14.0 }, metal_button, Msg.SortList)
+            v.spacer("pl_gap_time", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            v.button_box("pl_time", "${position_of(s)}/${mmss(s.duration_ms)}", ui.Sizing.Fixed { pt: 96.0 }, ui.Sizing.Fixed { pt: 14.0 }, time_style, Msg.Tick)
+            v.spacer("pl_gap_opts", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            v.col("pl_opts_face", ui.Box.fixed(24.0, 14.0).with_style(metal_face)) { mut v =>
+                v.on_click(move Msg.Help)
+                let opt_text = v.style(ui.Style.plain()
+                    .with_color(dark_ink)
+                    .with_font(ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)))
+                v.text_box("pl_opts_list", "LIST", ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 7.0 }, opt_text)
+                v.text_box("pl_opts_opts", "OPTS", ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 7.0 }, opt_text)
+            }
+            v.spacer("pl_action_right", ui.Sizing.Fixed { pt: 21.0 }, ui.Sizing.Fixed { pt: 14.0 })
+        }
+        v.spacer("pl_action_transport_gap", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 1.0 })
+
+        v.row("pl_transport", ui.Box.fixed(275.0, 10.0)) { mut v =>
+            v.spacer("pl_transport_left", ui.Sizing.Fixed { pt: 131.0 }, ui.Sizing.Fixed { pt: 10.0 })
+            macamp.pl_transport_icon(mut v, "pl_prev", 0u64, Msg.Prev)
+            v.spacer("pl_tgap_1", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
+            macamp.pl_transport_icon(mut v, "pl_play", 1u64, Msg.Play)
+            v.spacer("pl_tgap_2", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
+            macamp.pl_transport_icon(mut v, "pl_pause", 2u64, Msg.Pause)
+            v.spacer("pl_tgap_3", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
+            macamp.pl_transport_icon(mut v, "pl_stop", 3u64, Msg.Stop)
+            v.spacer("pl_tgap_4", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
+            macamp.pl_transport_icon(mut v, "pl_next", 4u64, Msg.Next)
+            v.spacer("pl_tgap_5", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
+            macamp.pl_transport_icon(mut v, "pl_eject", 5u64, Msg.Eject)
+            v.spacer("pl_bottom_time_gap", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 10.0 })
+            v.button_box("pl_pos_bottom", position_of(s), ui.Sizing.Fixed { pt: 33.0 }, ui.Sizing.Fixed { pt: 10.0 }, time_style, Msg.Tick)
+            v.spacer("pl_transport_right", ui.Sizing.Fixed { pt: 52.0 }, ui.Sizing.Fixed { pt: 10.0 })
+        }
+        v.spacer("pl_bottom_pad", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 5.0 })
     }
 }
 

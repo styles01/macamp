@@ -17,4 +17,6 @@ Record exact original/current bounding boxes and sampled colours. Verify the ren
 - Label bounds must be centred horizontally and vertically inside the button face, and clear of LEDs or indicators.
 - Sequential layout uses `v.col`/`v.row` flow. `v.stack` is only for background-plus-overlay composition; never put a full-panel image inside the flow column.
 - Never draw row backgrounds taller than the row. Use vector row styles or exact vector rects — no canvas pixel painting of labels or playlist rows.
-- Button hit zones must match static vector faces in both position and size.
+- Button hit zones must match vector button faces in both position and size.
+- Playlist chrome, buttons, time boxes and labels are **fully procedural native UI** (`Style.gradient`, `button_box`, styled `v.row`/`v.col`, vector `ui.Font` text and symbol glyphs). No SVG-uploaded texture or `v.image` is permitted on that panel: texture resampling at non-integer backing scale blurs both text and button faces.
+- Use native `button_box` for black bordered time/readout boxes because `text_box` does not paint `bg`/`border` in Blood v0.0.25.
