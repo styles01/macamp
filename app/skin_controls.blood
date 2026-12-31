@@ -240,8 +240,20 @@ pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
         v.spacer("slider_gap_1", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 13.0 })
         // The speaker API has gain but no per-channel balance control.
         v.stack("balance", ui.Box.fixed(22.0, 13.0).with_style(slider_style)) { mut v =>
+            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                if ev.kind is .Cancel { .None }
+                else { .Some(Msg.Balance { v: macamp.thumb_ratio(ev, 14.0).to_f64() }) }
+            })
+            v.on_input({ move ev =>
+                match ev.kind {
+                    .Down { clicks } => {
+                        if clicks >= 2u32 { .Send(Msg.Balance { v: 0.5 }) } else { .Pass }
+                    }
+                    _ => .Pass
+                }
+            })
             v.canvas("balance_track", ui.Size { w: 22.0, h: 13.0 }, |mut c, _t| {
-                macamp.paint_slider(mut c, 22.0, 13.0, 0.5, ui.Color.srgb(0u8, 198u8, 60u8, 1.0), true)
+                macamp.paint_slider(mut c, 22.0, 13.0, s.balance, ui.Color.srgb(0u8, 198u8, 60u8, 1.0), true)
             })
         }
         v.spacer("slider_gap_2", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 13.0 })
