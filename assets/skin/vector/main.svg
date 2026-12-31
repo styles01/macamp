@@ -479,9 +479,9 @@
 <path d="M66 92H70M73 92H77M66 92V102M73 92V102" fill="none" stroke="#4A5A6B" stroke-width="1"/>
 <path d="M70 92V102H66M77 92V102H73M66 102H70M73 102H77" fill="none" stroke="#EDFFFF" stroke-width="1"/>
 </g><g id="glyph-stop">
-<rect x="92.4" y="91.8" width="9.6" height="8.4" rx="0.7" fill="#080e18" opacity="0.4"/>
-<rect x="91.5" y="91" width="10" height="10" rx="1.0" fill="url(#glyphNavy)" stroke="#c4d7e6" stroke-width="0.18"/>
-<rect x="92.2" y="91.6" width="8.6" height="0.9" rx="0.4" fill="#f7fdff" opacity="0.45"/>
+<rect x="90" y="92" width="10" height="10" fill="#97A8B9"/>
+<path d="M90 92H100M90 92V102" fill="none" stroke="#4A5A6B" stroke-width="1"/>
+<path d="M100 92V102H90M90 102H100" fill="none" stroke="#EDFFFF" stroke-width="1"/>
 </g><g id="glyph-next">
 <polygon points="113.1 91.8 121.4 96 113.1 100.2" fill="#080e18" opacity="0.36"/>
 <rect x="122.6" y="91.8" width="1.6" height="8.4" fill="#080e18" opacity="0.36"/>
