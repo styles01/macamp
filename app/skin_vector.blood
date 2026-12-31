@@ -209,7 +209,7 @@ pub fn paint_seek(mut c: ui.canvas.Ctx, ratio: f64, enabled: bool) {
         i += 1u64
     }
     let thumb_w = 14.0
-    let thumb_x = if enabled { 2.0 + (126.0 - thumb_w - 4.0) * clamped.to_f32() } else { 58.0 }
+    let thumb_x = if enabled { 2.0 + (126.0 - thumb_w - 4.0) * clamped.to_f32() } else { 2.0 }
     macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w, 9.0, shadow)
     macamp.vector_fill(mut c, thumb_x, 0.0, thumb_w, 8.0, metal_lo)
     macamp.vector_fill(mut c, thumb_x + 1.0, 1.0, thumb_w - 2.0, 5.0, metal_hi)
