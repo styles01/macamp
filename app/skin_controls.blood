@@ -159,6 +159,7 @@ pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
     } else {
         macamp.status_of(s)
     }
+    let status = std.text.upper(status)
     v.col("ticker", ui.Box.fixed(126.0, 13.0)) { mut v =>
         let ink = if s.err == "" { green } else { red }
         let marquee_ink = if s.err == "" { green } else { red }
