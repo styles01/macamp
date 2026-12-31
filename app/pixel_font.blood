@@ -80,3 +80,26 @@ pub fn paint_pixel_text(mut c: ui.canvas.Ctx, x0: f32, y0: f32, text: str, ink: 
         x += 6.0 * scale
     }
 }
+
+/// Solid-cell variant for short labels; one fill per lit pixel.
+pub fn paint_pixel_text_solid(mut c: ui.canvas.Ctx, x0: f32, y0: f32, text: str, ink: ui.Color, scale: f32) {
+    let x = x0
+    for ch: u32 in text.chars() {
+        let g = if ch >= 97u32 && ch <= 122u32 { ch - 32u32 } else { ch }
+        let bits = macamp.pixel_glyph(g)
+        if g != 32u32 {
+            let r: u64 = 0u64
+            while r < 7u64 {
+                let col: u64 = 0u64
+                while col < 5u64 {
+                    if ((bits >> (34u64 - (r * 5u64 + col))) & 1u64) == 1u64 {
+                        macamp.vector_fill(mut c, x + col.to_f32() * scale, y0 + r.to_f32() * scale, scale, scale, ink)
+                    }
+                    col += 1u64
+                }
+                r += 1u64
+            }
+        }
+        x += 6.0 * scale
+    }
+}
