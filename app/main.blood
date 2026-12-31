@@ -22,6 +22,7 @@ namespace macamp
     ToggleTime
     DoubleSize
     Resize { factor: f64 }
+    ResizeStep { delta: f64 }
     SavePlaylist
     SelectAll
     InvertSelection
