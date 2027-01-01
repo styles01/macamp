@@ -18,6 +18,7 @@ exec "$HERE/MacAMP-bin" "$@"
 LAUNCHER
 chmod +x "$APP/Contents/MacOS/MacAMP"
 cp assets/skin/vector/main.svg assets/skin/vector/eq.svg "$APP/Contents/Resources/assets/skin/vector/"
+cp LICENSE NOTICE "$APP/Contents/Resources/"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
 cp packaging/PkgInfo "$APP/Contents/PkgInfo"
 ICONSET="packaging/icon.iconset"
