@@ -4,8 +4,6 @@
 
 # MacAMP
 
-**The 1997 Winamp 2.x desktop player, rebuilt natively for macOS.** Brushed-metal chrome, a phosphor spectrum analyzer and oscilloscope, a 10-band equalizer and a compact playlist — written in [Blood](https://blood-lang.org).
-
 [![Release](https://img.shields.io/badge/release-v0.1%20preview-0078D7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/styles01/macamp/releases/tag/v0.1)
 [![macOS](https://img.shields.io/badge/macOS-15.0%2B%20Sequoia-000000?style=for-the-badge&logo=apple&logoColor=white)](https://www.apple.com/macos/)
 [![Universal](https://img.shields.io/badge/universal-arm64%20%2B%20x86__64-555555?style=for-the-badge&logo=apple&logoColor=white)](#requirements)
@@ -16,13 +14,28 @@
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-yellow?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white)](https://buymeacoffee.com/aitamedia)
 [![Follow on X](https://img.shields.io/badge/Follow%20%40jaita%20on%20X-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/jaita)
 
-[Release](#release-status) · [Download](#download) · [Screenshots](#screenshots) · [Features](#features) · [Requirements](#requirements) · [Build and run](#build-and-run) · [Controls](#controls) · [Configuration](#configuration) · [Known limitations](#known-limitations)
+</div>
+
+> Winamp 2.x for macOS: the classic brushed-metal player in vector chrome, written in [Blood](https://blood-lang.org).
+
+MacAMP is the familiar Winamp desktop player rebuilt natively for macOS: the main player with its black LCD
+and green 7-segment clock, the 10-band equalizer and the compact playlist, with the same bevelled buttons,
+lamp indicators, spectrum bars, oscilloscope, hotkeys and dark metallic feel. Vector geometry and procedural
+canvases replace bitmap skin sprites, so the chrome and glyphs stay crisp when scaled.
+
+**Download:** [MacAMP v0.1 pre-release](https://github.com/styles01/macamp/releases/tag/v0.1)
+(universal `.app` zip for Apple Silicon and Intel, **macOS 15.0 Sequoia** or later, with SHA-256 checksum).
+
+<div align="center">
+
+[Release status](#release-status) · [Installation](#installation) · [Features](#features) · [Screenshots](#screenshots) · [Visualization](#visualization) · [Controls](#controls) · [Building](#build-and-run) · [Roadmap](#roadmap) · [Known limitations](#known-limitations)
 
 </div>
 
 > [!IMPORTANT]
-> **`v0.1` is an early pre-release** for macOS **15.0 (Sequoia) or later** on Apple Silicon and Intel. The `.app` bundle is ad-hoc signed and not Apple-notarized, so on first launch use **Right-click → Open** (or `xattr -dr com.apple.quarantine MacAMP.app`). Shortcuts `Cmd+W` and `Shift+O` are known-broken on macOS in v0.1 — use `O`/`1`/`2` for visualizers, `Ctrl+W` for Windowshade and **`Cmd+Q` to quit**. Read [Known limitations](#known-limitations) before reporting issues.
+> **`v0.1` is an early pre-release** for macOS **15.0 (Sequoia) or later**. The `.app` is ad-hoc signed and not Apple-notarized, so follow the [Installation](#installation) steps for first launch. Shortcuts `Cmd+W` and `Shift+O` are known-broken on macOS in v0.1 — use `O`/`1`/`2` for visualizers, `Ctrl+W` for Windowshade and **`Cmd+Q` to quit**. See [Known limitations](#known-limitations) before reporting issues.
 
+<p align="center"><img src="docs/screenshots/hero.png" width="820" alt="MacAMP main window with spectrum bars, 10-band equalizer and playlist docked together"></p>
 
 ---
 
@@ -30,60 +43,254 @@
 
 - **Published:** `v0.1` pre-release on [GitHub Releases](https://github.com/styles01/macamp/releases/tag/v0.1) — universal `.app` zip (`arm64` + `x86_64`) and SHA-256 checksum file.
 - **Platform:** macOS 15.0 (Sequoia) or later on Apple Silicon and Intel; ad-hoc signed (`codesign --verify --deep --strict` passes).
-- **Tested:** 109/109 `blood test` tests passing; pre-release suite also verified uncached and under AddressSanitizer (`--asan`); clean release `.app` smoke-launched with all three windows.
+- **Tested:** 109/109 `blood test` tests passing (pre-release suite also verified uncached and under AddressSanitizer); clean release `.app` smoke-launched with all three windows.
 - **Default visualizer:** classic Spectrum analyzer (`vismode=0`); press `O` or `2` (or click the LCD visualizer) for Oscilloscope.
-- **Release fixes over the review baseline:** Jump-to-Time `u64` overflow crash guarded with regression test; clean bundle shipping only runtime assets (`main.svg`, `eq.svg`, icon, binary); `LSMinimumSystemVersion` set to `15.0`.
+- **Full audit:** independent feature and code review checked in at [`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md).
 
 ---
 
-## Download
+## Installation
 
-Grab the latest build from **[MacAMP v0.1 — Initial macOS Preview](https://github.com/styles01/macamp/releases/tag/v0.1)** (tagged `v0.1`):
+MacAMP is not signed with an Apple Developer ID yet, so macOS cannot verify the developer on first launch.
 
-- **[MacAMP-0.1-macOS-universal.zip](https://github.com/styles01/macamp/releases/download/v0.1/MacAMP-0.1-macOS-universal.zip)** — the `.app` bundle (`arm64` + `x86_64`)
-- **[MacAMP-0.1-macOS-universal.zip.sha256](https://github.com/styles01/macamp/releases/download/v0.1/MacAMP-0.1-macOS-universal.zip.sha256)** — SHA-256 checksum
+1. **Download and unzip** [MacAMP-0.1-macOS-universal.zip](https://github.com/styles01/macamp/releases/download/v0.1/MacAMP-0.1-macOS-universal.zip)
+   from the [v0.1 release](https://github.com/styles01/macamp/releases/tag/v0.1) (or download via your browser).
+2. **Verify the checksum (optional but recommended):** download
+   [MacAMP-0.1-macOS-universal.zip.sha256](https://github.com/styles01/macamp/releases/download/v0.1/MacAMP-0.1-macOS-universal.zip.sha256)
+   into the same folder and run:
 
-```sh
-# 1. Verify download integrity (run in the folder with both files)
-shasum -a 256 -c MacAMP-0.1-macOS-universal.zip.sha256
+   ```sh
+   shasum -a 256 -c MacAMP-0.1-macOS-universal.zip.sha256
+   ```
 
-# 2. Unzip and clear Gatekeeper quarantine for this ad-hoc-signed build
-ditto -x -k MacAMP-0.1-macOS-universal.zip .
-xattr -dr com.apple.quarantine MacAMP.app
-open MacAMP.app
-```
+3. **Move to Applications:** unzip (`ditto -x -k` or Archive Utility) and move **MacAMP.app** into
+   `/Applications` (or `~/Applications`). Running from `/Applications` avoids macOS translocating the app
+   from a read-only location.
+4. **Open the app and approve it in macOS Security settings:**
+   - Launch MacAMP. When macOS reports it cannot verify the developer, open
+     **System Settings ▸ Privacy & Security** and click **Open Anyway** under the Security section
+     (you may need to confirm with Touch ID or your password), **or** use **Right-click → Open**.
+   - Alternatively, remove the quarantine flag in Terminal after verifying the checksum:
 
-If the repository is still private when you read this, the release links require access to `styles01/macamp`; anyone without access can build locally from source using [Build and run](#build-and-run) below.
+     ```sh
+     xattr -dr com.apple.quarantine /Applications/MacAMP.app
+     ```
 
+There is **no DMG, Homebrew cask/tap or code-signed installer** in v0.1 — distribution is the `.zip` bundle
+above, or a local build from source (locally built copies have no download quarantine) via [Build and run](#build-and-run).
 
----
-
-## Screenshots
-
-![MacAMP main window, equalizer and playlist](docs/screenshots/hero.png)
-
-| Main player — Spectrum analyzer | Main player — Oscilloscope |
-| --- | --- |
-| ![MacAMP main window with classic spectrum bars](docs/screenshots/main-spectrum.png) | ![MacAMP main window with oscilloscope trace](docs/screenshots/main-oscilloscope.png) |
-
-| 10-band Graphic Equalizer | Playlist window |
-| --- | --- |
-| ![MacAMP 10-band equalizer window](docs/screenshots/equalizer.png) | ![MacAMP playlist window](docs/screenshots/playlist.png) |
-
+If `github.com/styles01/macamp` is still private when you read this, release downloads require access to the
+repository; anyone without access can build locally from source.
 
 ---
 
 ## Features
 
-- **Three native macOS windows:** Main player, Equalizer and Playlist — frameless custom titlebars, independent window dragging, Windowshade, Double Size, and vector-drawn chrome and controls with bold button labels and neon green (`#00FF00`) on-state LEDs.
-- **Local audio playback through macOS AudioToolbox** (no `afplay` subprocess): MP3, M4A / M4B (ALAC/AAC), AAC, FLAC, WAV, AIFF and CAF, decoded and mixed to 44.1 kHz stereo `f32` in a background audio thread.
-- **Transport and controls:** Play, Pause, Stop, Previous / Next (with wrap), seek bar, volume, mute (`M`), and Eject (opens the native Open audio files dialog).
-- **Graphic equalizer:** 10 biquad bell bands with smooth gain glides and limiter, preamp control, 12 presets (`Flat`, `Bass`, `Less Bass`, `Vocal`, `Treble`, `Loud`, `Rock`, `Electronic`, `Acoustic`, `Classical`, `Podcast`, `Night`), and DSP bypass (`ON` button on the EQ window).
-- **Classic spectrum analyzer:** 19 bars on a 3 px / 4 px pitch, exact base-2.91 `VISCOLOR` 16-level colour ramp, grey peak caps, instant attack and smooth falloff, 1024-point Hann-windowed FFT. Narrow low-frequency bands bridge adjacent FFT bins so every bar responds to bass.
-- **Oscilloscope:** zero-crossing-triggered waveform from live PCM with Winamp’s phosphor palette curve (`|v/2 - 4| + 18` across palette entries 18–22). Line, Solid and Dots styles are implemented (Line default; Solid/Dots selectable via `oscstyle` in config).
-- **Playlist:** multi-file add, remove, selection (click, Shift-range, Select All, Invert), Sort, Reverse, Randomize, `LIST OPTS` menu, `.m3u` save and `.m3u` / `.m3u8` / `.pls` import, mini transport buttons and time readout.
-- **Settings persistence:** volume, window toggles, visualizer mode and oscilloscope style saved to `~/Library/Application Support/MacAMP/config.txt` on normal quit/close.
+- **Main player, Equalizer and Playlist windows** as native macOS borderless panels: custom frameless titlebars,
+  drag to move (`Option + Arrow keys` nudges by 10 px), Windowshade (`Ctrl+W` or titlebar shade button), Double Size
+  (`Cmd+D` / `Ctrl+D`) and scale from 100% to 250% (`Cmd+=` / `Cmd+-`).
+- **Pixel-measured Winamp chrome, vector-drawn:** flat `#BDCED6` button faces with exact 1 px highlight/shadow/border
+  bands, recessed lamp wells, crisp three-point transport triangles, bold labels centred to reference ink positions,
+  and green on-state LEDs in neon `#00FF00` (unlit lamps in olive `#105A00`).
+- **Playback formats through macOS AudioToolbox:** MP3, AAC, M4A/M4B (ALAC and AAC), FLAC, WAV, AIFF (`aif`, `aiff`,
+  `aifc`) and CAF, mixed down to 44.1 kHz stereo `f32` in a dedicated background audio thread. No `afplay` subprocess.
+- **Transport and playback controls:** Play, Pause, Stop, Previous / Next with wrap, seek bar (`←`/`→` jumps ±5 s),
+  volume (`↑`/`↓`), mute (`M`), elapsed/remaining time toggle (`T`) and Eject (opens the native Open audio files
+  dialog, as Winamp's Eject did on disk players).
+- **10-band graphic equalizer:** octave-spaced biquad bell filters with click-free gain glides and a limiter behind
+  them, preamp control, 12 presets (`Flat`, `Bass`, `Less Bass`, `Vocal`, `Treble`, `Loud`, `Rock`, `Electronic`,
+  `Acoustic`, `Classical`, `Podcast`, `Night`), DSP bypass (`ON` on the EQ window) and Auto lamp flag.
+- **Classic spectrum analyzer:** 19 bars (3 px wide on a 4 px pitch) coloured from base-2.91 `VISCOLOR` palette
+  entries 16 down to 2, grey `#969696` peak caps that hang and gravity-fall, instant attack with smooth falloff, and
+  1024-point Hann-windowed FFT with narrow-band bin bridging so low bands never leave a dead gap.
+- **Oscilloscope:** rising zero-crossing-triggered PCM waveform across 75 samples using Winamp's phosphor palette
+  curve (`|v/2 - 4| + 18` over palette entries 18–22 — brightest near centre crossings, softer silver at peaks).
+  Line, Solid and Dots styles are implemented.
+- **Playlist:** multi-select file picker (`ADD`), remove selected (`Delete`, `Backspace` or `REM`), click / Shift-range /
+  `Cmd+A` select all / `Cmd+I` invert selection, `SORT` / `RANDOMIZE` / `REVERSE` / `CLEAR` menu (`MISC` or `LIST OPTS`),
+  double-click a row to play, mini transport row, selected/total time box, and scrollbar thumb/wheel scrolling.
+- **Playlist files:** import `.m3u`, `.m3u8` and `.pls` via CLI or playlist open dialog; export `.m3u` via native save dialog.
+  Track durations read exactly from decoded frame counts (including correct native-rate WAV durations).
+- **Command-line launching:** pass audio files, playlists, `--eq` and `--pl` flags directly to
+  `MacAMP.app/Contents/MacOS/MacAMP` (see [Build and run](#build-and-run)).
+- **Not included in v0.1:** internet radio streaming, audio CD playback/ripping, `.wsz` classic bitmap skins, AirPlay
+  routing controls, Ogg Vorbis/Opus/MIDI decoding (only what AudioToolbox opens natively), MilkDrop/projectM/AVS engines,
+  and wired plug-in playback. See [Roadmap](#roadmap) and [Known limitations](#known-limitations).
 
+---
+
+## Screenshots
+
+Skins and bevels are only the outer shell — MacAMP also measures alignment and state indicators against the
+canonical Winamp 2.91 reference and runs spectrum bars and oscilloscope traces from live decoded PCM and FFT data.
+
+### Visualizer: spectrum and oscilloscope
+
+| Classic spectrum analyzer (default) | Oscilloscope (`O` or `2`) |
+| --- | --- |
+| ![MacAMP main window with 19-bar classic spectrum analyzer and grey peaks](docs/screenshots/main-spectrum.png) | ![MacAMP main window with phosphor oscilloscope waveform](docs/screenshots/main-oscilloscope.png) |
+
+The LCD keeps the 7-segment phosphor clock, blue axes and dot grid, `kbps` and `kHz` readouts and `MONO`/`STEREO`
+indicators. Clicking the visualizer area cycles **Spectrum → Oscilloscope → Off**.
+
+### Equalizer and playlist
+
+| 10-band Equalizer with response preview and presets | Playlist with selection, durations and mini transport |
+| --- | --- |
+| ![MacAMP 10-band equalizer window with sliders and curve](docs/screenshots/equalizer.png) | ![MacAMP playlist window with tracks and mini transport](docs/screenshots/playlist.png) |
+
+EQ and PL toggle from the main window (`E` / `L` or their main-window lamp buttons). Closing either window with its
+titlebar `X` button or toggling it off keeps the main window running; `Cmd+Q` saves settings and quits.
+
+---
+
+## Visualization
+
+MacAMP's built-in visualizers are written directly in Blood vector canvas drawing — no external MilkDrop or AVS engine.
+
+### Spectrum analyzer (`1` or `O`)
+
+- **Geometry:** 19 bars of 3 px width on a 4 px pitch across a 76×16 logical field (`x = 0, 4, …, 72` local), bottom
+  row sitting 2 px above the blue horizontal axis, up to 15 rows tall.
+- **Colours:** exact base-2.91 `VISCOLOR.TXT` palette entries — bottom dark green `(41, 148, 0)` up through lime
+  `(148, 222, 33)` to orange-red `(239, 49, 16)` at full height, grey `(150, 150, 150)` peak caps, and dot-grid
+  background colour `(24, 33, 41)`.
+- **Motion and DSP:** instant attack on rising FFT magnitudes, smooth falloff (~22–30 px/s), peak hang (~110 ms)
+  followed by accelerating gravity drop. A 1024-point Hann-windowed radix-2 FFT computes 20 log-spaced bands
+  (40 Hz–16 kHz) mapped onto the 19 bars. Narrow low-frequency bands narrower than the FFT bin spacing bridge their
+  two bracketing FFT bins so the second bar from the left never sits dead.
+- **Controls:** BOLT toggles Spectrum ↔ Oscilloscope; clicking the LCD cycles Spectrum → Oscilloscope → Off; `1` forces
+  Spectrum; `2` forces Oscilloscope. The chosen mode is saved as `vismode` in `config.txt` and restored on launch.
+
+### Oscilloscope (`2` or `O`)
+
+- **Waveform:** rising zero-crossing-triggered stereo-averaged PCM (`scope_waveform`) sampled to 75 points across
+  the analyzer field; display gain ×30 fills the field on normal music, and traces settle smoothly to the centre line
+  when paused or stopped.
+- **Phosphor palette:** per-sample colour index `|v/2 - 4| + 18` across palette entries 18–22 (`#FFFFFF`, `#D6D6DE`,
+  `#B5BDBD`, `#A0AAAF`, `#949CA5`) — white glow around zero crossings and soft silver near waveform peaks, matching
+  Winamp's original oscilloscope curve.
+- **Three styles:** Line (`oscstyle=1`, connected waveform polyline — default), Solid (`oscstyle=2`, vertical stems
+  from centre) and Dots (`oscstyle=0`, crisp 1×1 pixel squares). Because `Shift+O` is affected by a macOS keybinding
+  issue in v0.1, select Dots or Solid by setting `oscstyle=0` or `oscstyle=2` with `vismode=1` in `config.txt` before
+  launching.
+
+### Experimental / prototype modes
+
+Keys `3` (Wave) and `4` (Plasma) exist in the current build but are **non-reactive placeholders** (they ignore live
+FFT levels and overwrite the PCM trace); prefer Spectrum (`1`) or Oscilloscope (`2`). Passing a `.milk` file on the
+command line parses only its INI-style settings text — `per_frame`, `warp` and `comp` EEL/HLSL scripts are retained as
+text and never executed. There is no bundled MilkDrop, projectM, GOOM or AVS runtime.
+
+---
+
+## What's new
+
+### 0.1 (initial public-preview build)
+
+- **First packaged `.app` release:** universal `arm64` + `x86_64` bundle with custom app icon, ad-hoc signature and clean
+  contents (only runtime vector SVGs, icon and launcher).
+- **Classic spectrum and oscilloscope remaster:** `draw_sa.cpp`-style 19 bars with `VISCOLOR` ramp and gravity peaks;
+  triggered phosphor oscilloscope (Line, Solid, Dots); fixed visualizer pipeline that previously read an unfed level
+  array; fixed the permanently zero second bar from the left caused by an empty FFT bin interval.
+- **WAV readout and duration accuracy:** native-rate WAV durations computed on the 44.1 kHz frame base instead of the
+  source sample rate (no longer doubled on 22.05 kHz WAVs), and PCM WAV kbps derived from `rate × channels × bit depth`
+  so uncompressed WAVs show real bitrate (e.g. `1411 kbps` stereo 44.1 kHz) instead of `---` or stale MP3 values.
+- **Pixel-calibrated button chrome:** exact flat Winamp bevel bands and recessed lamp sockets on SHUFFLE, REPEAT, EQ, PL
+  and EQ `ON`/`AUTO`; thin original loop icon; bold labels aligned within ≤0.19 px of canonical ink centres.
+- **LED green audit:** unified neon `#00FF00` on-state LEDs across all buttons and toggles, olive-green `#105A00` off-state
+  (replacing a teal-tinted LCD lamp off colour), original `#00E200`-style phosphor displays and `(0, 226, 0)` playlist clock.
+- **Safety and layout fixes since review:** Jump-to-Time `u64` overflow crash fixed and regression-tested (input bounded
+  to 99:59:59); `LSMinimumSystemVersion` set to `15.0` to match the Blood `0.0.25` deployment target.
+
+Full changelog: [CHANGELOG.md](CHANGELOG.md). Review history: [`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md).
+
+---
+
+## Roadmap
+
+Planned for upcoming `0.x` releases, in no fixed order (driven by the open items in the independent review):
+
+- Fix the remaining P0 seek storm: coalesce seek orders during drag, service orders between decode blocks, and replace
+  AAC full-prefix re-decode with bounded packet-boundary seeking.
+- Apply EQ DSP bypass and persist preamp/band positions on launch; clarify EQ `AUTO` behaviour and DSP lamp semantics;
+  reconcile printed EQ labels with DSP filter centre frequencies.
+- Real stereo balance panning and a visible mute indicator on the volume slider.
+- Fix macOS host keybinding decoding (`Cmd+W`, `Shift+O`) and normalize shortcuts across all three windows; fix EQ
+  slider and thumb mapping at Double Size / >100% scale and docking offsets on non-2× displays.
+- Bound and coalesce telemetry channels (`told`) so native file dialogs or a locked screen never grow memory or freeze
+  the UI on resume; drain the speaker ring properly at end-of-track and skip unreadable files automatically.
+- Use the existing chunked `sound` tag reader for playlist labels off the main thread instead of reading whole MP3s;
+  add reducer/config/worker integration tests and clean up legacy dead UI code.
+
+Not currently planned: Winamp 3/5 "Modern" skins, a Linux or Windows port, or bundled MilkDrop/projectM/AVS runtimes.
+Other features depend on maintainer priorities and explicit opt-in.
+
+---
+
+## Controls
+
+Most hotkeys below are bound on the **Main window** (click the main window first to give it focus). Clicking/dragging buttons and sliders always works on whichever window you are using.
+
+| Input (Main window focused unless noted) | Action |
+| --- | --- |
+| `Space` | Play / Pause toggle |
+| `Z` / `X` / `C` / `V` / `B` | Previous / Play / Pause / Stop / Next |
+| `←` / `→` | Seek −5 s / +5 s |
+| `↑` / `↓` | Volume up / down |
+| `R` | Cycle repeat (repeat all / repeat one / off) |
+| `S` | Toggle shuffle |
+| `M` | Mute toggle |
+| `T` | Toggle elapsed / remaining time on LCD |
+| `E` | Toggle Equalizer window |
+| `L` | Toggle Playlist window |
+| `D` | Dock EQ/Playlist layout relative to main window |
+| `Cmd+D` (or `Ctrl+D`) | Toggle Double Size |
+| `Cmd+=` / `Cmd+-` | Increase / decrease window scale (100%–250%) |
+| `Ctrl+W` or titlebar shade button | Windowshade (compact titlebar-only view) |
+| `O` or clicking the LCD visualizer area | Cycle Spectrum → Oscilloscope → Off |
+| BOLT button on main window | Toggle Spectrum ↔ Oscilloscope |
+| `1` / `2` | Select Spectrum (`Bars`) / Oscilloscope (`Scope`) directly |
+| `Shift+?` (on Main) | Toggle Help overlay |
+| `J` | Jump-to-File modal |
+| `Ctrl+J` | Jump-to-Time modal |
+| `Cmd+O` or `Ctrl+O` | Open playlist file (`.m3u`, `.m3u8`, `.pls`) — replaces playlist |
+| `Cmd+S` or `Ctrl+S` | Save playlist as `.m3u` |
+| `Cmd+P` | Path-entry modal (absolute path; replaces playlist) |
+| `Cmd+A` | Select all playlist entries |
+| `Cmd+I` (on Main) | Invert playlist selection |
+| `Delete` / `Backspace` / `Cmd+Delete` | Remove selected playlist entries |
+| `Cmd+Q` | Quit (saves settings) |
+| `Option + Arrow keys` | Nudge window position by 10 px |
+| `Esc` | Dismiss open menu/modal overlay |
+| Double-click playlist row | Play that track |
+| Scroll wheel over playlist | Scroll playlist rows |
+
+Native dialogs (opened from Playlist `ADD`, `MISC` menu save, Eject, or playlist open shortcuts) support standard macOS Cancel. Multi-select is enabled in the Add audio files picker.
+
+---
+
+## Configuration
+
+Settings are stored as `key=value` lines in `~/Library/Application Support/MacAMP/config.txt` and written on normal Quit or window Close.
+
+| Key | Meaning | Values |
+| --- | --- | --- |
+| `volume` | Playback volume | `0`–`100` |
+| `balance` | Balance slider position | `0`–`100` (saved, audio pan not wired yet) |
+| `eq` | EQ window visible | `0` or `1` |
+| `eqdsp` | EQ DSP enabled flag | `0` or `1` (see persistence limitation below) |
+| `eqauto` | EQ Auto lamp state | `0` or `1` (default `1`) |
+| `plwin` | Playlist window visible | `0` or `1` |
+| `shuffle` | Shuffle enabled | `0` or `1` |
+| `repeat` | Repeat enabled | `0` or `1` |
+| `repeat_one` | Repeat one enabled | `0` or `1` |
+| `double` | Double Size window mode | `0` or `1` |
+| `scale` | Window scale percentage | `100`–`250` |
+| `vismode` | Visualizer mode | `0` Spectrum, `1` Oscilloscope, `2` Off |
+| `oscstyle` | Oscilloscope style | `0` Dots, `1` Line, `2` Solid |
+
+To select Oscilloscope Solid or Dots while the `Shift+O` shortcut is affected by a known keybinding issue, set `vismode=1` and `oscstyle=0` (Dots) or `2` (Solid) in `config.txt` before launching.
 
 ---
 
@@ -97,7 +304,6 @@ If the repository is still private when you read this, the release links require
   ```
   All `ui`, `ui.app`, `ui.desktop` and `svg` dependencies ship with the Blood toolchain; `sound` and `plugins` are workspace members inside this repository.
 - **`ffmpeg`** on your `PATH` if you want to run `blood test` (the `sound` tests use `ffmpeg` to synthesize audio fixtures — e.g. `brew install ffmpeg`).
-
 
 ---
 
@@ -144,75 +350,6 @@ Flags and arguments accepted at startup:
 xattr -dr com.apple.quarantine MacAMP.app
 ```
 
-
----
-
-## Controls
-
-Most hotkeys below are bound on the **Main window** (click the main window first to give it focus). Clicking/dragging buttons and sliders always works on whichever window you are using.
-
-| Input (Main window focused unless noted) | Action |
-| --- | --- |
-| `Space` | Play / Pause toggle |
-| `Z` / `X` / `C` / `V` / `B` | Previous / Play / Pause / Stop / Next |
-| `←` / `→` | Seek −5 s / +5 s |
-| `↑` / `↓` | Volume up / down |
-| `R` | Cycle repeat (repeat all / repeat one / off) |
-| `S` | Toggle shuffle |
-| `M` | Mute toggle |
-| `T` | Toggle elapsed / remaining time on LCD |
-| `E` | Toggle Equalizer window |
-| `L` | Toggle Playlist window |
-| `D` | Dock EQ/Playlist layout relative to main window |
-| `Cmd+D` (or `Ctrl+D`) | Toggle Double Size |
-| `Cmd+=` / `Cmd+-` | Increase / decrease window scale (100%–250%) |
-| `Ctrl+W` or titlebar shade button | Windowshade (compact titlebar-only view) |
-| `O` or clicking the LCD visualizer area | Cycle Spectrum → Oscilloscope → Off |
-| BOLT button on main window | Toggle Spectrum ↔ Oscilloscope |
-| `1` / `2` | Select Spectrum (`Bars`) / Oscilloscope (`Scope`) directly |
-| `Shift+?` (on Main) | Toggle Help overlay |
-| `J` | Jump-to-File modal |
-| `Ctrl+J` | Jump-to-Time modal |
-| `Cmd+O` or `Ctrl+O` | Open playlist file (`.m3u`, `.m3u8`, `.pls`) — replaces playlist |
-| `Cmd+S` or `Ctrl+S` | Save playlist as `.m3u` |
-| `Cmd+P` | Path-entry modal (absolute path; replaces playlist) |
-| `Cmd+A` | Select all playlist entries |
-| `Cmd+I` (on Main) | Invert playlist selection |
-| `Delete` / `Backspace` / `Cmd+Delete` | Remove selected playlist entries |
-| `Cmd+Q` | Quit (saves settings) |
-| `Option + Arrow keys` | Nudge window position by 10 px |
-| `Esc` | Dismiss open menu/modal overlay |
-| Double-click playlist row | Play that track |
-| Scroll wheel over playlist | Scroll playlist rows |
-
-Native dialogs (opened from Playlist `ADD`, `MISC` menu save, Eject, or playlist open shortcuts) support standard macOS Cancel. Multi-select is enabled in the Add audio files picker.
-
-
----
-
-## Configuration
-
-Settings are stored as `key=value` lines in `~/Library/Application Support/MacAMP/config.txt` and written on normal Quit or window Close.
-
-| Key | Meaning | Values |
-| --- | --- | --- |
-| `volume` | Playback volume | `0`–`100` |
-| `balance` | Balance slider position | `0`–`100` (saved, audio pan not wired yet) |
-| `eq` | EQ window visible | `0` or `1` |
-| `eqdsp` | EQ DSP enabled flag | `0` or `1` (see persistence limitation below) |
-| `eqauto` | EQ Auto lamp state | `0` or `1` (default `1`) |
-| `plwin` | Playlist window visible | `0` or `1` |
-| `shuffle` | Shuffle enabled | `0` or `1` |
-| `repeat` | Repeat enabled | `0` or `1` |
-| `repeat_one` | Repeat one enabled | `0` or `1` |
-| `double` | Double Size window mode | `0` or `1` |
-| `scale` | Window scale percentage | `100`–`250` |
-| `vismode` | Visualizer mode | `0` Spectrum, `1` Oscilloscope, `2` Off |
-| `oscstyle` | Oscilloscope style | `0` Dots, `1` Line, `2` Solid |
-
-To select Oscilloscope Solid or Dots while the `Shift+O` shortcut is affected by a known keybinding issue, set `vismode=1` and `oscstyle=0` (Dots) or `2` (Solid) in `config.txt` before launching.
-
-
 ---
 
 ## Tests and development
@@ -242,7 +379,6 @@ Project layout:
 - `references/visual-manifest.md` and `BRIEF.md` — historical design/reference documents; some sections describe earlier milestone targets rather than current shipped behavior.
 
 A full independent feature/code review with prioritized findings and file/line citations is checked in at **[`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md)**.
-
 
 ---
 
@@ -281,27 +417,29 @@ Honest list of what does **not** work fully yet (details and line numbers in the
 - **Plugins and Spotify not wired:** `plugins/` is a separate workspace package with manifest validation and a credential-free stub returning error strings. It is not linked into `app` and provides no Spotify playback or process-audio tap integration (and process taps would need `NSAudioCaptureUsageDescription` and macOS 14.2+).
 - **No Winamp startup sound** (omitted intentionally pending audio-rights clearance).
 
-
 ---
 
 ## Credits and acknowledgements
 
-- Inspired by the classic **Winamp 2.x** interface originally created by Nullsoft. This is an unofficial, independent tribute project and is not affiliated with or endorsed by Winamp, Nullsoft or Llama Group.
-- The local audio decoder, speaker output, tag reader and equalizer package (`sound/`) was adapted from the `sound` package in **[awesamarth/bloodify](https://github.com/awesamarth/bloodify)** (**MIT** licence), and extended for MacAMP’s worker protocol and visualizer tap points.
+- Inspired by the classic **Winamp 2.x** interface originally created by Nullsoft. This is an unofficial, independent
+  tribute project and is not affiliated with or endorsed by Winamp, Nullsoft or Llama Group. Visual geometry and colour
+  details were measured against base-2.91 reference sprites and screen captures, plus Nullsoft's published `draw_sa.cpp`
+  / `draw.cpp` spectrum and palette code.
+- The local audio decoder, speaker output, tag reader and equalizer package (`sound/`) was adapted from the `sound`
+  package in **[awesamarth/bloodify](https://github.com/awesamarth/bloodify)** (**MIT** licence), and extended for MacAMP's
+  worker protocol and visualizer data path.
 - Built with the **[Blood](https://blood-lang.org)** programming language and its native `ui` toolkit.
-
-
----
 
 ## Licence
 
-No top-level `LICENSE` file is currently included in this repository, so no blanket open-source licence grant is stated for original MacAMP code yet; third-party components retain their own licences (notably `sound/` from `awesamarth/bloodify` under MIT). Add an explicit licence before redistributing modified versions of original MacAMP code if you plan public distribution.
-
----
+No top-level `LICENSE` file is currently included in this repository, so no blanket open-source licence grant is stated
+for original MacAMP code yet; third-party components retain their own licences (notably `sound/` from `awesamarth/bloodify`
+under MIT). Add an explicit licence before redistributing modified versions of original MacAMP code if you plan public
+distribution.
 
 <div align="center">
 
-**MacAMP** · [Releases](https://github.com/styles01/macamp/releases) · [Report an issue](https://github.com/styles01/macamp/issues) · [Full review](docs/reviews/full-review-2027-01-01.md) · [Build instructions](#build-and-run)
+**MacAMP** · [Releases](https://github.com/styles01/macamp/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/styles01/macamp/issues) · [Full review](docs/reviews/full-review-2027-01-01.md) · [Build instructions](#build-and-run)
 
 Unofficial tribute to classic Winamp 2.x. Built with [Blood](https://blood-lang.org).
 
