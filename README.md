@@ -10,6 +10,7 @@
 [![Blood](https://img.shields.io/badge/Blood-0.0.25-9B1B30?style=for-the-badge)](https://blood-lang.org)
 [![Tests](https://img.shields.io/badge/tests-109%20passing-2EA043?style=for-the-badge)](#tests-and-development)
 [![Audio](https://img.shields.io/badge/audio-macOS%20AudioToolbox-FF9500?style=for-the-badge&logo=apple&logoColor=black)](#features)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-yellow?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white)](https://buymeacoffee.com/aitamedia)
 [![Follow on X](https://img.shields.io/badge/Follow%20%40jaita%20on%20X-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/jaita)
@@ -424,22 +425,37 @@ Honest list of what does **not** work fully yet (details and line numbers in the
 - Inspired by the classic **Winamp 2.x** interface originally created by Nullsoft. This is an unofficial, independent
   tribute project and is not affiliated with or endorsed by Winamp, Nullsoft or Llama Group. Visual geometry and colour
   details were measured against base-2.91 reference sprites and screen captures, plus Nullsoft's published `draw_sa.cpp`
-  / `draw.cpp` spectrum and palette code.
+  / `draw.cpp` spectrum and palette code (see [NOTICE](NOTICE)).
 - The local audio decoder, speaker output, tag reader and equalizer package (`sound/`) was adapted from the `sound`
   package in **[awesamarth/bloodify](https://github.com/awesamarth/bloodify)** (**MIT** licence), and extended for MacAMP's
   worker protocol and visualizer data path.
 - Built with the **[Blood](https://blood-lang.org)** programming language and its native `ui` toolkit.
 
-## Licence
+## License
 
-No top-level `LICENSE` file is currently included in this repository, so no blanket open-source licence grant is stated
-for original MacAMP code yet; third-party components retain their own licences (notably `sound/` from `awesamarth/bloodify`
-under MIT). Add an explicit licence before redistributing modified versions of original MacAMP code if you plan public
-distribution.
+MacAMP's original code is released under the **[MIT License](LICENSE)**.
+
+**Credit to Winamp and Nullsoft:** Winamp and the original Winamp 2.x interface,
+visual design, `VISCOLOR` colour palette and spectrum/oscilloscope algorithms
+(`draw_sa.cpp` / `draw.cpp`) are the work of **Nullsoft and Winamp's creators**.
+MacAMP is an unofficial, independent tribute and is not affiliated with or endorsed
+by Winamp, Nullsoft or Llama Group. “Winamp” remains a trademark of its respective owners.
+
+Scope and third-party notices (see **[NOTICE](NOTICE)** for full text):
+
+- MIT applies to original MacAMP code. It does **not** relicense Winamp/Nullsoft
+  trademarks or the original skin archives and `.BMP` reference sprites under
+  `references/`, which remain under their original owners' rights and are included
+  for measurement/reference only.
+- The `sound/` package (decoding, speaker output, EQ and tags) was adapted from
+  [awesamarth/bloodify](https://github.com/awesamarth/bloodify) under MIT
+  (`Copyright (c) 2026 Awesamarth`); its licence notice is preserved in [NOTICE](NOTICE).
+
+---
 
 <div align="center">
 
-**MacAMP** · [Releases](https://github.com/styles01/macamp/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/styles01/macamp/issues) · [Full review](docs/reviews/full-review-2027-01-01.md) · [Build instructions](#build-and-run)
+**MacAMP** · [License](LICENSE) · [Releases](https://github.com/styles01/macamp/releases) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/styles01/macamp/issues) · [Full review](docs/reviews/full-review-2027-01-01.md) · [Build instructions](#build-and-run)
 
 Unofficial tribute to classic Winamp 2.x. Built with [Blood](https://blood-lang.org).
 
