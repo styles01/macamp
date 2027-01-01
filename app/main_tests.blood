@@ -61,11 +61,11 @@ test "sync playlist reveals the scroll window" {
     s.playlist.select(5u64)
     macamp.sync_playlist(mut s)
     assert s.ix == 5u64
-    assert s.playlist.scroll_offset == 0i64
-    assert s.playlist.first_visible() == 0u64
+    assert s.playlist.scroll_offset == 2i64
+    assert s.playlist.first_visible() == 2u64
     s.playlist.select(1u64)
     macamp.sync_playlist(mut s)
-    assert s.playlist.scroll_offset == 0i64
+    assert s.playlist.scroll_offset == 1i64
     s.playlist.select(0u64)
     macamp.sync_playlist(mut s)
     assert s.playlist.scroll_offset == 0i64

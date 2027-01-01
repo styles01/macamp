@@ -104,16 +104,16 @@ test "transport availability at playlist boundaries" {
 test "playlist scroll offset clamps and reveals selection" {
     let p = Playlist.new()
     p.add_many(parse_m3u("a.mp3\nb.mp3\nc.mp3\nd.mp3\ne.mp3\nf.mp3\ng.mp3\nh.mp3\ni.mp3\nj.mp3\nk.mp3\nl.mp3\nm.mp3\nn.mp3\no.mp3\n", ""))
-    assert p.max_scroll() == 5i64
+    assert p.max_scroll() == 11i64
     p.scroll_by(99i64)
-    assert p.scroll_offset == 5i64
-    assert p.first_visible() == 5u64
+    assert p.scroll_offset == 11i64
+    assert p.first_visible() == 11u64
     assert p.visible_end() == 15u64
     p.scroll_by(-99i64)
     assert p.scroll_offset == 0i64
     p.select(5u64)
     p.reveal()
-    assert p.scroll_offset == 0i64
+    assert p.scroll_offset == 2i64
     p.select(0u64)
     p.reveal()
     assert p.scroll_offset == 0i64

@@ -567,7 +567,7 @@ priv fn classic_titlebar(_s: State, mut v: ui.View<Msg>) {
         v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
             let start = ev.kind is .Start
             if ev.kind is .Cancel { .None }
-            else { .Some(Msg.Drag { dx: ev.dx, dy: ev.dy, start: start }) }
+            else { .Some(Msg.Drag { dx: ev.x, dy: ev.y, start: start }) }
         })
         v.on_input({ move ev =>
             match ev.kind {
@@ -835,18 +835,36 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
     let root_h = if s.shade { 14.0 } else { 116.0 }
     v.stack("root", ui.Box.fixed(275.0, root_h).with_style(root_style)) { mut v =>
         if s.shade {
-            v.image("shade_skin", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(1u32))
-        } else {
-            v.canvas("chrome", ui.Size { w: 275.0, h: 116.0 }, |mut c, _t| {
-                macamp.paint_chrome(mut c)
+            let shade_bg = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(60u8, 58u8, 40u8, 1.0))
+                gradient: .Some(ui.Gradient { from: ui.Color.srgb(85u8, 82u8, 60u8, 1.0), to: ui.Color.srgb(48u8, 46u8, 32u8, 1.0), vertical: true })
+                pad: ui.Insets.all(0.0)
             })
+            v.row("shade_strip", ui.Box.fixed(275.0, 14.0).with_style(shade_bg)) { mut v =>
+                v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                    if ev.kind is .Cancel { .None }
+                    else { .Some(Msg.DragWindow { id: WinId.Main, dx: ev.x, dy: ev.y, start: ev.kind is .Start, rw: ev.rect.w }) }
+                })
+                v.spacer("shade_strip_space", ui.Sizing.Fixed { pt: 245.0 }, ui.Sizing.Fixed { pt: 14.0 })
+                v.col("shade_unshade_col", ui.Box.fixed(10.0, 14.0)) { mut v =>
+                    v.spacer("shade_unshade_top", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 3.0 })
+                    macamp.hit_button(mut v, "shade_unshade_hit", 8.0, 8.0, Msg.Shade)
+                }
+                v.spacer("shade_strip_gap", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 14.0 })
+                v.col("shade_close_col", ui.Box.fixed(10.0, 14.0)) { mut v =>
+                    v.spacer("shade_close_top", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 3.0 })
+                    macamp.hit_button(mut v, "shade_close_hit", 8.0, 8.0, Msg.Close)
+                }
+                v.spacer("shade_strip_right", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 14.0 })
+            }
+        } else {
             macamp.draw_main(s, mut v)
             macamp.help_panel(s, mut v)
             macamp.path_panel(s, mut v)
+            macamp.jump_panel(s, mut v)
             macamp.error_panel(s, mut v)
-            classic_titlebar(s, mut v)
         }
-        if !s.entering && s.err == "" {
+        if !s.entering && s.err == "" && !s.help_on && s.jump_mode == 0u64 && !s.shade {
             v.key(ui.KeyIn.Space, ui.Mods {}, Msg.PlayPause)
             v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Seek { delta_ms: -5000i64 })
             v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Seek { delta_ms: 5000i64 })
@@ -880,11 +898,29 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
             v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
             v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
+            v.key(ui.KeyIn.Backspace, ui.Mods {}, Msg.Remove)
+            v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods { shift: true }, Msg.Shade)
+            v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true }, Msg.Help)
+            v.key(ui.KeyIn.Char { ch: 122u32 }, ui.Mods {}, Msg.Prev)
+            v.key(ui.KeyIn.Char { ch: 120u32 }, ui.Mods {}, Msg.Play)
+            v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods {}, Msg.Pause)
+            v.key(ui.KeyIn.Char { ch: 118u32 }, ui.Mods {}, Msg.Stop)
+            v.key(ui.KeyIn.Char { ch: 98u32 }, ui.Mods {}, Msg.Next)
+            v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods {}, Msg.Repeat)
+            v.key(ui.KeyIn.Char { ch: 115u32 }, ui.Mods {}, Msg.Shuffle)
+            v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods {}, Msg.JumpMode { mode: 1u64 })
+            v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { ctrl: true }, Msg.JumpMode { mode: 2u64 })
+            v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { cmd: true }, Msg.JumpMode { mode: 2u64 })
+            v.key(ui.KeyIn.Char { ch: 100u32 }, ui.Mods { ctrl: true }, Msg.DoubleSize)
+            v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { ctrl: true }, Msg.Shade)
+            v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { ctrl: true }, Msg.OpenPlaylist)
+            v.key(ui.KeyIn.Char { ch: 115u32 }, ui.Mods { ctrl: true }, Msg.SavePlaylist)
+            v.key(ui.KeyIn.Char { ch: 116u32 }, ui.Mods { ctrl: true }, Msg.ToggleTime)
         }
     }
 }
 
-pub fn draw_id(id: WinId, s: State, mut v: ui.View<Msg>) needs { std.sys.Fs } {
+pub fn draw_id(id: WinId, s: State, mut v: ui.View<Msg>) {
     match id {
         WinId.Main => macamp.draw(id, s, mut v)
         WinId.Eq => macamp.eq_panel(s, mut v)

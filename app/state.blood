@@ -120,7 +120,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     // the linear File into the rig must not lose the readouts.
                     let rate = sound.File.rate(f).to_u64()
                     let rate_div = if rate == 0u64 { 44100u64 } else { rate }
-                    let duration_ms = sound.File.length(f) * 1000u64 / rate_div
+                    let duration_ms = sound.File.length(f) * 1000u64 / 44100u64
                     let kbps = sound.File.bit_rate(f)
                     let channels = sound.File.channels(f)
                     rig.put_file(move f)

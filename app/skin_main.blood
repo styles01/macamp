@@ -1,6 +1,6 @@
 namespace macamp
 
-/// Vector SVG background plus live controls at the measured Winamp zones.
+/// Vector SVG background plus native controls at exact measured Winamp positions.
 pub fn draw_main(s: State, mut v: ui.View<Msg>) {
     let root_style = v.style(ui.Style {
         scale: macamp.view_scale(s)
@@ -10,12 +10,24 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
     v.stack("skin_root", ui.Box.fixed(275.0, 116.0).with_style(root_style)) { mut v =>
         v.image("vector_main", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(1u32))
         v.col("skin_overlay", ui.Box.fixed(275.0, 116.0)) { mut v =>
-            v.row("titlebar_space", ui.Box.fixed(275.0, 14.0)) { mut _v => {} }
+            v.row("main_titlebar_hit", ui.Box { w: .Fixed(275.0), h: .Fixed(14.0), pad: ui.Insets { left: 6.0, top: 3.0, right: 2.0, bottom: 2.0, specified: true } }) { mut v =>
+                v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+                    if ev.kind is .Cancel { .None }
+                    else { .Some(Msg.DragWindow { id: WinId.Main, dx: ev.x, dy: ev.y, start: ev.kind is .Start, rw: ev.rect.w }) }
+                })
+                macamp.hit_button(mut v, "main_menu_hit", 9.0, 9.0, Msg.Help)
+                v.spacer("main_title_drag_space", ui.Sizing.Fixed { pt: 229.0 }, ui.Sizing.Fixed { pt: 9.0 })
+                macamp.hit_button(mut v, "main_shade_hit", 9.0, 9.0, Msg.Shade)
+                v.spacer("main_ctrl_gap_1", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 9.0 })
+                macamp.hit_button(mut v, "main_double_hit", 9.0, 9.0, Msg.DoubleSize)
+                v.spacer("main_ctrl_gap_2", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 9.0 })
+                macamp.hit_button(mut v, "main_close_hit", 9.0, 9.0, Msg.Close)
+            }
             macamp.draw_display(s, mut v)
             v.row("position_row", ui.Box.fixed(275.0, 10.0)) { mut v =>
-                v.spacer("position_left", ui.Sizing.Fixed { pt: 109.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("position_left", ui.Sizing.Fixed { pt: 16.0 }, ui.Sizing.Fixed { pt: 10.0 })
                 macamp.draw_position(s, mut v)
-                v.spacer("position_right", ui.Sizing.Fixed { pt: 105.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                v.spacer("position_right", ui.Sizing.Fixed { pt: 11.0 }, ui.Sizing.Fixed { pt: 10.0 })
             }
             v.row("transport_pad", ui.Box.fixed(275.0, 6.0)) { mut _v => {} }
             macamp.draw_transport_hits(s, mut v)
@@ -25,58 +37,29 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
 
 priv fn draw_display(s: State, mut v: ui.View<Msg>) {
     v.col("display", ui.Box.fixed(275.0, 58.0)) { mut v =>
-        v.row("display_top_pad", ui.Box.fixed(275.0, 9.0)) { mut _v => {} }
+        v.spacer("display_top_pad", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 9.0 })
         v.row("display_main", ui.Box.fixed(275.0, 49.0)) { mut v =>
             v.spacer("display_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 49.0 })
-            v.col("lcd_column", ui.Box.fixed(123.0, 49.0)) { mut v =>
+            v.col("lcd_column", ui.Box.fixed(86.0, 49.0)) { mut v =>
                 macamp.draw_lcd(s, mut v)
-                v.row("lcd_column_bottom", ui.Box.fixed(81.0, 8.0)) { mut _v => {} }
+                v.spacer("lcd_column_bottom", ui.Sizing.Fixed { pt: 86.0 }, ui.Sizing.Fixed { pt: 8.0 })
             }
-            v.spacer("display_gap", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 49.0 })
-            v.col("right_column", ui.Box.fixed(126.0, 49.0)) { mut v =>
-                v.row("ticker_top_pad", ui.Box.fixed(126.0, 1.0)) { mut _v => {} }
-                v.row("ticker_row", ui.Box.fixed(126.0, 13.0)) { mut v =>
-                    v.spacer("ticker_left", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 13.0 })
+            v.spacer("display_gap", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 49.0 })
+            v.col("right_column", ui.Box.fixed(159.0, 49.0)) { mut v =>
+                v.spacer("ticker_top_pad", ui.Sizing.Fixed { pt: 159.0 }, ui.Sizing.Fixed { pt: 1.0 })
+                v.row("ticker_row", ui.Box.fixed(159.0, 12.0)) { mut v =>
+                    v.spacer("ticker_left", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 12.0 })
                     macamp.draw_ticker(s, mut v)
-                    v.spacer("ticker_right", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 13.0 })
                 }
-                v.row("readout_pad", ui.Box.fixed(126.0, 4.0)) { mut _v => {} }
-                v.row("readout_row", ui.Box.fixed(126.0, 10.0)) { mut v =>
+                v.spacer("readout_pad", ui.Sizing.Fixed { pt: 159.0 }, ui.Sizing.Fixed { pt: 5.0 })
+                v.row("readout_row", ui.Box.fixed(159.0, 12.0)) { mut v =>
                     macamp.draw_readouts(s, mut v)
                 }
-                v.row("slider_pad", ui.Box.fixed(126.0, 6.0)) { mut _v => {} }
+                v.spacer("slider_pad", ui.Sizing.Fixed { pt: 159.0 }, ui.Sizing.Fixed { pt: 4.0 })
                 macamp.draw_sliders(s, mut v)
-                v.row("right_bottom", ui.Box.fixed(126.0, 2.0)) { mut _v => {} }
+                v.spacer("right_bottom", ui.Sizing.Fixed { pt: 159.0 }, ui.Sizing.Fixed { pt: 2.0 })
             }
-            v.spacer("display_right", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 49.0 })
-        }
-        v.on_input({ move ev =>
-            match ev.kind {
-                .Wheel { dy: d, .. } => {
-                    if d > 0.0 { .Send(Msg.ResizeStep { delta: 0.1 }) }
-                    else if d < 0.0 { .Send(Msg.ResizeStep { delta: -0.1 }) }
-                    else { .Pass }
-                }
-                _ => .Pass
-            }
-        })
-        let grip_style = v.style(ui.Style {
-            overlay: true
-            anchor_x: 0.0
-            anchor_y: 1.0
-        })
-        v.row("resize_row", ui.Box.fixed(275.0, 14.0)) { mut v =>
-        v.spacer("resize_spacer", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 14.0 })
-        v.stack("resize_grip", ui.Box.fixed(14.0, 14.0).with_style(grip_style)) { mut v =>
-            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
-                if ev.kind is .Cancel { .None }
-                else { .Some(Msg.Resize { factor: s.resize_scale.to_f64() + (ev.dx + ev.dy).to_f64() / 550.0 }) }
-            })
-            v.canvas("resize_grip_gfx", ui.Size { w: 14.0, h: 14.0 }, |mut c, _t| {
-                let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
-                macamp.fill(mut c, 0.0, 0.0, 14.0, 14.0, clear)
-            })
-        }
+            v.spacer("display_right", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 49.0 })
         }
     }
 }

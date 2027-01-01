@@ -1,0 +1,104 @@
+namespace macamp
+
+test "window drag origin tracks local pointer from grab point without feedback" {
+    let (nx, ny) = macamp.drag_origin_now(100.0, 500.0, 65.0, 32.0, 55.0, 20.0, 1.6)
+    assert (nx - 116.0).abs() < 0.001
+    assert (ny - 480.8).abs() < 0.001
+    let (nx2, ny2) = macamp.drag_origin_now(180.0, 470.0, 55.0, 20.0, 55.0, 20.0, 1.6)
+    assert (nx2 - 180.0).abs() < 0.001
+    assert (ny2 - 470.0).abs() < 0.001
+}
+
+test "playlist sort reverse randomize preserve durations and clear wipes arrays" {
+    let p = Playlist.new()
+    p.add_many(parse_m3u("b.mp3\na.mp3\nd.mp3\nc.mp3\n", ""))
+    p.set_duration(0u64, 111u64)
+    p.set_duration(1u64, 222u64)
+    p.set_duration(2u64, 333u64)
+    p.set_duration(3u64, 444u64)
+    p.sort_paths()
+    assert p.tracks[0u64] == "a.mp3"
+    assert p.duration_at(1u64) == 111u64
+    assert p.duration_at(0u64) == 222u64
+    p.reverse()
+    assert p.tracks[0u64] == "d.mp3"
+    assert p.duration_at(0u64) == 333u64
+    assert p.duration_at(3u64) == 222u64
+    p.randomize()
+    for i in 0..p.tracks.len() {
+        if p.tracks[i] == "b.mp3" { assert p.duration_at(i) == 111u64 }
+        if p.tracks[i] == "d.mp3" { assert p.duration_at(i) == 333u64 }
+    }
+    p.select_all()
+    p.clear()
+    assert p.tracks.is_empty()
+    assert p.durations.is_empty()
+    p.add_many(parse_m3u("z.mp3\ny.mp3\n", ""))
+    assert p.duration_at(0u64) == 0u64
+    assert !p.is_selected(0u64)
+}
+
+test "playlist visible rows match native 4-row list and 8 tracks can scroll" {
+    assert PLAYLIST_VISIBLE_ROWS == 4u64
+    let p = Playlist.new()
+    p.add_many(parse_m3u("0.mp3\n1.mp3\n2.mp3\n3.mp3\n4.mp3\n5.mp3\n6.mp3\n7.mp3\n", ""))
+    assert p.max_scroll() == 4i64
+    p.scroll_by(1i64)
+    assert p.first_visible() == 1u64
+}
+
+
+test "manual next and previous ignore repeat_one while ended handler uses repeat_one" {
+    let mut_p = Playlist.new()
+    mut_p.add_many(parse_m3u("a.mp3\nb.mp3\nc.mp3\n", ""))
+    mut_p.cycle_repeat()
+    mut_p.cycle_repeat()
+    assert mut_p.repeat_one
+    let n = mut_p.next()
+    assert n is .Some(x) && x == "b.mp3"
+    let pr = mut_p.previous()
+    assert pr is .Some(y) && y == "a.mp3"
+}
+
+test "sort reverse randomize preserve cursor track via remap and loaded remap helper" {
+    let p = Playlist.new()
+    p.add_many(parse_m3u("d.mp3\nb.mp3\nc.mp3\na.mp3\n", ""))
+    p.select(0u64) // d.mp3
+    p.sort_paths()
+    assert p.ix == 3u64
+    assert p.current() is .Some(t) && t == "d.mp3"
+    assert p.map_old(0u64) == 3u64
+    p.reverse()
+    assert p.current() is .Some(u) && u == "d.mp3"
+    assert p.ix == 0u64
+    p.randomize()
+    assert p.current() is .Some(v) && v == "d.mp3"
+}
+
+test "toggle and range selection and jump matching and time parsing helpers" {
+    let p = Playlist.new()
+    p.add_many(parse_m3u("alpha.mp3\nbeta.mp3\ngamma.mp3\ndelta.mp3\n", ""))
+    p.select(1u64)
+    p.select_range(2u64)
+    assert p.is_selected(1u64) && p.is_selected(2u64)
+    p.toggle_selected(1u64)
+    assert !p.is_selected(1u64) && p.is_selected(2u64)
+
+    assert text_contains_ci("Alpha Beta", "alpha")
+    assert text_contains_ci("Gamma", "mmA")
+    assert !text_contains_ci("Beta", "xyz")
+    assert parse_jump_time("1:05") is .Some(ms) && ms == 65000u64
+    assert parse_jump_time("90") is .Some(s) && s == 90000u64
+    assert parse_jump_time("bad") is .None
+
+    let s = State { tracks: parse_m3u("alpha song.mp3\nbeta tune.mp3\n", "") }
+    let m = jump_matches(s, "beta")
+    assert m.len() == 1u64 && m[0u64] == 1u64
+}
+
+
+test "duration from 44.1k-length frames is independent of source sample rate" {
+    // 3.0 seconds at 44.1 kHz = 132300 frames regardless of source file rate (22.05k/44.1k/48k).
+    assert macamp.frames_441_to_ms(132300u64) == 3000u64
+    assert macamp.frames_441_to_ms(88200u64) == 2000u64
+}

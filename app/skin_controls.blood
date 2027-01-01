@@ -37,6 +37,102 @@ pub fn passive_hit(mut v: ui.View<Msg>, key: str, w: f32, h: f32) {
 }
 
 /// SVG button face with a live state lamp and a transparent click target.
+pub fn paint_lamp4(mut c: ui.canvas.Ctx, active: bool) {
+    let rim = ui.Color.srgb(74u8, 90u8, 107u8, 1.0)
+    let hi = ui.Color.srgb(213u8, 222u8, 242u8, 1.0)
+    let core = if active { ui.Color.srgb(0u8, 214u8, 0u8, 1.0) } else { ui.Color.srgb(16u8, 90u8, 0u8, 1.0) }
+    macamp.vector_fill(mut c, 0.0, 0.0, 4.0, 1.0, rim)
+    macamp.vector_fill(mut c, 0.0, 1.0, 1.0, 3.0, rim)
+    macamp.vector_fill(mut c, 1.0, 1.0, 2.0, 2.0, core)
+    macamp.vector_fill(mut c, 3.0, 1.0, 1.0, 2.0, hi)
+    macamp.vector_fill(mut c, 1.0, 3.0, 3.0, 1.0, hi)
+}
+
+pub fn paint_lamp5(mut c: ui.canvas.Ctx, active: bool) {
+    let rim = ui.Color.srgb(74u8, 90u8, 107u8, 1.0)
+    let hi = ui.Color.srgb(213u8, 222u8, 242u8, 1.0)
+    let core = if active { ui.Color.srgb(0u8, 214u8, 0u8, 1.0) } else { ui.Color.srgb(16u8, 90u8, 0u8, 1.0) }
+    macamp.vector_fill(mut c, 0.0, 0.0, 5.0, 1.0, rim)
+    macamp.vector_fill(mut c, 0.0, 1.0, 1.0, 3.0, rim)
+    macamp.vector_fill(mut c, 1.0, 1.0, 3.0, 2.0, core)
+    macamp.vector_fill(mut c, 4.0, 1.0, 1.0, 2.0, hi)
+    macamp.vector_fill(mut c, 1.0, 3.0, 4.0, 1.0, hi)
+}
+
+pub fn paint_loop_icon(mut c: ui.canvas.Ctx, repeat_one: bool) {
+    // Solid opposing loop arrows in the classic Winamp footprint (canvas origin global (222,93)).
+    let ink = ui.Color.srgb(47u8, 55u8, 77u8, 1.0)
+    macamp.vector_fill(mut c, 0.5, 1.0, 7.0, 1.3, ink)
+    c.tri_solid(ui.canvas.Pt.new(6.5, -0.2), ui.canvas.Pt.new(6.5, 3.6), ui.canvas.Pt.new(9.5, 1.7), ink, ui.engine.TRI_SHARP_CA)
+    macamp.vector_fill(mut c, 2.5, 4.2, 7.0, 1.3, ink)
+    c.tri_solid(ui.canvas.Pt.new(3.5, 2.7), ui.canvas.Pt.new(3.5, 6.5), ui.canvas.Pt.new(0.5, 4.6), ink, ui.engine.TRI_SHARP_CA)
+    if repeat_one {
+        macamp.vector_fill(mut c, 11.0, 1.0, 2.0, 5.0, ui.Color.srgb(190u8, 36u8, 24u8, 1.0))
+    }
+}
+
+/// Single-owner native metal button with its own opaque face, procedural LED and live vector label.
+pub fn lamp_button(mut v: ui.View<Msg>, key: str, label: str, w: f32, h: f32, active: bool, lamp_w: f32, lx: f32, ly: f32, label_x: f32, label_w: f32, repeat_one: bool, inset: f32, label_y_off: f32, move msg: Msg) {
+    let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+    let outer_bg = if inset > 0.0 { ui.Color.srgb(173u8, 181u8, 198u8, 1.0) } else { clear }
+    let outer_style = v.style(ui.Style { bg: .Some(outer_bg), pad: ui.Insets.all(0.0), blocks_input: false })
+    let face_style = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
+        gradient: .Some(ui.Gradient { from: ui.Color.srgb(232u8, 240u8, 245u8, 1.0), to: ui.Color.srgb(166u8, 179u8, 191u8, 1.0), vertical: true })
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
+        hover_bg: .Some(ui.Color.srgb(214u8, 225u8, 232u8, 1.0))
+        pressed_bg: .Some(ui.Color.srgb(145u8, 160u8, 175u8, 1.0))
+        hover_border: .Some(ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
+        pressed_border: .Some(ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
+        corners: .Sharp
+        pad: ui.Insets.all(0.0)
+    })
+    let over_style = v.style(ui.Style { overlay: true, blocks_input: false, anchor_x: 0.0, anchor_y: 0.0 })
+    let iw = w - inset * 2.0 + if inset > 0.0 { 1.0 } else { 0.0 }
+    let ih = h - inset * 2.0
+    v.stack(key, ui.Box.fixed(w, h).with_style(outer_style)) { mut v =>
+        v.row("${key}_face_pos", ui.Box.fixed(w, h)) { mut v =>
+            v.spacer("${key}_fx", ui.Sizing.Fixed { pt: inset }, ui.Sizing.Fixed { pt: h })
+            v.col("${key}_fcol", ui.Box.fixed(iw, h)) { mut v =>
+                v.spacer("${key}_fy", ui.Sizing.Fixed { pt: inset }, ui.Sizing.Fixed { pt: inset })
+                v.button_box("${key}_face", "", ui.Sizing.Fixed { pt: iw }, ui.Sizing.Fixed { pt: ih }, face_style, move msg)
+            }
+        }
+        v.row("${key}_over", ui.Box.fixed(w, h).with_style(over_style)) { mut v =>
+            v.spacer("${key}_lx", ui.Sizing.Fixed { pt: lx }, ui.Sizing.Fixed { pt: h })
+            v.col("${key}_lamp_col", ui.Box.fixed(lamp_w, h)) { mut v =>
+                v.spacer("${key}_ly", ui.Sizing.Fixed { pt: lamp_w }, ui.Sizing.Fixed { pt: ly })
+                v.canvas("${key}_lamp", ui.Size { w: lamp_w, h: 4.0 }, |mut c, _t| {
+                    if lamp_w > 4.5 { macamp.paint_lamp5(mut c, active) } else { macamp.paint_lamp4(mut c, active) }
+                })
+            }
+            let after_lamp = lx + lamp_w
+            let before_label = std.f32.max(label_x - after_lamp, 0.0)
+            v.spacer("${key}_label_gap", ui.Sizing.Fixed { pt: before_label }, ui.Sizing.Fixed { pt: h })
+            if label_w > 0.0 {
+                let label_style = v.style(ui.Style {
+                    color: .Some(ui.Color.srgb(47u8, 55u8, 77u8, 1.0))
+                    font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
+                    text_trim: .Cap
+                    pad: ui.Insets.all(0.0)
+                })
+                v.col("${key}_label_col", ui.Box.fixed(label_w, h)) { mut v =>
+                    v.spacer("${key}_label_y", ui.Sizing.Fixed { pt: label_w }, ui.Sizing.Fixed { pt: label_y_off })
+                    v.text_box("${key}_label", label, ui.Sizing.Fixed { pt: label_w }, ui.Sizing.Fixed { pt: 8.0 }, label_style)
+                }
+            } else {
+                v.col("${key}_loop_col", ui.Box.fixed(15.0, h)) { mut v =>
+                    v.spacer("${key}_loop_y", ui.Sizing.Fixed { pt: 15.0 }, ui.Sizing.Fixed { pt: ly })
+                    v.canvas("${key}_loop", ui.Size { w: 15.0, h: 8.0 }, |mut c, _t| {
+                        macamp.paint_loop_icon(mut c, repeat_one)
+                    })
+                }
+            }
+        }
+    }
+}
+
 pub fn vector_toggle(mut v: ui.View<Msg>, key: str, w: f32, h: f32, active: bool, move msg: Msg) {
     let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
     let style = v.style(ui.Style {
@@ -91,61 +187,42 @@ pub fn draw_titlebar(s: State, mut v: ui.View<Msg>) {
 }
 
 pub fn draw_lcd(s: State, mut v: ui.View<Msg>) {
-    let green = ui.Color.srgb(0u8, 198u8, 0u8, 1.0)
-    let dim = ui.Color.srgb(0u8, 89u8, 0u8, 1.0)
-    v.col("lcd_dynamic", ui.Box.fixed(123.0, 41.0)) { mut v =>
-        v.row("lcd_time_pad", ui.Box.fixed(123.0, 3.0)) { mut _v => {} }
-        v.row("lcd_time_row", ui.Box.fixed(123.0, 13.0)) { mut v =>
-            v.spacer("lcd_play_pad", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 13.0 })
+    let green = ui.Color.srgb(0u8, 248u8, 0u8, 1.0)
+    let dim = ui.Color.srgb(24u8, 33u8, 41u8, 1.0)
+    v.col("lcd_dynamic", ui.Box.fixed(86.0, 41.0)) { mut v =>
+        v.spacer("lcd_time_pad", ui.Sizing.Fixed { pt: 86.0 }, ui.Sizing.Fixed { pt: 3.0 })
+        v.row("lcd_time_row", ui.Box.fixed(86.0, 13.0)) { mut v =>
+            v.spacer("lcd_play_pad", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 13.0 })
             v.canvas("play_state", ui.Size { w: 12.0, h: 13.0 }, |mut c, _t| {
                 macamp.paint_play_state(mut c, s)
             })
-            v.canvas("time", ui.Size { w: 72.0, h: 13.0 }, |mut c, _t| {
-                macamp.paint_led_time_state(mut c, s, green, dim)
-            })
-            v.spacer("lcd_time_right", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 13.0 })
+            v.stack("lcd_clock_click", ui.Box.fixed(63.0, 13.0)) { mut v =>
+                v.canvas("time", ui.Size { w: 63.0, h: 13.0 }, |mut c, _t| {
+                    macamp.paint_led_time_state(mut c, s, green, dim)
+                })
+                v.on_click(Msg.ToggleTime)
+            }
+            v.spacer("lcd_time_right", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 13.0 })
         }
-        v.row("lcd_vis_pad", ui.Box.fixed(123.0, 4.0)) { mut _v => {} }
-        v.row("lcd_vis_row", ui.Box.fixed(123.0, 16.0)) { mut v =>
-            v.spacer("lcd_vis_left", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 16.0 })
+        v.spacer("lcd_vis_pad", ui.Sizing.Fixed { pt: 86.0 }, ui.Sizing.Fixed { pt: 4.0 })
+        v.row("lcd_vis_row", ui.Box.fixed(86.0, 16.0)) { mut v =>
+            v.spacer("lcd_vis_left", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 16.0 })
             let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
-            let visual_style = v.style(ui.Style {
-                bg: .Some(clear)
-                border_w: 0.0
-                border: .Some(clear)
-                hover_bg: .Some(ui.Color.srgb(238u8, 240u8, 242u8, 0.16))
-                pressed_bg: .Some(ui.Color.srgb(75u8, 85u8, 94u8, 0.24))
-                hover_border: .Some(clear)
-                pressed_border: .Some(clear)
-                corners: .Sharp
-                pad: ui.Insets.all(0.0)
-                opacity: 1.0
-            })
-            v.stack("visualizer", ui.Box.fixed(108.0, 16.0).with_style(visual_style)) { mut v =>
-                v.on_click(Msg.Scope)
-                v.canvas("visualizer_canvas", ui.Size { w: 108.0, h: 16.0 }, |mut c, _t| {
+            let visual_style = v.style(ui.Style { bg: .Some(clear), border_w: 0.0, pad: ui.Insets.all(0.0) })
+            v.stack("visualizer", ui.Box.fixed(76.0, 16.0).with_style(visual_style)) { mut v =>
+                v.canvas("visualizer_canvas", ui.Size { w: 76.0, h: 16.0 }, |mut c, _t| {
                     macamp.paint_visualizer(mut c, s)
                 })
+                v.on_click(Msg.Scope)
             }
-            v.spacer("lcd_vis_right", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 16.0 })
         }
-        v.row("lcd_bottom", ui.Box.fixed(123.0, 3.0)) { mut _v => {} }
+        v.spacer("lcd_bottom", ui.Sizing.Fixed { pt: 86.0 }, ui.Sizing.Fixed { pt: 5.0 })
     }
 }
 
 pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
-    let green = ui.Color.srgb(0u8, 198u8, 0u8, 1.0)
-    let red = ui.Color.srgb(255u8, 26u8, 26u8, 1.0)
-    let marquee_style = v.style(ui.Style {
-        color: .Some(green)
-        font: ui.Font.aligned(4.5, ui.FACE_REGULAR, .Left)
-        text_trim: .Cap
-    })
-    let error_style = v.style(ui.Style {
-        color: .Some(red)
-        font: ui.Font.aligned(4.8, ui.FACE_REGULAR, .Left)
-        text_trim: .Cap
-    })
+    let green = ui.Color.srgb(0u8, 226u8, 0u8, 1.0)
+    let red = ui.Color.srgb(255u8, 60u8, 60u8, 1.0)
     let status = if s.err != "" {
         macamp.status_of(s)
     } else if s.tracks.is_empty() {
@@ -156,15 +233,18 @@ pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
         macamp.status_of(s)
     }
     let status = std.text.upper(status)
-    v.col("ticker", ui.Box.fixed(126.0, 13.0)) { mut v =>
-        let ink = if s.err == "" { green } else { red }
-        let marquee_ink = if s.err == "" { green } else { red }
-        let vector_marquee = v.style(ui.Style {
-            color: .Some(marquee_ink)
-            font: ui.Font.aligned(7.0, ui.FACE_REGULAR, .Left)
-            text_trim: .Cap
-        })
-        v.text_box("marquee_text", status, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 13.0 }, vector_marquee)
+    let ink = if s.err == "" { green } else { red }
+    let vector_marquee = v.style(ui.Style {
+        color: .Some(ink)
+        font: ui.Font.aligned(6.5, ui.FACE_REGULAR, .Left)
+        text_trim: .Cap
+        pad: ui.Insets.all(0.0)
+    })
+    v.col("ticker", ui.Box.fixed(157.0, 12.0)) { mut v =>
+        v.row("ticker_inner", ui.Box.fixed(157.0, 12.0)) { mut v =>
+            v.spacer("ticker_text_left", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 12.0 })
+            v.text_box("marquee_text", status, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, vector_marquee)
+        }
     }
 }
 
@@ -178,115 +258,93 @@ pub fn rate_label(s: State) -> str {
 }
 
 pub fn draw_readouts(s: State, mut v: ui.View<Msg>) {
-    let green = ui.Color.srgb(0u8, 210u8, 60u8, 1.0)
-    let dim = ui.Color.srgb(84u8, 105u8, 96u8, 1.0)
+    let green = ui.Color.srgb(0u8, 226u8, 0u8, 1.0)
+    let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+    let gray = ui.Color.srgb(173u8, 173u8, 185u8, 1.0)
     let value_style = v.style(ui.Style {
         color: .Some(green)
-        font: ui.Font.aligned(5.5, ui.FACE_REGULAR, .Right)
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Right)
         text_trim: .Cap
+        pad: ui.Insets.all(0.0)
     })
-    let label_style = v.style(ui.Style {
-        color: .Some(dim)
-        font: ui.Font.aligned(4.5, ui.FACE_REGULAR, .Left)
+    let unit_style = v.style(ui.Style {
+        color: .Some(white)
+        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center)
         text_trim: .Cap
+        pad: ui.Insets.all(0.0)
     })
-    v.row("readouts", ui.Box.fixed(126.0, 10.0)) { mut v =>
-        v.spacer("readout_left", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-        v.text_box("bitrate", macamp.bitrate_label(s), ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 10.0 }, value_style)
-        v.spacer("bitrate_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-        v.text_box("bitrate_unit", "kbps", ui.Sizing.Fixed { pt: 18.0 }, ui.Sizing.Fixed { pt: 10.0 }, label_style)
-        v.spacer("readout_gap", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 10.0 })
-        v.text_box("rate", macamp.rate_label(s), ui.Sizing.Fixed { pt: 12.0 }, ui.Sizing.Fixed { pt: 10.0 }, value_style)
-        v.spacer("rate_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-        v.text_box("rate_unit", "kHz", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 10.0 }, label_style)
-        v.spacer("channel_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-        let mono_style = v.style(ui.Style {
-            color: .Some(if s.channels == 1u64 { ui.Color.srgb(0u8, 255u8, 64u8, 1.0) } else { ui.Color.srgb(106u8, 116u8, 124u8, 1.0) })
-            font: ui.Font.sized(5.0, ui.FACE_REGULAR)
-            text_trim: .Cap
-        })
-        v.text_box("mono", "MONO", ui.Sizing.Fixed { pt: 20.0 }, ui.Sizing.Fixed { pt: 10.0 }, mono_style)
-        v.spacer("stereo_gap", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 10.0 })
-        let channel_style = v.style(ui.Style {
-            color: .Some(if s.channels == 1u64 { ui.Color.srgb(106u8, 116u8, 124u8, 1.0) } else { ui.Color.srgb(0u8, 255u8, 64u8, 1.0) })
-            font: ui.Font.sized(5.0, ui.FACE_REGULAR)
-            text_trim: .Cap
-        })
-        v.text_box("stereo", "STEREO", ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 10.0 }, channel_style)
+    let mono_on = s.loaded && s.channels == 1u64
+    let stereo_on = s.loaded && s.channels >= 2u64
+    let mono_style = v.style(ui.Style {
+        color: .Some(if mono_on { ui.Color.srgb(0u8, 255u8, 0u8, 1.0) } else { gray })
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
+        text_trim: .Cap
+        pad: ui.Insets.all(0.0)
+    })
+    let channel_style = v.style(ui.Style {
+        color: .Some(if stereo_on { ui.Color.srgb(0u8, 255u8, 0u8, 1.0) } else { gray })
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
+        text_trim: .Cap
+        pad: ui.Insets.all(0.0)
+    })
+    v.row("readouts", ui.Box.fixed(159.0, 12.0)) { mut v =>
+        v.spacer("readout_left", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 12.0 })
+        v.text_box("bitrate", macamp.bitrate_label(s), ui.Sizing.Fixed { pt: 16.0 }, ui.Sizing.Fixed { pt: 12.0 }, value_style)
+        v.spacer("bitrate_gap", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 12.0 })
+        v.text_box("bitrate_unit", "kbps", ui.Sizing.Fixed { pt: 19.0 }, ui.Sizing.Fixed { pt: 12.0 }, unit_style)
+        v.spacer("readout_gap", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 12.0 })
+        v.text_box("rate", macamp.rate_label(s), ui.Sizing.Fixed { pt: 13.0 }, ui.Sizing.Fixed { pt: 12.0 }, value_style)
+        v.spacer("rate_gap", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 12.0 })
+        v.text_box("rate_unit", "kHz", ui.Sizing.Fixed { pt: 15.0 }, ui.Sizing.Fixed { pt: 12.0 }, unit_style)
+        v.spacer("channel_gap", ui.Sizing.Fixed { pt: 27.0 }, ui.Sizing.Fixed { pt: 12.0 })
+        v.text_box("mono", "MONO", ui.Sizing.Fixed { pt: 27.0 }, ui.Sizing.Fixed { pt: 12.0 }, mono_style)
+        v.text_box("stereo", "STEREO", ui.Sizing.Fixed { pt: 27.0 }, ui.Sizing.Fixed { pt: 12.0 }, channel_style)
     }
 }
 
 pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
-    let yellow = ui.Color.srgb(224u8, 125u8, 38u8, 1.0)
-    let gray = ui.Color.srgb(120u8, 130u8, 138u8, 1.0)
-    let volume_ink = if s.muted { gray } else { yellow }
     let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
     let slider_style = v.style(ui.Style {
         bg: .Some(clear)
         border_w: 0.0
         border: .Some(clear)
-        hover_bg: .Some(ui.Color.srgb(238u8, 240u8, 242u8, 0.16))
-        pressed_bg: .Some(ui.Color.srgb(75u8, 85u8, 94u8, 0.24))
+        hover_bg: .Some(ui.Color.srgb(238u8, 240u8, 242u8, 0.12))
+        pressed_bg: .Some(ui.Color.srgb(75u8, 85u8, 94u8, 0.20))
         hover_border: .Some(clear)
         pressed_border: .Some(clear)
         corners: .Sharp
         pad: ui.Insets.all(0.0)
-        opacity: 1.0
     })
-    v.row("sliders", ui.Box.fixed(126.0, 13.0)) { mut v =>
-        v.stack("mute", ui.Box.fixed(8.0, 13.0).with_style(slider_style)) { mut v =>
-            v.on_click(Msg.Mute)
-            v.canvas("mute_icon", ui.Size { w: 8.0, h: 13.0 }, |mut c, _t| {
-                macamp.paint_mute(mut c, s.muted)
+    v.row("sliders", ui.Box.fixed(159.0, 13.0)) { mut v =>
+        v.stack("volume", ui.Box.fixed(68.0, 13.0).with_style(slider_style)) { mut v =>
+            v.canvas("volume_track", ui.Size { w: 68.0, h: 13.0 }, |mut c, _t| {
+                macamp.paint_slider(mut c, 68.0, 13.0, s.volume, !s.muted, true)
             })
-        }
-        v.stack("volume", ui.Box.fixed(31.0, 13.0).with_style(slider_style)) { mut v =>
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
                 else { .Some(Msg.Volume { v: macamp.thumb_ratio(ev, 14.0).to_f64() }) }
             })
-            v.canvas("volume_track", ui.Size { w: 31.0, h: 13.0 }, |mut c, _t| {
-                macamp.paint_slider(mut c, 31.0, 13.0, s.volume, volume_ink, !s.muted)
-            })
         }
-        v.on_input({ move ev =>
-            match ev.kind {
-                .Down { clicks } => {
-                    if clicks >= 2u32 { .Send(Msg.VolumeReset) } else { .Pass }
-                }
-                _ => .Pass
-            }
-        })
-        v.spacer("slider_gap_1", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 13.0 })
-        // The speaker API has gain but no per-channel balance control.
-        v.stack("balance", ui.Box.fixed(36.0, 13.0).with_style(slider_style)) { mut v =>
+        v.spacer("slider_gap_1", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 13.0 })
+        v.stack("balance", ui.Box.fixed(38.0, 13.0).with_style(slider_style)) { mut v =>
+            v.canvas("balance_track", ui.Size { w: 38.0, h: 13.0 }, |mut c, _t| {
+                macamp.paint_slider(mut c, 38.0, 13.0, s.balance, true, false)
+            })
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
                 else { .Some(Msg.Balance { v: macamp.thumb_ratio(ev, 14.0).to_f64() }) }
             })
-            v.on_input({ move ev =>
-                match ev.kind {
-                    .Down { clicks } => {
-                        if clicks >= 2u32 { .Send(Msg.Balance { v: 0.5 }) } else { .Pass }
-                    }
-                    _ => .Pass
-                }
-            })
-            v.canvas("balance_track", ui.Size { w: 36.0, h: 13.0 }, |mut c, _t| {
-                macamp.paint_slider(mut c, 36.0, 13.0, s.balance, ui.Color.srgb(0u8, 198u8, 60u8, 1.0), true)
-            })
         }
-        v.spacer("slider_gap_2", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 13.0 })
+        v.spacer("slider_gap_2", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 13.0 })
         v.col("eq_control", ui.Box.fixed(23.0, 13.0)) { mut v =>
-            v.row("eq_top_pad", ui.Box.fixed(20.0, 1.0)) { mut _v => {} }
-            macamp.vector_toggle(mut v, "eq", 23.0, 12.0, s.eq_on, Msg.Eq)
+            v.spacer("eq_top_pad", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 1.0 })
+            macamp.lamp_button(mut v, "eq", "EQ", 23.0, 12.0, s.eq_on, 4.0, 4.0, 3.0, 6.5, 12.0, false, 0.0, 1.4, Msg.Eq)
         }
-        v.spacer("eq_pl_gap", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 13.0 })
         v.col("pl_control", ui.Box.fixed(23.0, 13.0)) { mut v =>
-            v.row("pl_top_pad", ui.Box.fixed(20.0, 1.0)) { mut _v => {} }
-            macamp.vector_toggle(mut v, "pl", 23.0, 12.0, s.pl_on, Msg.Pl)
+            v.spacer("pl_top_pad", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 1.0 })
+            macamp.lamp_button(mut v, "pl", "PL", 23.0, 12.0, s.pl_on, 4.0, 4.0, 3.0, 6.3, 12.0, false, 0.0, 1.4, Msg.Pl)
         }
-        v.spacer("slider_right", ui.Sizing.Fixed { pt: 0.0 }, ui.Sizing.Fixed { pt: 13.0 })
+        v.spacer("slider_right", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 13.0 })
     }
 }
 
@@ -294,29 +352,19 @@ pub fn draw_position(s: State, mut v: ui.View<Msg>) {
     let enabled = s.loaded && s.duration_ms > 0u64
     let ratio = if enabled { s.pos_ms.to_f64() / s.duration_ms.to_f64() } else { 0.0 }
     let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
-    let seek_style = if enabled {
-        v.style(ui.Style {
-            bg: .Some(clear)
-            border_w: 0.0
-            border: .Some(clear)
-            hover_bg: .Some(ui.Color.srgb(238u8, 240u8, 242u8, 0.16))
-            pressed_bg: .Some(ui.Color.srgb(75u8, 85u8, 94u8, 0.24))
-            hover_border: .Some(clear)
-            pressed_border: .Some(clear)
-            corners: .Sharp
-            pad: ui.Insets.all(0.0)
-            opacity: 1.0
+    let seek_style = v.style(ui.Style {
+        bg: .Some(clear)
+        border_w: 0.0
+        border: .Some(clear)
+        pad: ui.Insets.all(0.0)
+    })
+    v.stack("seek", ui.Box.fixed(248.0, 10.0).with_style(seek_style)) { mut v =>
+        v.canvas("seek_track", ui.Size { w: 248.0, h: 10.0 }, |mut c, _t| {
+            macamp.paint_seek(mut c, 248.0, ratio, enabled)
         })
-    } else { ui.StyleId.none() }
-    v.stack("seek", ui.Box.fixed(61.0, 10.0).with_style(seek_style)) { mut v =>
-        if enabled {
-            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
-                if ev.kind is .Cancel { .None }
-                else { .Some(Msg.SeekRatio { ratio: macamp.thumb_ratio(ev, 15.0) }) }
-            })
-        }
-        v.canvas("seek_track", ui.Size { w: 61.0, h: 10.0 }, |mut c, _t| {
-            macamp.paint_seek(mut c, 61.0, ratio, enabled)
+        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+            if ev.kind is .Cancel { .None }
+            else { .Some(Msg.SeekRatio { ratio: macamp.thumb_ratio(ev, 29.0) }) }
         })
     }
 }
@@ -324,49 +372,28 @@ pub fn draw_position(s: State, mut v: ui.View<Msg>) {
 pub fn draw_transport_hits(s: State, mut v: ui.View<Msg>) {
     v.row("transport_controls", ui.Box.fixed(275.0, 28.0)) { mut v =>
         v.spacer("transport_left", ui.Sizing.Fixed { pt: 16.0 }, ui.Sizing.Fixed { pt: 28.0 })
-        if s.tracks.is_empty() || !s.playlist.can_previous() {
-            macamp.passive_hit(mut v, "prev", 23.0, 18.0)
-        } else {
-            macamp.hit_button(mut v, "prev", 23.0, 18.0, Msg.Prev)
-        }
-        if s.tracks.is_empty() {
-            macamp.passive_hit(mut v, "play", 23.0, 18.0)
-        } else {
-            macamp.hit_button(mut v, "play", 23.0, 18.0, Msg.Play)
-        }
-        if s.tracks.is_empty() {
-            macamp.passive_hit(mut v, "pause", 23.0, 18.0)
-        } else {
-            macamp.hit_button(mut v, "pause", 23.0, 18.0, Msg.Pause)
-        }
-        if s.tracks.is_empty() {
-            macamp.passive_hit(mut v, "stop", 23.0, 18.0)
-        } else {
-            macamp.hit_button(mut v, "stop", 23.0, 18.0, Msg.Stop)
-        }
-        if s.tracks.is_empty() || !s.playlist.can_next() {
-            macamp.passive_hit(mut v, "next", 22.0, 18.0)
-        } else {
-            macamp.hit_button(mut v, "next", 22.0, 18.0, Msg.Next)
-        }
-        v.spacer("transport_gap_1", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 28.0 })
-        v.col("add_control", ui.Box.fixed(22.0, 28.0)) { mut v =>
-            v.row("add_top_pad", ui.Box.fixed(22.0, 1.0)) { mut _v => {} }
-            macamp.hit_button(mut v, "eject", 22.0, 16.0, Msg.Eject)
-            v.row("add_bottom_pad", ui.Box.fixed(22.0, 11.0)) { mut _v => {} }
-        }
-        v.spacer("transport_gap_2", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 28.0 })
+        macamp.hit_button(mut v, "prev", 22.0, 17.0, Msg.Prev)
+        v.spacer("t_gap_1", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 28.0 })
+        macamp.hit_button(mut v, "play", 22.0, 17.0, Msg.Play)
+        v.spacer("t_gap_2", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 28.0 })
+        macamp.hit_button(mut v, "pause", 22.0, 17.0, Msg.Pause)
+        v.spacer("t_gap_3", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 28.0 })
+        macamp.hit_button(mut v, "stop", 22.0, 17.0, Msg.Stop)
+        v.spacer("t_gap_4", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 28.0 })
+        macamp.hit_button(mut v, "next", 22.0, 17.0, Msg.Next)
+        v.spacer("transport_gap_eject", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 28.0 })
+        macamp.hit_button(mut v, "eject", 22.0, 17.0, Msg.Eject)
+        v.spacer("transport_gap_shuf", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 28.0 })
         v.col("shuf_control", ui.Box.fixed(46.0, 28.0)) { mut v =>
-            v.row("shuf_top_pad", ui.Box.fixed(46.0, 1.0)) { mut _v => {} }
-            macamp.vector_toggle(mut v, "shuf", 46.0, 15.0, s.shuffle, Msg.Shuffle)
-            v.row("shuf_bottom_pad", ui.Box.fixed(46.0, 12.0)) { mut _v => {} }
+            v.spacer("shuf_top_pad", ui.Sizing.Fixed { pt: 46.0 }, ui.Sizing.Fixed { pt: 1.0 })
+            macamp.lamp_button(mut v, "shuf", "SHUFFLE", 46.0, 15.0, s.shuffle, 5.0, 5.0, 4.0, 9.8, 32.0, false, 1.0, 3.4, Msg.Shuffle)
         }
         v.col("rep_control", ui.Box.fixed(28.0, 28.0)) { mut v =>
-            v.row("rep_top_pad", ui.Box.fixed(28.0, 1.0)) { mut _v => {} }
-            macamp.vector_toggle(mut v, "rep", 28.0, 15.0, s.repeat, Msg.Repeat)
-            v.row("rep_bottom_pad", ui.Box.fixed(28.0, 12.0)) { mut _v => {} }
+            v.spacer("rep_top_pad", ui.Sizing.Fixed { pt: 28.0 }, ui.Sizing.Fixed { pt: 1.0 })
+            macamp.lamp_button(mut v, "rep", "", 28.0, 15.0, s.repeat, 5.0, 5.0, 4.0, 12.0, 0.0, s.repeat_one, 1.0, 0.0, Msg.Repeat)
         }
-        v.spacer("transport_gap_3", ui.Sizing.Fixed { pt: 15.0 }, ui.Sizing.Fixed { pt: 28.0 })
-        macamp.hit_button(mut v, "bolt", 22.0, 28.0, Msg.Scope)
+        v.spacer("transport_gap_bolt", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 28.0 })
+        macamp.hit_button(mut v, "bolt", 22.0, 22.0, Msg.Scope)
+        v.spacer("transport_right", ui.Sizing.Fixed { pt: 5.0 }, ui.Sizing.Fixed { pt: 28.0 })
     }
 }

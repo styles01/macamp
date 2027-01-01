@@ -1,7 +1,7 @@
 namespace macamp
 
-/// Number of fully visible 20 pt rows in the 66 pt playlist viewport.
-pub const PLAYLIST_VISIBLE_ROWS: u64 = 10u64
+/// Fully visible 13 pt track rows in the native 58 pt list viewport.
+pub const PLAYLIST_VISIBLE_ROWS: u64 = 4u64
 
 /// Playlist state: ordered track paths, selection, shuffle and repeat.
 pub struct Playlist {
@@ -17,6 +17,7 @@ pub struct Playlist {
     seed: u64 = 1
     order: Vec<u64> = Vec.new()
     pos: u64 = 0
+    pub remap_to_new: Vec<u64> = Vec.new()
 }
 
 priv fn strip_bom(move s: str) -> str {
@@ -129,35 +130,110 @@ priv fn Playlist.rebuild(mut p: Playlist) {
 
 
 pub fn Playlist.sort_paths(mut p: Playlist) {
-    p.tracks.sort()
-    p.ix = 0u64
+    let n = p.tracks.len()
+    let sorted: Vec<str> = []
+    for i in 0..n { sorted.push(p.tracks[i].clone()) }
+    sorted.sort()
+    let used: Vec<bool> = []
+    for i in 0..n { used.push(false) }
+    let remap: Vec<u64> = []
+    for i in 0..n { remap.push(i) }
+    let new_tracks: Vec<str> = []
+    let new_dur: Vec<u64> = []
+    let new_sel: Vec<bool> = []
+    for i in 0..n {
+        for j in 0..n {
+            if !used[j] && p.tracks[j] == sorted[i] {
+                used[j] = true
+                remap[j] = i
+                new_tracks.push(p.tracks[j].clone())
+                if j < p.durations.len() { new_dur.push(p.durations[j]) } else { new_dur.push(0u64) }
+                if j < p.selected.len() { new_sel.push(p.selected[j]) } else { new_sel.push(false) }
+                break
+            }
+        }
+    }
+    let old_ix = p.ix
+    p.tracks = new_tracks
+    p.durations = new_dur
+    p.selected = new_sel
+    let new_cursor = if n > 0u64 { remap[std.num.min(old_ix, n - 1u64)] } else { 0u64 }
+    p.remap_to_new = remap
+    p.ix = new_cursor
     p.rebuild()
+    p.reveal()
 }
 
 pub fn Playlist.reverse(mut p: Playlist) {
-    p.tracks.reverse()
+    let n = p.tracks.len()
+    let new_tracks: Vec<str> = []
+    let new_dur: Vec<u64> = []
+    let new_sel: Vec<bool> = []
+    let remap: Vec<u64> = []
+    for i in 0..n { remap.push(i) }
+    loop (k: u64 = 0u64) {
+        if k >= n { break }
+        let j = n - 1u64 - k
+        remap[j] = k
+        new_tracks.push(p.tracks[j].clone())
+        if j < p.durations.len() { new_dur.push(p.durations[j]) } else { new_dur.push(0u64) }
+        if j < p.selected.len() { new_sel.push(p.selected[j]) } else { new_sel.push(false) }
+        continue(k + 1u64)
+    }
+    let old_ix = p.ix
+    p.tracks = new_tracks
+    p.durations = new_dur
+    p.selected = new_sel
+    let new_cursor = if n > 0u64 { remap[std.num.min(old_ix, n - 1u64)] } else { 0u64 }
+    p.remap_to_new = remap
+    p.ix = new_cursor
     p.rebuild()
+    p.reveal()
 }
 
 pub fn Playlist.randomize(mut p: Playlist) {
     let n = p.tracks.len()
     let rng = std.rand.seeded(p.seed + n)
     p.seed += 1u64
+    let idx: Vec<u64> = []
+    for i in 0..n { idx.push(i) }
     if n > 1u64 {
-        let i: u64 = n - 1u64
-        while i > 0u64 {
+        loop (i: u64 = n - 1u64) {
+            if i == 0u64 { break }
             let j = rng.below(i + 1u64)
-            p.tracks.swap(i, j)
-            i -= 1u64
+            idx.swap(i, j)
+            continue(i - 1u64)
         }
     }
-    p.ix = 0u64
+    let new_tracks: Vec<str> = []
+    let new_dur: Vec<u64> = []
+    let new_sel: Vec<bool> = []
+    let remap: Vec<u64> = []
+    for i in 0..n { remap.push(i) }
+    for i in 0..n {
+        let j = idx[i]
+        remap[j] = i
+        new_tracks.push(p.tracks[j].clone())
+        if j < p.durations.len() { new_dur.push(p.durations[j]) } else { new_dur.push(0u64) }
+        if j < p.selected.len() { new_sel.push(p.selected[j]) } else { new_sel.push(false) }
+    }
+    let old_ix = p.ix
+    p.tracks = new_tracks
+    p.durations = new_dur
+    p.selected = new_sel
+    let new_cursor = if n > 0u64 { remap[std.num.min(old_ix, n - 1u64)] } else { 0u64 }
+    p.remap_to_new = remap
+    p.ix = new_cursor
     p.rebuild()
+    p.reveal()
 }
 
 pub fn Playlist.clear(mut p: Playlist) {
     p.tracks.clear()
+    p.durations.clear()
+    p.selected.clear()
     p.ix = 0u64
+    p.pos = 0u64
     p.scroll_offset = 0i64
     p.rebuild()
 }
@@ -264,6 +340,36 @@ pub fn Playlist.toggle_shuffle(mut p: Playlist) {
     p.rebuild()
 }
 
+pub fn Playlist.set_modes(mut p: Playlist, sh: bool, rp: bool, ro: bool) {
+    p.shuffle = sh
+    p.repeat = rp
+    p.repeat_one = ro
+    p.rebuild()
+    if p.ix < p.tracks.len() { p.reveal() }
+}
+
+pub fn Playlist.set_scroll(mut p: Playlist, off: i64) {
+    p.scroll_offset = off
+    p.clamp_scroll()
+}
+
+pub fn Playlist.toggle_selected(mut p: Playlist, i: u64) {
+    if i < p.selected.len() { p.selected[i] = !p.selected[i]; p.ix = i }
+}
+
+pub fn Playlist.select_range(mut p: Playlist, to: u64) {
+    if p.tracks.is_empty() { return }
+    let lo = std.num.min(p.ix, std.num.min(to, p.tracks.len() - 1u64))
+    let hi = std.num.max(p.ix, std.num.min(to, p.tracks.len() - 1u64))
+    for j in lo..(hi + 1u64) {
+        if j < p.selected.len() { p.selected[j] = true }
+    }
+}
+
+pub fn Playlist.map_old(p: Playlist, old: u64) -> u64 {
+    if old < p.remap_to_new.len() { p.remap_to_new[old] } else { old }
+}
+
 pub fn Playlist.toggle_repeat(mut p: Playlist) { p.repeat = !p.repeat; if !p.repeat { p.repeat_one = false } }
 
 pub fn Playlist.cycle_repeat(mut p: Playlist) {
@@ -298,7 +404,6 @@ pub fn Playlist.current(p: Playlist) -> std.Option<str> {
 /// Advance one track; wraps when repeat is on, else .None at the end.
 pub fn Playlist.next(mut p: Playlist) -> std.Option<str> {
     if p.tracks.is_empty() { return .None }
-    if p.repeat_one { return p.current() }
     if p.shuffle {
         if p.pos + 1u64 < p.order.len() {
             p.pos += 1u64
@@ -322,7 +427,6 @@ pub fn Playlist.next(mut p: Playlist) -> std.Option<str> {
 /// Step back one track; wraps when repeat is on, else .None at the start.
 pub fn Playlist.previous(mut p: Playlist) -> std.Option<str> {
     if p.tracks.is_empty() { return .None }
-    if p.repeat_one { return p.current() }
     if p.shuffle {
         if p.pos > 0u64 {
             p.pos -= 1u64
@@ -357,7 +461,13 @@ pub fn Playlist.can_previous(p: Playlist) -> bool {
 pub fn Playlist.m3u_text(p: Playlist) -> str {
     let parts: Vec<str> = Vec.new()
     parts.push("#EXTM3U")
-    for path in p.tracks { parts.push(path.clone()) }
+    for i in 0..p.tracks.len() {
+        let ms = p.duration_at(i)
+        let secs = if ms == 0u64 { -1i64 } else { (ms / 1000u64).to_i64() }
+        let lbl = macamp.file_label(p.tracks[i])
+        parts.push("#EXTINF:${secs},${lbl}")
+        parts.push(p.tracks[i].clone())
+    }
     "${std.text.join(parts, "\n")}\n"
 }
 
@@ -368,6 +478,14 @@ pub fn Playlist.invert_selection(mut p: Playlist) {
 
 pub fn Playlist.remove_selected(mut p: Playlist) {
     if p.selected.is_empty() { return }
+    let n = p.tracks.len()
+    let remap: Vec<u64> = []
+    for i in 0..n { remap.push(i) }
+    let kept: u64 = 0u64
+    for i in 0..n {
+        if p.selected[i] { remap[i] = kept }
+        else { remap[i] = kept; kept += 1u64 }
+    }
     let i: i64 = p.selected.len().to_i64() - 1i64
     while i >= 0i64 {
         let ix = i.to_u64()
@@ -378,8 +496,13 @@ pub fn Playlist.remove_selected(mut p: Playlist) {
         }
         i -= 1i64
     }
+    let old_ix = std.num.min(p.ix, if n == 0u64 { 0u64 } else { n - 1u64 })
+    p.remap_to_new = remap
     if p.tracks.is_empty() { p.ix = 0u64 }
-    else { p.ix = std.num.min(p.ix, p.tracks.len() - 1u64) }
+    else {
+        let mapped = p.map_old(old_ix)
+        p.ix = std.num.min(mapped, p.tracks.len() - 1u64)
+    }
     p.rebuild()
     p.clamp_scroll()
 }

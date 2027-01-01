@@ -61,16 +61,101 @@ namespace macamp
     Remove
     VolumeReset
     Drag { dx: f32, dy: f32, start: bool }
-    DragWindow { id: WinId, dx: f32, dy: f32, start: bool }
+    DragWindow { id: WinId, dx: f32, dy: f32, start: bool, rw: f32 }
     Band { ix: u64, db: f64 }
     Preamp { db: f64 }
     Preset { ix: u64 }
     PresetMenu { open: bool }
     EqEnabled
+    EqAuto
+    PlMenu
+    PlScroll { delta: i64 }
+    PlScrollTo { offset: i64 }
+    PlSbDrag { y: f32, start_y: f32, start: bool }
+    ToggleSelect { ix: u64 }
+    SelectRange { ix: u64 }
+    SelectLast
+    PlEscape
+    EqEscape
+    JumpMode { mode: u64 }
+    JumpSubmit
     VisualMode { mode: VisualMode }
     Milk { path: str }
     Poll
     Tick
+}
+
+pub fn drag_origin_now(cx: f32, cy: f32, lx: f32, ly: f32, sx0: f32, sy0: f32, scale: f32) -> (f32, f32) {
+    (cx + scale * (lx - sx0), cy - scale * (ly - sy0))
+}
+
+
+fn ascii_byte_lower(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+pub fn text_contains_ci(hay: str, needle: str) -> bool {
+    if needle.is_empty() { return true }
+    if needle.len() > hay.len() { return false }
+    let nh = hay.len()
+    let nn = needle.len()
+    for i in 0..(nh - nn + 1u64) {
+        let eq = true
+        for j in 0..nn {
+            if ascii_byte_lower(std.text.byte(hay, i + j)) != ascii_byte_lower(std.text.byte(needle, j)) { eq = false }
+        }
+        if eq { return true }
+    }
+    false
+}
+
+pub fn cached_label(s: State, path: str) -> str {
+    for i in 0..s.label_keys.len() {
+        if s.label_keys[i] == path { return s.label_vals[i].clone() }
+    }
+    macamp.file_label(path)
+}
+
+pub fn cache_playlist_labels(mut s: State) needs { std.sys.Fs } {
+    for path in s.tracks {
+        if !s.label_keys.contains("${path}") {
+            let lbl = macamp.id3_label(path, macamp.file_label(path))
+            s.label_keys.push(path.clone())
+            s.label_vals.push(lbl)
+        }
+    }
+}
+
+pub fn jump_matches(s: State, query: str) -> Vec<u64> {
+    let out: Vec<u64> = Vec.new()
+    let q = query.trim()
+    for i in 0..s.tracks.len() {
+        let lbl = macamp.cached_label(s, s.tracks[i])
+        if macamp.text_contains_ci(lbl, q) || macamp.text_contains_ci(s.tracks[i], q) { out.push(i) }
+    }
+    out
+}
+
+pub fn parse_jump_time(text: str) -> Option<u64> {
+    let t = text.trim()
+    if t.is_empty() { return .None }
+    let parts = std.text.splitn(t, ":", 3u64)
+    if parts.len() == 1u64 {
+        let secs = try { std.text.parse_u64(std.text.trim(parts[0]))? } catch { e => return .None }
+        return .Some(secs * 1000u64)
+    }
+    if parts.len() == 2u64 {
+        let m = try { std.text.parse_u64(std.text.trim(parts[0]))? } catch { e => return .None }
+        let sec_part = std.text.trim(parts[1])
+        let sp = std.text.splitn(sec_part, ".", 2u64)
+        let sec = try { std.text.parse_u64(std.text.trim(sp[0]))? } catch { e => return .None }
+        return .Some((m * 60u64 + sec) * 1000u64)
+    }
+    .None
+}
+
+pub fn frames_441_to_ms(frames: u64) -> u64 {
+    frames * 1000u64 / 44100u64
 }
 
 pub fn view_scale(s: State) -> f32 {
@@ -120,6 +205,24 @@ pub struct State {
     pub drag_base_y: f32 = 100.0
     pub dock_w: f32 = 440.0
     pub dock_h: f32 = 186.0
+    pub eq_auto: bool = false
+    pub paused: bool = false
+    pub jump_mode: u64 = 0u64
+    pub sb_base_off: i64 = 0i64
+    pub label_keys: Vec<str> = Vec.new()
+    pub label_vals: Vec<str> = Vec.new()
+    pub pl_menu: bool = false
+    pub move_pending: bool = false
+    pub move_start: bool = false
+    pub move_gen: u64 = 0u64
+    pub move_id: WinId = WinId.Main
+    pub move_dx: f32 = 0.0
+    pub move_dy: f32 = 0.0
+    pub move_base_x: f32 = 0.0
+    pub move_start_x: f32 = 0.0
+    pub move_start_y: f32 = 0.0
+    pub move_rw: f32 = 275.0
+    pub move_base_y: f32 = 0.0
     pub eq_x: f32 = 660.0
     pub eq_y: f32 = 664.0
     pub eq_base_x: f32 = 540.0
@@ -213,7 +316,11 @@ pub fn sync_playlist(mut s: State) {
 
 /// Replace the playlist from CLI or path-entry input and return its first track.
 pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> needs { sound.Mac } {
+    let sh = s.shuffle
+    let rp = s.repeat
+    let ro = s.repeat_one
     s.playlist = Playlist.new()
+    s.playlist.set_modes(sh, rp, ro)
     s.playlist.add_many(paths.clone())
     let i: u64 = 0u64
     for path in paths {
@@ -222,7 +329,7 @@ pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> needs 
             .Some(f) => {
                 let rate = sound.File.rate(f).to_u64()
                 let frames = sound.File.length(f)
-                if rate > 0u64 { s.playlist.set_duration(i, frames * 1000u64 / rate) }
+                s.playlist.set_duration(i, macamp.frames_441_to_ms(frames))
                 sound.File.close(move f)
             }
             .None => {}
@@ -234,12 +341,14 @@ pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> needs 
 }
 
 pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
+    let sc = macamp.view_scale(s)
     if !s.headless || (!s.eq_on && !s.pl_on) {
         sh.window_with(WinId.Main, "MacAMP", ui.app.WindowSpec {
-            kind: .OverlayHud {
-                size: ui.app.Size { w: 275.0 * macamp.view_scale(s), h: if s.shade { 14.0 } else { 116.0 * macamp.view_scale(s) } }
+            kind: .FloatingPanel {
+                size: ui.app.Size { w: 275.0 * sc, h: if s.shade { 14.0 * sc } else { 116.0 * sc } }
                 origin: .None
-                level: ui.WindowLevel.Status
+                focus: ui.PanelFocus.Activating
+                ignores_mouse: false
                 close: .Hide
                 visible: s.visible
             }
@@ -247,10 +356,11 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     }
     if s.eq_on {
         sh.window_with(WinId.Eq, "MacAMP Equalizer", ui.app.WindowSpec {
-            kind: .OverlayHud {
-                size: ui.app.Size { w: if s.double_size { 550.0 } else { 275.0 }, h: if s.eq_shade { 14.0 } else if s.double_size { 232.0 } else { 116.0 } }
+            kind: .FloatingPanel {
+                size: ui.app.Size { w: 275.0 * sc, h: if s.eq_shade { 14.0 * sc } else { 116.0 * sc } }
                 origin: .None
-                level: ui.WindowLevel.Status
+                focus: ui.PanelFocus.Activating
+                ignores_mouse: false
                 close: .Hide
                 visible: s.eq_on
             }
@@ -258,10 +368,11 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     }
     if s.pl_on {
         sh.window_with(WinId.Pl, "MacAMP Playlist", ui.app.WindowSpec {
-            kind: .OverlayHud {
-                size: ui.app.Size { w: if s.double_size { 550.0 } else { 275.0 }, h: if s.pl_shade { 14.0 } else if s.double_size { 232.0 } else { 116.0 } }
+            kind: .FloatingPanel {
+                size: ui.app.Size { w: 275.0 * sc, h: if s.pl_shade { 14.0 * sc } else { 116.0 * sc } }
                 origin: .None
-                level: ui.WindowLevel.Status
+                focus: ui.PanelFocus.Activating
+                ignores_mouse: false
                 close: .Hide
                 visible: s.pl_on
             }
@@ -325,54 +436,89 @@ pub fn main() -> u8 {
                     main_ready = runner.with_window(WinId.Main, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 1u32, "assets/skin/vector/main.svg");
                         let _ = sh.set_ui_scale(2500u64);
+                        sh.set_logical_size((275u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32, if s.shade { 14u32 } else { (116u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32 })
                         let _ = sh.set_panel_origin(s.origin_x, s.origin_y);
                         let sz = sh.pixel_size()
                         s.dock_w = sz.w.to_f32() / 2.0
                         s.dock_h = sz.h.to_f32() / 2.0
                     });
                 }
+                if !s.eq_on {
+                    eq_ready = false
+                    last_eq_x = -99999.0
+                    last_eq_y = -99999.0
+                }
+                if !s.pl_on {
+                    pl_ready = false
+                    last_pl_x = -99999.0
+                    last_pl_y = -99999.0
+                }
                 if s.eq_on && !eq_ready && runner.is_open(WinId.Eq) {
                     eq_ready = runner.with_window(WinId.Eq, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 2u32, "assets/skin/vector/eq.svg");
                         let _ = sh.set_ui_scale(2500u64);
-                        let _ = sh.set_panel_origin(660.0, 664.0);
+                        sh.set_logical_size((275u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32, if s.eq_shade { 14u32 } else { (116u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32 })
                     });
+                    if docked {
+                        s.eq_x = s.origin_x
+                        s.eq_y = s.origin_y - 186.0
+                    }
                 }
                 if s.pl_on && !pl_ready && runner.is_open(WinId.Pl) {
                     pl_ready = runner.with_window(WinId.Pl, |mut sh| {
                         
                         let _ = sh.set_ui_scale(2500u64);
-                        let _ = sh.set_panel_origin(700.0, 405.0);
+                        sh.set_logical_size((275u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32, if s.pl_shade { 14u32 } else { (116u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32 })
                     });
+                    if docked {
+                        s.pl_x = s.origin_x + 440.0
+                        s.pl_y = s.origin_y
+                    }
                 }
                 if !runner.next(
                     mut s,
                     macamp.shell,
                     macamp.draw_id,
                     { mut s, move msg, mut cmds => {
-                        match move msg {
-                            Msg.PlaylistUp => {
-                                s.playlist.scroll_by(-1i64)
-                                macamp.on_with_picker(mut s, Msg.PlaylistUp, mut cmds, orders, told)
-                                s.playlist.reveal()
-                            }
-                            Msg.PlaylistDown => {
-                                s.playlist.scroll_by(1i64)
-                                macamp.on_with_picker(mut s, Msg.PlaylistDown, mut cmds, orders, told)
-                                s.playlist.reveal()
-                            }
-                            other => {
-                                macamp.on_with_picker(mut s, move other, mut cmds, orders, told)
-                            }
-                        }
+                        macamp.on_with_picker(mut s, move msg, mut cmds, orders, told)
                     } },
                 ) { break }
+                macamp.cache_playlist_labels(mut s)
                 if main_ready && eq_ready && pl_ready && !docked {
                     s.eq_x = s.origin_x
                     s.eq_y = s.origin_y - s.dock_h
                     s.pl_x = s.origin_x + s.dock_w
                     s.pl_y = s.origin_y
                     docked = true
+                }
+                if s.move_pending {
+                    let move_id = s.move_id
+                    let lx = s.move_dx
+                    let ly = s.move_dy
+                    let sx0 = s.move_start_x
+                    let sy0 = s.move_start_y
+                    let _ = runner.with_window(move_id, |mut sh| {
+                        if sh.panel_origin() is .Some(pos) {
+                            let (cx, cy) = pos
+                            let sc = sh.ui_scale()
+                            let (nx, ny) = macamp.drag_origin_now(cx, cy, lx, ly, sx0, sy0, sc)
+                            let moved = sh.set_panel_origin(nx, ny)
+                            if moved {
+                                match move_id {
+                                    WinId.Main => { s.origin_x = nx; s.origin_y = ny }
+                                    WinId.Eq => { s.eq_x = nx; s.eq_y = ny }
+                                    WinId.Pl => { s.pl_x = nx; s.pl_y = ny }
+                                }
+                            }
+                        }
+                    });
+                    last_x = s.origin_x
+                    last_y = s.origin_y
+                    last_eq_x = s.eq_x
+                    last_eq_y = s.eq_y
+                    last_pl_x = s.pl_x
+                    last_pl_y = s.pl_y
+                    s.move_pending = false
                 }
                 if s.origin_x != last_x || s.origin_y != last_y {
                     let _ = runner.with_window(WinId.Main, |mut sh| {

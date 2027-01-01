@@ -1,0 +1,417 @@
+namespace macamp
+
+// Click routing tests for Main, EQ and Playlist buttons.
+//
+// Dispatch method:
+// `ui.Scene.pick(.Control, x, y)` verifies a Control-lane hit target exists at the
+// exact logical centre, and `ui.take_pick_msg` reads its declared action message.
+// To cover both `button_box` bindings and stack `on_click` / `on_input` handlers
+// through real pointer hit-testing (catching occluding overlays, child canvases,
+// text boxes, passive_hit and double-dispatch), each button is also clicked with
+// `ui.Scene.input_with` Down + Up on a fresh headless scene. `input_with` drives
+// `ui.engine.InputDriver` and delivers emitted messages to our recording `on`
+// callback, which works uniformly for button_box, hit_button, vector_toggle,
+// pl_transport_icon and on_click stacks (take_pick_msg alone does not execute the
+// input/drag handlers around them).
+
+priv struct ClickApp {
+    pub s: State = State {}
+    pub win: WinId = WinId.Main
+    pub got: Vec<Msg> = []
+}
+
+priv fn click_draw(app: ClickApp, mut v: ui.View<Msg>) {
+    provide { std.sys.MemFs } {
+        macamp.draw_id(app.win, app.s, mut v)
+    }
+}
+
+priv fn click_on(mut app: ClickApp, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    app.got.push(move msg)
+    cmds
+}
+
+priv fn click_key_id(path: str) -> ui.Id {
+    let parts = std.text.split(path, "/")
+    let id = ui.key(parts[0u64])
+    let i: u64 = 1u64
+    while i < parts.len() {
+        id = id.child(parts[i])
+        i += 1u64
+    }
+    id
+}
+
+// Populated playlist without Fs or audio: 12 tracks give max_scroll() == 8.
+priv fn populated_pl_state(pl_menu: bool) -> State {
+    let s = State { pl_on: true, pl_menu: pl_menu }
+    s.playlist.add_many(parse_m3u("a.mp3\nb.mp3\nc.mp3\nd.mp3\ne.mp3\nf.mp3\ng.mp3\nh.mp3\ni.mp3\nj.mp3\nk.mp3\nl.mp3\n", ""))
+    macamp.sync_playlist(mut s)
+    s
+}
+
+priv fn check_button_at(win: WinId, s: State, path: str, x: f32, y: f32, expected: Msg) {
+    provide { std.sys.MemFs } {
+        // 1. Laid-out control rect centre equals the exact source-logic centre.
+        let sh1 = ui.Window.headless(.Dark)
+        let text1 = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = ClickApp { s: s.clone(), win: win }
+        let _ = w.step_outline_with(app, mut sh1, text1, click_draw)
+        match w.rect_of(click_key_id(path)) {
+            .Some(r) => {
+                assert (r.x + r.w * 0.5 - x).abs() < 0.01
+                assert (r.y + r.h * 0.5 - y).abs() < 0.01
+            }
+            .None => assert false
+        }
+
+        // 2. Control hit target present at exact centre and bound to expected Msg.
+        let pk = w.pick(.Control, x, y)
+        assert pk is .Some(_)
+        if pk is .Some(p) {
+            let m = ui.take_pick_msg(mut w, p)
+            if m is .Some(mm) {
+                assert mm == expected
+            } else {
+                assert false
+            }
+        }
+
+        // 3. End-to-end pointer Down + Up emits exactly that one Msg (no more, no less).
+        let sh2 = ui.Window.headless(.Dark)
+        let text2 = ui.TestText.default_fractional().as_outline()
+        let w2 = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w2.prefer(.Instant)
+        let app2 = ClickApp { s: s.clone(), win: win }
+        let _ = w2.step_outline_with(app2, mut sh2, text2, click_draw)
+        w2.input_with(mut app2, ui.Input.Down { x: x, y: y }, click_draw, click_on)
+        w2.input_with(mut app2, ui.Input.Up { x: x, y: y }, click_draw, click_on)
+        assert app2.got.len() == 1u64
+        if app2.got.len() == 1u64 {
+            assert app2.got[0u64] == expected
+        }
+    }
+}
+
+// ---- Main (draw_id WinId.Main -> draw -> draw_main, 275x116 logical) ----
+
+test "main titlebar shade double close buttons route clicks at centre" {
+    let s = State {}
+    // main_titlebar_hit (h14): left spacer 245, cols 8 + gap 2 + col 8 + gap 2 + col 8 + right 2.
+    // Each col has top spacer 3, hit_button 8x8 (y=3..11), bottom spacer 3.
+    check_button_at(WinId.Main, s, "root/skin_root/skin_overlay/main_titlebar_hit/main_shade_hit", 248.5, 7.5, Msg.Shade)
+    check_button_at(WinId.Main, s, "root/skin_root/skin_overlay/main_titlebar_hit/main_double_hit", 258.5, 7.5, Msg.DoubleSize)
+    check_button_at(WinId.Main, s, "root/skin_root/skin_overlay/main_titlebar_hit/main_close_hit", 268.5, 7.5, Msg.Close)
+}
+
+test "main transport prev play pause stop next eject buttons route clicks" {
+    let s = State {}
+    // display ends at y=14+58=72, position_row h10 (72..82), transport_pad h6 (82..88),
+    // transport_controls row y=88..116. Direct hit_buttons align at top y=88 (h16 -> centre 96).
+    // x: left 16, prev 21 (16..37), gap 2, play 21 (39..60), gap 2, pause 21 (62..83),
+    // gap 2, stop 21 (85..106), gap 2, next 24 (108..132), gap 4, eject 22 (136..158).
+    let base = "root/skin_root/skin_overlay/transport_controls"
+    check_button_at(WinId.Main, s, "${base}/prev", 27.0, 96.5, Msg.Prev)
+    check_button_at(WinId.Main, s, "${base}/play", 50.0, 96.5, Msg.Play)
+    check_button_at(WinId.Main, s, "${base}/pause", 73.0, 96.5, Msg.Pause)
+    check_button_at(WinId.Main, s, "${base}/stop", 96.0, 96.5, Msg.Stop)
+    check_button_at(WinId.Main, s, "${base}/next", 119.0, 96.5, Msg.Next)
+    check_button_at(WinId.Main, s, "${base}/eject", 147.0, 96.5, Msg.Eject)
+}
+
+test "main shuffle repeat bolt buttons route clicks at centre" {
+    let s = State {}
+    let base = "root/skin_root/skin_overlay/transport_controls"
+    // After eject (ends x=158): gap 6 -> shuf_control col x=164..210 with top pad 1,
+    // vector_toggle 46x15 at y=89..104 (centre 96.5); rep_control x=210..238 with rep 28x15.
+    check_button_at(WinId.Main, s, "${base}/shuf_control/shuf", 187.0, 96.5, Msg.Shuffle)
+    check_button_at(WinId.Main, s, "${base}/rep_control/rep", 224.0, 96.5, Msg.Repeat)
+    // After rep_control: gap 10 -> bolt 27x28 at x=248..275, y=88..116.
+    check_button_at(WinId.Main, s, "${base}/bolt", 259.0, 99.0, Msg.Scope)
+}
+
+test "main mute eq pl toggles and visualizer route clicks at centre" {
+    let s = State {}
+    // display (y=14..72) -> display_main (y=23..72) -> right_column (x=140..266, y=23..72):
+    // ticker_top_pad 1 + ticker_row 13 + readout_pad 4 + readout_row 10 + slider_pad 6 = 34 -> sliders y=57..71.
+    // sliders x from 140: mute 8 (140..148, y=57..70), volume 31, gap 1, balance 36, gap 1, eq_outer 3 -> eq_control x=220..243.
+    check_button_at(WinId.Main, s, "root/skin_root/skin_overlay/display/display_main/right_column/sliders/eq_control/eq", 230.5, 64.0, Msg.Eq)
+    check_button_at(WinId.Main, s, "root/skin_root/skin_overlay/display/display_main/right_column/sliders/pl_control/pl", 253.5, 64.0, Msg.Pl)
+    // Visualizer stack on_click(Msg.Scope): lcd_column x=14..137, lcd_vis_left spacer 3 -> x=17..125 (w108, c71),
+    // y = 23 + 3 + 13 + 4 = 43..59 (h16, centre 51).
+    check_button_at(WinId.Main, s, "root/skin_root/skin_overlay/display/display_main/lcd_column/lcd_dynamic/lcd_vis_row/visualizer", 62.0, 51.0, Msg.Scope)
+}
+
+// ---- EQ (draw_id WinId.Eq -> eq_panel, requires eq_on = true) ----
+
+test "eq titlebar shade and close buttons route clicks at exact reference positions" {
+    let s = State { eq_on: true }
+    let base = "eq_panel/eq_scaled/eq_overlay/eq_titlebar"
+    check_button_at(WinId.Eq, s, "${base}/panel_shade", 258.5, 7.5, Msg.ShadeEq)
+    check_button_at(WinId.Eq, s, "${base}/panel_close", 268.5, 7.5, Msg.Eq)
+}
+
+test "eq ON AUTO PRESET buttons route clicks at centre" {
+    let s = State { eq_on: true }
+    let base = "eq_panel/eq_scaled/eq_overlay/eq_controls"
+    check_button_at(WinId.Eq, s, "${base}/eq_bypass", 26.5, 24.0, Msg.EqEnabled)
+    check_button_at(WinId.Eq, s, "${base}/eq_auto_btn", 55.5, 24.0, Msg.EqAuto)
+    check_button_at(WinId.Eq, s, "${base}/eq_preset", 239.0, 24.0, Msg.PresetMenu { open: true })
+    let open_s = State { eq_on: true, preset_menu: true }
+    check_button_at(WinId.Eq, open_s, "${base}/eq_preset", 239.0, 24.0, Msg.PresetMenu { open: false })
+}
+
+test "eq preset menu left column items route exact Preset messages" {
+    let s = State { eq_on: true, preset_menu: true }
+    // eq_menu_overlay (top spacer 33) -> eq_menu_row (y=33..98) -> left gap 3 ->
+    // eq_preset_menu x=3..272 -> eq_preset_left col x=3..137 (w134), top spacer 2 -> items y=35..95,
+    // button_box width 132 (x=3..135, centre x=69), height 10 (centres 40,50,60,70,80,90).
+    let base = "eq_panel/eq_scaled/eq_menu_overlay/eq_menu_row/eq_preset_menu/eq_preset_columns/eq_preset_left"
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_l_0", 69.0, 40.0, Msg.Preset { ix: 0u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_l_1", 69.0, 50.0, Msg.Preset { ix: 1u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_l_2", 69.0, 60.0, Msg.Preset { ix: 2u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_l_3", 69.0, 70.0, Msg.Preset { ix: 3u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_l_4", 69.0, 80.0, Msg.Preset { ix: 4u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_l_5", 69.0, 90.0, Msg.Preset { ix: 5u64 })
+}
+
+test "eq preset menu right column items route exact Preset messages" {
+    let s = State { eq_on: true, preset_menu: true }
+    // Left col (134) + col_gap spacer (1) -> eq_preset_right x=138..272, buttons w132 (centre 138+66=204).
+    let base = "eq_panel/eq_scaled/eq_menu_overlay/eq_menu_row/eq_preset_menu/eq_preset_columns/eq_preset_right"
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_r_0", 204.0, 40.0, Msg.Preset { ix: 6u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_r_1", 204.0, 50.0, Msg.Preset { ix: 7u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_r_2", 204.0, 60.0, Msg.Preset { ix: 8u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_r_3", 204.0, 70.0, Msg.Preset { ix: 9u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_r_4", 204.0, 80.0, Msg.Preset { ix: 10u64 })
+    check_button_at(WinId.Eq, s, "${base}/eq_preset_r_5", 204.0, 90.0, Msg.Preset { ix: 11u64 })
+}
+
+// ---- Playlist (draw_id WinId.Pl -> pl_panel, requires pl_on = true) ----
+
+test "playlist shade and close buttons route clicks at exact reference positions" {
+    let s = State { pl_on: true }
+    let base = "pl_shell/pl_body/pl_titlebar/pl_title_hits"
+    check_button_at(WinId.Pl, s, "${base}/pl_shade_btn", 259.5, 7.5, Msg.ShadePl)
+    check_button_at(WinId.Pl, s, "${base}/pl_close_btn", 268.5, 7.5, Msg.Pl)
+}
+
+test "playlist scrollbar up and down buttons route page PlScroll at exact positions" {
+    let s = populated_pl_state(false)
+    assert s.playlist.max_scroll() > 0i64
+    check_button_at(WinId.Pl, s, "pl_shell/pl_body/sb_up_row/pl_scroll_up", 264.0, 82.5, Msg.PlScroll { delta: -4i64 })
+    check_button_at(WinId.Pl, s, "pl_shell/pl_body/bottom_mid/pl_scroll_down", 264.0, 87.5, Msg.PlScroll { delta: 4i64 })
+}
+
+test "playlist ADD REM SEL MISC buttons route exact messages at centre" {
+    let s = populated_pl_state(false)
+    let base = "pl_shell/pl_body/bottom_mid/pl_zone_a/pl_actions"
+    check_button_at(WinId.Pl, s, "${base}/pl_add", 25.0, 95.0, Msg.PickFiles)
+    check_button_at(WinId.Pl, s, "${base}/pl_rem", 54.0, 95.0, Msg.Remove)
+    check_button_at(WinId.Pl, s, "${base}/pl_sel", 83.0, 95.0, Msg.SelectAll)
+    check_button_at(WinId.Pl, s, "${base}/pl_misc", 112.0, 95.0, Msg.PlMenu)
+}
+
+test "playlist LIST OPTS and mini time button route messages and info LCD is passive" {
+    provide { std.sys.MemFs } {
+        let s = populated_pl_state(false)
+        check_button_at(WinId.Pl, s, "pl_shell/pl_body/bottom_mid/opts_col/opts_face", 242.0, 95.0, Msg.PlMenu)
+        check_button_at(WinId.Pl, s, "pl_shell/pl_body/bottom_mid/pl_zone_b/bot_row/pos_bottom", 205.0, 104.0, Msg.ToggleTime)
+        // Passive info LCD (x129..223, y85..97) must emit zero messages on click.
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = ClickApp { s: s.clone(), win: WinId.Pl }
+        let _ = w.step_outline_with(app, mut sh, text, click_draw)
+        w.input_with(mut app, ui.Input.Down { x: 176.0, y: 91.0 }, click_draw, click_on)
+        w.input_with(mut app, ui.Input.Up { x: 176.0, y: 91.0 }, click_draw, click_on)
+        assert app.got.is_empty()
+    }
+}
+
+test "playlist six transport icon buttons route clicks at centre" {
+    let s = populated_pl_state(false)
+    let base = "pl_shell/pl_body/bottom_mid/pl_zone_b/bot_row/pl_transport"
+    check_button_at(WinId.Pl, s, "${base}/pl_prev", 134.5, 104.0, Msg.Prev)
+    check_button_at(WinId.Pl, s, "${base}/pl_play", 143.0, 104.0, Msg.Play)
+    check_button_at(WinId.Pl, s, "${base}/pl_pause", 153.0, 104.0, Msg.Pause)
+    check_button_at(WinId.Pl, s, "${base}/pl_stop", 162.5, 104.0, Msg.Stop)
+    check_button_at(WinId.Pl, s, "${base}/pl_next", 171.5, 104.0, Msg.Next)
+    check_button_at(WinId.Pl, s, "${base}/pl_eject", 180.5, 104.0, Msg.Eject)
+}
+
+test "playlist menu items route exact messages and backdrop closes menu" {
+    provide { std.sys.MemFs } {
+        let s = populated_pl_state(true)
+        let base = "pl_shell/pl_opts_overlay/pl_opts_row/pl_opts_items"
+        check_button_at(WinId.Pl, s, "${base}/opts_sort", 183.0, 44.0, Msg.SortList)
+        check_button_at(WinId.Pl, s, "${base}/opts_shuffle", 183.0, 56.0, Msg.RandomList)
+        check_button_at(WinId.Pl, s, "${base}/opts_reverse", 183.0, 68.0, Msg.ReverseList)
+        check_button_at(WinId.Pl, s, "${base}/opts_clear", 183.0, 80.0, Msg.ClearList)
+        // Clicking backdrop outside the menu emits PlMenu toggle to close, not row/button messages underneath.
+        // Note backdrop sits under menu items in menu box, so click an uncovered spot (x20,y20).
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = ClickApp { s: s.clone(), win: WinId.Pl }
+        let _ = w.step_outline_with(app, mut sh, text, click_draw)
+        w.input_with(mut app, ui.Input.Down { x: 20.0, y: 20.0 }, click_draw, click_on)
+        w.input_with(mut app, ui.Input.Up { x: 20.0, y: 20.0 }, click_draw, click_on)
+        assert app.got.len() == 1u64
+        if app.got.len() == 1u64 { assert app.got[0u64] == Msg.PlMenu }
+    }
+}
+
+test "playlist scrollbar thumb drag scrolls list via PlSbDrag" {
+    provide { std.sys.MemFs } {
+        let s = populated_pl_state(false)
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = ClickApp { s: s.clone(), win: WinId.Pl }
+        let _ = w.step_outline_with(app, mut sh, text, click_draw)
+        // Scrollbar track x260..268; thumb starts y20..38, drag by +20px on track height40 travel.
+        w.input_with(mut app, ui.Input.Down { x: 264.0, y: 28.0 }, click_draw, click_on)
+        w.input_with(mut app, ui.Input.Move { x: 264.0, y: 48.0 }, click_draw, click_on)
+        w.input_with(mut app, ui.Input.Up { x: 264.0, y: 48.0 }, click_draw, click_on)
+        let got_sb = false
+        for m in app.got { if m is .PlSbDrag { got_sb = true } }
+        assert got_sb
+    }
+}
+
+// ---- Dispatch negative controls and drag origin math ----
+
+test "passive_hit produces no message and fails button expectations by design" {
+    provide { std.sys.MemFs } {
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 100.0, 40.0)
+        w.prefer(.Instant)
+        let app = ClickApp { win: WinId.Main }
+        let _ = w.step_outline_with(app, mut sh, text, { _st, mut v =>
+            v.row("r", ui.Box.fixed(100.0, 40.0)) { mut v =>
+                macamp.passive_hit(mut v, "dead", 20.0, 20.0)
+                macamp.hit_button(mut v, "live", 20.0, 20.0, Msg.Play)
+            }
+        })
+        let pk_dead = w.pick(.Control, 10.0, 10.0)
+        let m_dead: std.Option<Msg> = if pk_dead is .Some(p) { ui.take_pick_msg(mut w, p) } else { .None }
+        assert m_dead is .None
+
+        let w2 = ui.Scene<Msg>.open(8192u64, 100.0, 40.0)
+        w2.prefer(.Instant)
+        let app2 = ClickApp { win: WinId.Main }
+        let _ = w2.step_outline_with(app2, mut sh, text, { _st, mut v =>
+            v.row("r", ui.Box.fixed(100.0, 40.0)) { mut v =>
+                macamp.passive_hit(mut v, "dead", 20.0, 20.0)
+                macamp.hit_button(mut v, "live", 20.0, 20.0, Msg.Play)
+            }
+        })
+        w2.input_with(mut app2, ui.Input.Down { x: 10.0, y: 10.0 }, { _st, mut v =>
+            v.row("r", ui.Box.fixed(100.0, 40.0)) { mut v =>
+                macamp.passive_hit(mut v, "dead", 20.0, 20.0)
+                macamp.hit_button(mut v, "live", 20.0, 20.0, Msg.Play)
+            }
+        }, click_on)
+        w2.input_with(mut app2, ui.Input.Up { x: 10.0, y: 10.0 }, { _st, mut v =>
+            v.row("r", ui.Box.fixed(100.0, 40.0)) { mut v =>
+                macamp.passive_hit(mut v, "dead", 20.0, 20.0)
+                macamp.hit_button(mut v, "live", 20.0, 20.0, Msg.Play)
+            }
+        }, click_on)
+        assert app2.got.is_empty()
+        assert m_dead is .None
+    }
+}
+
+test "thumb_ratio drag origin math uses pointer offset from rect origin and clamps" {
+    // thumb_ratio is the pure drag-origin helper used by volume/balance (thumb_w=14)
+    // and seek (thumb_w=15): (ev.x - ev.rect.x - (2 + thumb_w/2)) / (ev.rect.w - 2 - thumb_w).
+    // Window-level drag origin math (nx/ny from move_base_* and panel_origin/pixel_size in
+    // main.blood:375-399) is inline inside main()'s runner loop, not a pure function, so it
+    // cannot be unit-tested directly without source changes.
+    let base_ev = ui.DragEvent {
+        kind: .Start
+        x: 60.0
+        y: 26.0
+        start_x: 19.0
+        start_y: 20.0
+        dx: 42.0
+        dy: 6.0
+        rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 }
+    }
+    // travel = 100 - 2 - 14 = 84; thumb-centre min x = rect.x + 2 + 7 = 19.
+    assert (macamp.thumb_ratio(base_ev, 14.0) - 0.5).abs() < 0.0001
+
+    let left_ev = ui.DragEvent { kind: .Start, x: 17.0, y: 20.0, start_x: 19.0, start_y: 20.0, dx: 0.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
+    assert (macamp.thumb_ratio(left_ev, 14.0) - 0.0).abs() < 0.0001
+
+    let right_ev = ui.DragEvent { kind: .Move, x: 103.0, y: 20.0, start_x: 19.0, start_y: 20.0, dx: 84.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
+    assert (macamp.thumb_ratio(right_ev, 14.0) - 1.0).abs() < 0.0001
+
+    // Clamps outside the thumb travel range.
+    let below_ev = ui.DragEvent { kind: .Move, x: -50.0, y: 20.0, start_x: 19.0, start_y: 20.0, dx: -69.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
+    assert macamp.thumb_ratio(below_ev, 14.0) == 0.0
+    let above_ev = ui.DragEvent { kind: .Move, x: 200.0, y: 20.0, start_x: 19.0, start_y: 20.0, dx: 181.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
+    assert macamp.thumb_ratio(above_ev, 14.0) == 1.0
+
+    // Seek geometry from draw_position: rect x=109, w=61, thumb_w=15 -> travel 44, min centre 118.5.
+    let seek_mid = ui.DragEvent { kind: .Move, x: 140.0, y: 77.0, start_x: 30.5, start_y: 77.0, dx: 109.5, dy: 0.0, rect: ui.Rect { x: 16.0, y: 72.0, w: 248.0, h: 10.0 } }
+    assert (macamp.thumb_ratio(seek_mid, 29.0) - 0.5).abs() < 0.0001
+
+    // Degenerate travel (<= 0) returns 0 instead of dividing by zero.
+    let narrow = ui.DragEvent { kind: .Start, x: 15.0, y: 20.0, start_x: 15.0, start_y: 20.0, dx: 0.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 16.0, h: 13.0 } }
+    assert macamp.thumb_ratio(narrow, 14.0) == 0.0
+}
+
+
+test "eq band and preamp track hit zones emit clamped Band and Preamp drag messages" {
+    provide { std.sys.MemFs } {
+        let s = State { eq_on: true }
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = ClickApp { s: s.clone(), win: WinId.Eq }
+        let _ = w.step_outline_with(app, mut sh, text, click_draw)
+        // Band 0 track rect [78,38,14,63] -> local y of 0dB thumb center = 30.5 -> global y 68.5.
+        w.input_with(mut app, ui.Input.Down { x: 85.0, y: 68.5 }, click_draw, click_on)
+        w.input_with(mut app, ui.Input.Move { x: 85.0, y: 63.0 }, click_draw, click_on)
+        w.input_with(mut app, ui.Input.Up { x: 85.0, y: 63.0 }, click_draw, click_on)
+        let got_band = false
+        for m in app.got {
+            if m is .Band { got_band = true }
+        }
+        assert got_band
+
+        let app2 = ClickApp { s: s.clone(), win: WinId.Eq }
+        let sh2 = ui.Window.headless(.Dark)
+        let text2 = ui.TestText.default_fractional().as_outline()
+        let w2 = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w2.prefer(.Instant)
+        let _ = w2.step_outline_with(app2, mut sh2, text2, click_draw)
+        w2.input_with(mut app2, ui.Input.Down { x: 28.0, y: 40.0 }, click_draw, click_on)
+        w2.input_with(mut app2, ui.Input.Move { x: 28.0, y: 90.0 }, click_draw, click_on)
+        w2.input_with(mut app2, ui.Input.Up { x: 28.0, y: 90.0 }, click_draw, click_on)
+        let got_pre = false
+        for m in app2.got {
+            if m is .Preamp { got_pre = true }
+        }
+        assert got_pre
+    }
+}
+
+test "eq thumb position and db mapping are exact inverses within clamp bounds" {
+    for db_i in 0..25u64 {
+        let db = db_i.to_f64() - 12.0
+        let top_local = macamp.eq_local_thumb_y(db)
+        let back = macamp.eq_db_from_local_y(top_local + 5.5)
+        assert (db - back).abs() < 0.05
+    }
+}
