@@ -102,3 +102,16 @@ test "duration from 44.1k-length frames is independent of source sample rate" {
     assert macamp.frames_441_to_ms(132300u64) == 3000u64
     assert macamp.frames_441_to_ms(88200u64) == 2000u64
 }
+
+
+test "parse_jump_time rejects overflow-prone huge inputs without trapping and keeps valid times" {
+    assert parse_jump_time("20000000000000000") is .None
+    assert parse_jump_time("999999999999999999:00") is .None
+    assert parse_jump_time("18446744073709551615") is .None
+    assert parse_jump_time("18446744073709551615:59") is .None
+    assert parse_jump_time("6000:00") is .None
+    assert parse_jump_time("1:75") is .None
+    assert parse_jump_time("99:59") is .Some(5999000u64)
+    assert parse_jump_time("359999") is .Some(359999000u64)
+    assert parse_jump_time(" 0:30 ") is .Some(30000u64)
+}

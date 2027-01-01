@@ -139,11 +139,15 @@ pub fn jump_matches(s: State, query: str) -> Vec<u64> {
 }
 
 pub fn parse_jump_time(text: str) -> Option<u64> {
+    // Bounds are chosen so every intermediate and final product fits comfortably in u64
+    // (Blood traps on integer overflow), while allowing up to 99:59:59 of playback time.
+    let max_secs: u64 = 359_999u64
     let t = text.trim()
     if t.is_empty() { return .None }
     let parts = std.text.splitn(t, ":", 3u64)
     if parts.len() == 1u64 {
         let secs = try { std.text.parse_u64(std.text.trim(parts[0]))? } catch { e => return .None }
+        if secs > max_secs { return .None }
         return .Some(secs * 1000u64)
     }
     if parts.len() == 2u64 {
@@ -151,6 +155,7 @@ pub fn parse_jump_time(text: str) -> Option<u64> {
         let sec_part = std.text.trim(parts[1])
         let sp = std.text.splitn(sec_part, ".", 2u64)
         let sec = try { std.text.parse_u64(std.text.trim(sp[0]))? } catch { e => return .None }
+        if m > 5999u64 || sec > 59u64 { return .None }
         return .Some((m * 60u64 + sec) * 1000u64)
     }
     .None

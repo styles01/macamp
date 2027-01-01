@@ -7,7 +7,8 @@ blood build macamp.main -o ./bin/macamp
 blood build macamp.main --target x86_64-apple-darwin -o ./bin/macamp-x86_64
 lipo -create ./bin/macamp ./bin/macamp-x86_64 -output ./bin/macamp-universal
 APP="packaging/MacAMP.app"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/assets/skin/vector"
 cp ./bin/macamp-universal "$APP/Contents/MacOS/MacAMP-bin"
 cat > "$APP/Contents/MacOS/MacAMP" <<'LAUNCHER'
 #!/bin/sh
@@ -16,10 +17,7 @@ cd "$HERE/../Resources" || exit 1
 exec "$HERE/MacAMP-bin" "$@"
 LAUNCHER
 chmod +x "$APP/Contents/MacOS/MacAMP"
-rm -rf "$APP/Contents/Resources/assets"
-mkdir -p "$APP/Contents/Resources/assets"
-cp -R assets/skin "$APP/Contents/Resources/assets/skin"
-cp -R assets/icon "$APP/Contents/Resources/assets/icon"
+cp assets/skin/vector/main.svg assets/skin/vector/eq.svg "$APP/Contents/Resources/assets/skin/vector/"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
 cp packaging/PkgInfo "$APP/Contents/PkgInfo"
 ICONSET="packaging/icon.iconset"

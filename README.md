@@ -31,7 +31,7 @@ MacAMP brings back the 1997 brushed-metal desktop player: a black LCD with a gre
 
 ## Requirements
 
-- **macOS** on Apple Silicon or Intel (the bundle build produces a universal `arm64` + `x86_64` executable).
+- **macOS 15.0 (Sequoia) or later** on Apple Silicon or Intel. The bundle build produces a universal `arm64` + `x86_64` executable (Blood `0.0.25` binaries carry a macOS 15.0 deployment target).
 - **Xcode** installed at `/Applications/Xcode.app` (for the C/Objective-C compiler and `AudioToolbox`, `CoreAudio`, `CoreFoundation` and `Foundation` frameworks). If you use Command Line Tools only, adjust `DEVELOPER_DIR` and `SDKROOT` in `env.sh`.
 - **Blood toolchain `0.0.25`** installed in `~/.blood` (so `~/.blood/bin/blood` exists). See [blood-lang.org](https://blood-lang.org) or the [anomalyco/blood](https://github.com/anomalyco/blood) repository for the installer:
   ```sh
@@ -108,7 +108,7 @@ Most hotkeys below are bound on the **Main window** (click the main window first
 | `1` / `2` | Select Spectrum (`Bars`) / Oscilloscope (`Scope`) directly |
 | `Shift+?` (on Main) | Toggle Help overlay |
 | `J` | Jump-to-File modal |
-| `Ctrl+J` | Jump-to-Time modal (**avoid huge numbers — see Known limitations**) |
+| `Ctrl+J` | Jump-to-Time modal |
 | `Cmd+O` or `Ctrl+O` | Open playlist file (`.m3u`, `.m3u8`, `.pls`) — replaces playlist |
 | `Cmd+S` or `Ctrl+S` | Save playlist as `.m3u` |
 | `Cmd+P` | Path-entry modal (absolute path; replaces playlist) |
@@ -157,7 +157,7 @@ blood lint app         # Lint (currently reports warnings; see below)
 ```
 
 Current status on `main`:
-- `blood test` runs **108 tests** (74 app, 29 `sound`, 5 `plugins`) and all pass — including a full uncached run and a `--asan` run. `blood check app`, `blood check sound` and `blood check plugins` pass.
+- `blood test` runs **109 tests** (75 app, 29 `sound`, 5 `plugins`) and all pass — including a full uncached run and a `--asan` run. `blood check app`, `blood check sound` and `blood check plugins` pass.
 - `blood lint app` currently reports 34 non-fatal findings (mostly legacy unused helpers and silent `catch` blocks). `blood lint sound` and `blood lint plugins` report 0 findings.
 - Manual C/ObjC audio-callback stress checks (device-disconnect simulation and tap lifecycle checks that do not open real audio devices) live in `sound/mac/check.sh`.
 - The test suite is strongest on DSP, file decoding/tags, spectrum math, playlist algorithms, headless click routing and linear ownership; reducer (`on`), config round-trip and worker-loop integration tests are still limited (tracked in the review doc below).
@@ -178,7 +178,6 @@ A full independent feature/code review with prioritized findings and file/line c
 Honest list of what does **not** work fully yet (details and line numbers in the review document):
 
 **Crashes and audio/playback edge cases**
-- **Jump-to-Time overflow crash (P0):** entering a very large number (e.g. `20000000000000000` seconds or huge minutes in `mm:ss`) in the Jump-to-Time modal traps on unsigned integer overflow and aborts the app. Keep entries within normal song durations.
 - **Seek storms on scrubbing (P0):** dragging the seek bar queues a seek order on every drag movement. AAC/M4A seeks re-decode from the start of the file, and the worker processes only one queued order per 20 ms loop, so scrubbing M4A can stutter audio or delay Stop/Quit behind queued seeks.
 - **Unbounded telemetry queue during UI stalls:** while native modal file dialogs block the UI loop (or the screen is locked), the audio worker keeps enqueueing position/wave/level messages, so memory grows slowly until the UI resumes and drains the backlog.
 - **End-of-track handling:** EOF uses a fixed 250 ms sleep rather than waiting for the speaker ring to drain, which can cut the last fraction of a second on high-latency/Bluetooth outputs, or advance playback after Stop if Stop arrived in that final window. A missing or corrupt track shows an error modal rather than skipping automatically to the next playable track.
