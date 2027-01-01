@@ -121,8 +121,8 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     let rate = sound.File.rate(f).to_u64()
                     let rate_div = if rate == 0u64 { 44100u64 } else { rate }
                     let duration_ms = sound.File.length(f) * 1000u64 / 44100u64
-                    let kbps = sound.File.bit_rate(f)
                     let channels = sound.File.channels(f)
+                    let kbps = macamp.wav_bitrate_bps(rate, channels, sound.File.bits(f), sound.File.bit_rate(f))
                     rig.put_file(move f)
                     let _ = told.try_send(.Duration { ms: duration_ms })
                     let _ = told.try_send(.Channels { channels: channels })
@@ -147,7 +147,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                                 sound.File.seek(mut f, 0u64) ?? {}
                                 rig.origin = sound.File.position(f)
                                 let rate = sound.File.rate(f).to_u64()
-                                let kbps = sound.File.bit_rate(f)
+                                let kbps = macamp.wav_bitrate_bps(rate, sound.File.channels(f), sound.File.bits(f), sound.File.bit_rate(f))
                                 rig.put_file(move f)
                                 let _ = told.try_send(.Position { ms: 0, rate: rate, kbps: kbps })
                             }
@@ -174,7 +174,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                         sound.File.seek(mut f, 0u64) ?? {}
                         rig.origin = sound.File.position(f)
                         let rate = sound.File.rate(f).to_u64()
-                        let kbps = sound.File.bit_rate(f)
+                        let kbps = macamp.wav_bitrate_bps(rate, sound.File.channels(f), sound.File.bits(f), sound.File.bit_rate(f))
                         let channels = sound.File.channels(f)
                         rig.put_file(move f)
                         let _ = told.try_send(.Position { ms: 0, rate: rate, kbps: kbps })
@@ -194,7 +194,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                         sound.File.seek(mut f, frame_at(t)) ?? {}
                         rig.origin = sound.File.position(f)
                         let rate = sound.File.rate(f).to_u64()
-                        let kbps = sound.File.bit_rate(f)
+                        let kbps = macamp.wav_bitrate_bps(rate, sound.File.channels(f), sound.File.bits(f), sound.File.bit_rate(f))
                         rig.put_file(move f)
                         let _ = told.try_send(.Position {
                             ms: rig.origin * 1000u64 / 44100u64,
@@ -245,7 +245,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     }
                     let rate = sound.File.rate(f).to_u64()
                     let rate = if rate == 0u64 { 44100u64 } else { rate }
-                    let kbps = sound.File.bit_rate(f)
+                    let kbps = macamp.wav_bitrate_bps(rate, sound.File.channels(f), sound.File.bits(f), sound.File.bit_rate(f))
                     let length = sound.File.length(f)
                     rig.put_file(move f)
                     if n == 0u64 {
@@ -284,7 +284,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     if rig.file is .Some(f) {
                         let rate = sound.File.rate(f).to_u64()
                         let rate = if rate == 0u64 { 44100u64 } else { rate }
-                        let kbps = sound.File.bit_rate(f)
+                        let kbps = macamp.wav_bitrate_bps(rate, sound.File.channels(f), sound.File.bits(f), sound.File.bit_rate(f))
                         let ms = (rig.origin + heard) * 1000u64 / 44100u64
                         let _ = told.try_send(.Position { ms: ms, rate: rate, kbps: kbps })
                     }

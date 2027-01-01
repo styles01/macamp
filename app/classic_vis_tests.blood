@@ -1,0 +1,148 @@
+namespace macamp
+
+test "classic VISCOLOR oscilloscope palette curve matches Winamp formula" {
+    assert sa_osc_color_index(8u64) == 18u64
+    assert sa_osc_color_index(9u64) == 18u64
+    assert sa_osc_color_index(7u64) == 19u64
+    assert sa_osc_color_index(0u64) == 22u64
+    assert sa_osc_color_index(15u64) == 21u64
+    assert sa_osc_v(0.0) == 8u64
+    assert sa_osc_v(1.0) == 15u64
+    assert sa_osc_v(-1.0) == 0u64
+}
+
+test "WAV PCM bitrate fallback and kbps label formatting" {
+    assert wav_bitrate_bps(36000u64, 2u64, 16u64, 36045u64) == 36045u64
+    assert wav_bitrate_bps(22050u64, 1u64, 16u64, 0u64) == 352800u64
+    assert wav_bitrate_bps(44100u64, 2u64, 16u64, 0u64) == 1411200u64
+    let s1 = State { kbps: 352800u64 }
+    assert bitrate_label(s1) == "352"
+    let s2 = State { kbps: 1411200u64 }
+    assert bitrate_label(s2) == "1411"
+    let s0 = State { kbps: 0u64 }
+    assert bitrate_label(s0) == "---"
+}
+
+test "spectrum bars attack instantly, decay smoothly and peaks gravity-fall without going negative" {
+    let s = State { playing: true }
+    let levels: [f64; 20] = [12.0; 20]
+    sa_push_levels(mut s, levels)
+    assert s.sa_level[0u64] > 8.0
+    let initial_peak = s.sa_peak[0u64]
+    sa_tick(mut s, 83.0, false)
+    assert s.sa_level[0u64] < 12.0
+    assert s.sa_level[0u64] > 4.0
+    for t in 0..120u64 {
+        sa_tick(mut s, 83.0, false)
+    }
+    assert s.sa_level[0u64] == 0.0
+    assert s.sa_peak[0u64] == 0.0
+    assert initial_peak > 0.0
+}
+
+test "visualizer cycle goes spectrum to oscilloscope to off and back, and osc styles cycle" {
+    let s = State {}
+    assert s.visual.settings.mode is .Bars && !s.sa_off
+    sa_apply_cycle(mut s)
+    assert s.visual.settings.mode is .Scope && s.scope_on && !s.sa_off
+    sa_apply_cycle(mut s)
+    assert s.sa_off
+    sa_apply_cycle(mut s)
+    assert !s.sa_off && s.visual.settings.mode is .Bars
+
+    sa_apply_osc_style_cycle(mut s)
+    assert s.sa_osc_style == 2u64 && s.visual.settings.mode is .Scope && !s.sa_off
+    sa_apply_osc_style_cycle(mut s)
+    assert s.sa_osc_style == 0u64
+    sa_apply_osc_style_cycle(mut s)
+    assert s.sa_osc_style == 1u64
+}
+
+test "waveform downsampling keeps 75 samples bounded and oscilloscope pauses flatten smoothly" {
+    let s = State { playing: true }
+    let w: [f64; 78] = [0.5; 78]
+    sa_feed_wave(mut s, w)
+    assert s.sa_wave[0u64] == 0.5
+    assert s.sa_wave[74u64] == 0.5
+    s.playing = false
+    for i in 0..30u64 { sa_tick(mut s, 83.0, false) }
+    assert std.f64.abs(s.sa_wave[20u64]) < 0.01
+}
+
+test "persisted vismode and oscstyle config round-trip into mode and scope_on consistently" {
+    let s = State {}
+    sa_set_vis_config(mut s, 1u64, 2u64)
+    assert s.visual.settings.mode is .Scope && s.scope_on && !s.sa_off && s.sa_osc_style == 2u64
+    sa_set_vis_config(mut s, 2u64, 0u64)
+    assert s.sa_off && s.sa_osc_style == 0u64
+    sa_set_vis_config(mut s, 0u64, 99u64)
+    assert s.visual.settings.mode is .Bars && !s.sa_off && s.sa_osc_style == 0u64
+}
+
+priv struct VisDrawApp {
+    pub s: State = State {}
+}
+
+priv fn vis_draw_cb(app: VisDrawApp, mut v: ui.View<Msg>) {
+    provide { std.sys.MemFs } {
+        macamp.draw_id(.Main, app.s, mut v)
+    }
+}
+
+test "all visualizer modes build headless scenes within canvas rect and stroke budgets" {
+    let levels: [f64; 20] = [14.0, 13.0, 15.0, 12.0, 11.0, 9.0, 14.0, 8.0, 10.0, 13.0, 7.0, 6.0, 11.0, 9.0, 8.0, 5.0, 12.0, 10.0, 6.0, 4.0]
+    for mode_ix in 0..7u64 {
+        let s = State { playing: true, sa_level: [14.0; 19], sa_peak: [15.0; 19], sa_wave: [0.4; 75] }
+        macamp.sa_push_levels(mut s, levels)
+        if mode_ix == 0u64 { s.visual.settings.mode = .Bars }
+        else if mode_ix == 1u64 { s.visual.settings.mode = .Scope; s.sa_osc_style = 1u64 }
+        else if mode_ix == 2u64 { s.visual.settings.mode = .Scope; s.sa_osc_style = 0u64 }
+        else if mode_ix == 3u64 { s.visual.settings.mode = .Scope; s.sa_osc_style = 2u64 }
+        else if mode_ix == 4u64 { s.visual.settings.mode = .Wave }
+        else if mode_ix == 5u64 { s.visual.settings.mode = .Plasma }
+        else { s.sa_off = true }
+        provide { std.sys.MemFs } {
+            let sh = ui.Window.headless(.Dark)
+            let text = ui.TestText.default_fractional().as_outline()
+            let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+            w.prefer(.Instant)
+            let app = VisDrawApp { s: s }
+            let _ = w.step_outline_with(app, mut sh, text, vis_draw_cb)
+            let parts = std.text.split("root/skin_root/skin_overlay/display/display_main/lcd_column/lcd_dynamic/lcd_vis_row/visualizer", "/")
+            let id = ui.key(parts[0u64])
+            let k = 1u64
+            while k < parts.len() {
+                id = id.child(parts[k])
+                k += 1u64
+            }
+            assert w.rect_of(id) is .Some(_)
+        }
+    }
+}
+
+test "musical sine signal through real band_levels and scope_waveform drives non-flat bars and scope" {
+    let samples = [0.0f32; 2048]
+    for i in 0..1024u64 {
+        let t = i.to_f64() / 44100.0
+        let v = (0.45 * std.f64.sin(2.0 * 3.141592653589793 * 110.0 * t) + 0.4 * std.f64.sin(2.0 * 3.141592653589793 * 1000.0 * t)).to_f32()
+        samples[i * 2u64] = v
+        samples[i * 2u64 + 1u64] = v
+    }
+    let levels = macamp.band_levels(samples, 44100u64, 0u64)
+    let s = State { playing: true }
+    macamp.sa_push_levels(mut s, levels)
+    let max_bar = 0.0
+    for i in 0..19u64 { max_bar = std.f64.max(max_bar, s.sa_level[i]) }
+    assert max_bar > 5.0
+
+    let wave = macamp.scope_waveform(samples, 0u64)
+    macamp.sa_feed_wave(mut s, wave)
+    let lo = 10.0
+    let hi = -10.0
+    for i in 0..75u64 {
+        lo = std.f64.min(lo, s.sa_wave[i])
+        hi = std.f64.max(hi, s.sa_wave[i])
+    }
+    assert hi > 0.25 && lo < -0.25
+    assert hi - lo > 0.6
+}

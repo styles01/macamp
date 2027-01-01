@@ -80,6 +80,8 @@ namespace macamp
     JumpMode { mode: u64 }
     JumpSubmit
     VisualMode { mode: VisualMode }
+    VisCycle
+    VisOscStyleCycle
     Milk { path: str }
     Poll
     Tick
@@ -209,6 +211,14 @@ pub struct State {
     pub paused: bool = false
     pub jump_mode: u64 = 0u64
     pub sb_base_off: i64 = 0i64
+    pub sa_level: [f64; 19] = [0.0; 19]
+    pub sa_target: [f64; 19] = [0.0; 19]
+    pub sa_peak: [f64; 19] = [0.0; 19]
+    pub sa_vel: [f64; 19] = [0.0; 19]
+    pub sa_hold: [f64; 19] = [0.0; 19]
+    pub sa_wave: [f64; 75] = [0.0; 75]
+    pub sa_off: bool = false
+    pub sa_osc_style: u64 = 1u64
     pub label_keys: Vec<str> = Vec.new()
     pub label_vals: Vec<str> = Vec.new()
     pub pl_menu: bool = false

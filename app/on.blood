@@ -39,7 +39,7 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Chann
                 }
                 has_fresh = true
             }
-            .Wave { wave } => s.visual.set_wave(wave)
+            .Wave { wave } => { s.visual.set_wave(wave); macamp.sa_feed_wave(mut s, wave) }
             .Ended => {
                 if s.loaded_ix < s.playlist.tracks.len() {
                     s.playlist.select(s.loaded_ix)
@@ -76,13 +76,14 @@ priv fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) needs { s
     s.loaded = true
     s.loading = true
     s.spectrum.reset()
+    macamp.sa_reset(mut s)
     s.playing = false
     let probe: std.Option<sound.File> = try { std.Option.Some(sound.File.open("${path}")?) } catch { e => std.Option.None }
     match move probe {
         .Some(f) => {
             let rate = sound.File.rate(f).to_u64()
-            let kbps = sound.File.bit_rate(f)
             let channels = sound.File.channels(f)
+            let kbps = macamp.wav_bitrate_bps(rate, channels, sound.File.bits(f), sound.File.bit_rate(f))
             let frames = sound.File.length(f)
             if rate > 0u64 { s.rate = rate }
             if kbps > 0u64 { s.kbps = kbps }
@@ -113,7 +114,6 @@ pub fn add_valid_paths(mut s: State, orders: std.sync.Channel<Order>, valid: Vec
         let probe: std.Option<sound.File> = try { std.Option.Some(sound.File.open("${path}")?) } catch { e => std.Option.None }
         match move probe {
             .Some(f) => {
-                let rate = sound.File.rate(f).to_u64()
                 let frames = sound.File.length(f)
                 s.playlist.set_duration(di, macamp.frames_441_to_ms(frames))
                 sound.File.close(move f)
@@ -497,6 +497,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             macamp.sync_playlist(mut s)
         }
         Msg.Scope => {
+            s.sa_off = false
             s.scope_on = !s.scope_on
             s.visual.settings.mode = if s.scope_on { .Scope } else { .Bars }
         }
@@ -816,9 +817,12 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             let _ = orders.try_send(.EqEnabled { on: s.eq_enabled })
         }
         Msg.VisualMode { mode } => {
+            s.sa_off = false
             s.visual.settings.mode = mode
             s.scope_on = mode is .Scope
         }
+        Msg.VisCycle => macamp.sa_apply_cycle(mut s)
+        Msg.VisOscStyleCycle => macamp.sa_apply_osc_style_cycle(mut s)
         Msg.Milk { path } => {
             let text = try { std.sys.Fs.read_text(path)? } catch {
                 std.sys.IoError { .. } => {
@@ -838,19 +842,25 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         }
         Msg.Poll => {
             let fresh = macamp.drain(mut s, told, orders)
+            let has_f = fresh is .Some(_)
             if fresh is .Some(levels) {
-                let _ = s.spectrum.push(levels, 0u64)
+                macamp.sa_push_levels(mut s, levels)
+                let _ = s.spectrum.push(levels, macamp.TICK_MS)
             }
-            s.visual_frame = macamp.visual_tick(mut s.visual, 0u64)
+            macamp.sa_tick(mut s, macamp.TICK_MS.to_f64(), has_f)
+            s.visual_frame = macamp.visual_tick(mut s.visual, macamp.TICK_MS)
         }
         Msg.Tick => {
             s.marquee_ms += macamp.TICK_MS
             let fresh = macamp.drain(mut s, told, orders)
+            let has_f = fresh is .Some(_)
             if fresh is .Some(levels) {
+                macamp.sa_push_levels(mut s, levels)
                 let _ = s.spectrum.push(levels, macamp.TICK_MS)
             } else {
                 let _ = s.spectrum.decay(macamp.TICK_MS)
             }
+            macamp.sa_tick(mut s, macamp.TICK_MS.to_f64(), has_f)
             s.visual_frame = macamp.visual_tick(mut s.visual, macamp.TICK_MS)
         }
     }
@@ -880,6 +890,8 @@ pub fn load_config(mut s: State) needs { std.sys.Env, std.sys.Fs } {
         if key == "repeat_one" { s.repeat_one = num != 0u64; if s.repeat_one { s.repeat = true } }
         if key == "double" { s.double_size = num != 0u64 }
         if key == "scale" { s.resize_scale = std.f32.clamp((num.to_f32() / 100.0), 1.0, 2.5) }
+        if key == "vismode" { macamp.sa_set_vis_config(mut s, num, s.sa_osc_style) }
+        if key == "oscstyle" { macamp.sa_set_vis_config(mut s, if s.sa_off { 2u64 } else if s.visual.settings.mode is .Scope { 1u64 } else { 0u64 }, num) }
     }
     s.playlist.set_modes(s.shuffle, s.repeat, s.repeat_one)
 }
@@ -889,7 +901,7 @@ pub fn save_config(s: State) needs { std.sys.Env, std.sys.Fs } {
     let path = macamp.config_path()
     let dir = "${std.sys.home_dir() ?? "/tmp"}/Library/Application Support/MacAMP"
     let _ = try { std.sys.Fs.create_dir(dir)? } catch { e => {} }
-    let body = "volume=${(s.volume * 100.0).to_u64()}\nbalance=${(s.balance * 100.0).to_u64()}\neq=${if s.eq_on { 1u64 } else { 0u64 }}\neqdsp=${if s.eq_enabled { 1u64 } else { 0u64 }}\nplwin=${if s.pl_on { 1u64 } else { 0u64 }}\nshuffle=${if s.shuffle { 1u64 } else { 0u64 }}\nrepeat=${if s.repeat { 1u64 } else { 0u64 }}\nrepeat_one=${if s.repeat_one { 1u64 } else { 0u64 }}\ndouble=${if s.double_size { 1u64 } else { 0u64 }}\nscale=${(s.resize_scale * 100.0).to_u64()}\n"
+    let body = "volume=${(s.volume * 100.0).to_u64()}\nbalance=${(s.balance * 100.0).to_u64()}\neq=${if s.eq_on { 1u64 } else { 0u64 }}\neqdsp=${if s.eq_enabled { 1u64 } else { 0u64 }}\nplwin=${if s.pl_on { 1u64 } else { 0u64 }}\nshuffle=${if s.shuffle { 1u64 } else { 0u64 }}\nrepeat=${if s.repeat { 1u64 } else { 0u64 }}\nrepeat_one=${if s.repeat_one { 1u64 } else { 0u64 }}\ndouble=${if s.double_size { 1u64 } else { 0u64 }}\nscale=${(s.resize_scale * 100.0).to_u64()}\nvismode=${if s.sa_off { 2u64 } else if s.visual.settings.mode is .Scope { 1u64 } else { 0u64 }}\noscstyle=${s.sa_osc_style}\n"
     let _ = try { std.sys.write_text(path, body)? } catch { e => {} }
 }
 

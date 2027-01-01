@@ -210,10 +210,49 @@ pub fn draw_lcd(s: State, mut v: ui.View<Msg>) {
             let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
             let visual_style = v.style(ui.Style { bg: .Some(clear), border_w: 0.0, pad: ui.Insets.all(0.0) })
             v.stack("visualizer", ui.Box.fixed(76.0, 16.0).with_style(visual_style)) { mut v =>
-                v.canvas("visualizer_canvas", ui.Size { w: 76.0, h: 16.0 }, |mut c, _t| {
-                    macamp.paint_visualizer(mut c, s)
-                })
-                v.on_click(Msg.Scope)
+                if s.sa_off {
+                    v.spacer("vis_off_space", ui.Sizing.Fixed { pt: 76.0 }, ui.Sizing.Fixed { pt: 16.0 })
+                } else if s.visual.settings.mode is .Scope {
+                    if s.sa_osc_style == 0u64 {
+                        // Dots mode: two 38-column canvases for crisp 1x1 squares (no anti-aliased stroke softening).
+                        v.row("osc_dots_row", ui.Box.fixed(76.0, 16.0)) { mut v =>
+                            v.canvas("osc_dots_a", ui.Size { w: 38.0, h: 16.0 }, |mut c, _t| {
+                                macamp.paint_classic_osc_dots_range(mut c, s, 0u64, 38u64)
+                            })
+                            v.canvas("osc_dots_b", ui.Size { w: 38.0, h: 16.0 }, |mut c, _t| {
+                                macamp.paint_classic_osc_dots_range(mut c, s, 38u64, 75u64)
+                            })
+                        }
+                    } else {
+                        v.canvas("osc_canvas", ui.Size { w: 76.0, h: 16.0 }, |mut c, _t| {
+                            macamp.paint_classic_osc(mut c, s)
+                        })
+                    }
+                } else if s.visual.settings.mode is .Plasma {
+                    v.col("plasma_strips", ui.Box.fixed(76.0, 16.0)) { mut v =>
+                        for strip in 0..4u64 {
+                            v.canvas("plasma_strip_${strip}", ui.Size { w: 76.0, h: 4.0 }, |mut c, _t| {
+                                macamp.paint_plasma_strip(mut c, s, strip)
+                            })
+                        }
+                    }
+                } else if s.visual.settings.mode is .Wave {
+                    v.canvas("milk_wave_canvas", ui.Size { w: 76.0, h: 16.0 }, |mut c, _t| {
+                        macamp.paint_milk_wave(mut c, s)
+                    })
+                } else {
+                    // Classic Winamp 19 bars (3px wide, 4px pitch): one budget-safe canvas per bar.
+                    v.row("spec_bars_row", ui.Box.fixed(76.0, 16.0)) { mut v =>
+                        loop (i: u64 = 0u64) {
+                            if i >= 19u64 { break }
+                            v.canvas("spec_bar_${i}", ui.Size { w: 4.0, h: 16.0 }, |mut c, _t| {
+                                macamp.paint_spec_bar(mut c, s, i)
+                            })
+                            continue(i + 1u64)
+                        }
+                    }
+                }
+                v.on_click(Msg.VisCycle)
             }
         }
         v.spacer("lcd_bottom", ui.Sizing.Fixed { pt: 86.0 }, ui.Sizing.Fixed { pt: 5.0 })

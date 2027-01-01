@@ -141,7 +141,7 @@ test "main mute eq pl toggles and visualizer route clicks at centre" {
     check_button_at(WinId.Main, s, "root/skin_root/skin_overlay/display/display_main/right_column/sliders/pl_control/pl", 253.5, 64.0, Msg.Pl)
     // Visualizer stack on_click(Msg.Scope): lcd_column x=14..137, lcd_vis_left spacer 3 -> x=17..125 (w108, c71),
     // y = 23 + 3 + 13 + 4 = 43..59 (h16, centre 51).
-    check_button_at(WinId.Main, s, "root/skin_root/skin_overlay/display/display_main/lcd_column/lcd_dynamic/lcd_vis_row/visualizer", 62.0, 51.0, Msg.Scope)
+    check_button_at(WinId.Main, s, "root/skin_root/skin_overlay/display/display_main/lcd_column/lcd_dynamic/lcd_vis_row/visualizer", 62.0, 51.0, Msg.VisCycle)
 }
 
 // ---- EQ (draw_id WinId.Eq -> eq_panel, requires eq_on = true) ----

@@ -1,0 +1,251 @@
+namespace macamp
+
+// Classic Winamp Spectrum Analyzer / Oscilloscope engine ported from Nullsoft `draw_sa.cpp`
+// and `VISCOLOR.TXT` of the base-2.91 skin.
+//
+// Spectrum: 19 bars of 3px width on a 4px pitch across a 76x16 field, bottom row at local y=15
+// (global y=58), 15 levels tall with palette colours 16 (bottom) down to 2 (top), grey peak
+// pixels (palette 23), instant attack and smooth gravity falloff.
+// Oscilloscope: 75 triggered PCM samples using palette 18..22 (`|v/2-4|+18`), line, dots or
+// solid styles, drawn with vector strokes.
+
+pub fn sa_palette_color(ix: u64) -> ui.Color {
+    match ix {
+        0u64 => ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+        1u64 => ui.Color.srgb(24u8, 33u8, 41u8, 1.0)
+        2u64 => ui.Color.srgb(239u8, 49u8, 16u8, 1.0)
+        3u64 => ui.Color.srgb(206u8, 41u8, 16u8, 1.0)
+        4u64 => ui.Color.srgb(214u8, 90u8, 0u8, 1.0)
+        5u64 => ui.Color.srgb(214u8, 102u8, 0u8, 1.0)
+        6u64 => ui.Color.srgb(214u8, 115u8, 0u8, 1.0)
+        7u64 => ui.Color.srgb(198u8, 123u8, 8u8, 1.0)
+        8u64 => ui.Color.srgb(222u8, 165u8, 24u8, 1.0)
+        9u64 => ui.Color.srgb(214u8, 181u8, 33u8, 1.0)
+        10u64 => ui.Color.srgb(189u8, 222u8, 41u8, 1.0)
+        11u64 => ui.Color.srgb(148u8, 222u8, 33u8, 1.0)
+        12u64 => ui.Color.srgb(41u8, 206u8, 16u8, 1.0)
+        13u64 => ui.Color.srgb(50u8, 190u8, 16u8, 1.0)
+        14u64 => ui.Color.srgb(57u8, 181u8, 16u8, 1.0)
+        15u64 => ui.Color.srgb(49u8, 156u8, 8u8, 1.0)
+        16u64 => ui.Color.srgb(41u8, 148u8, 0u8, 1.0)
+        17u64 => ui.Color.srgb(24u8, 132u8, 8u8, 1.0)
+        18u64 => ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+        19u64 => ui.Color.srgb(214u8, 214u8, 222u8, 1.0)
+        20u64 => ui.Color.srgb(181u8, 189u8, 189u8, 1.0)
+        21u64 => ui.Color.srgb(160u8, 170u8, 175u8, 1.0)
+        22u64 => ui.Color.srgb(148u8, 156u8, 165u8, 1.0)
+        _ => ui.Color.srgb(150u8, 150u8, 150u8, 1.0) // 23 = peak grey
+    }
+}
+
+/// Oscilloscope palette index 18..22 for 0..15 sample amplitude v: |v/2 - 4| + 18.
+pub fn sa_osc_color_index(v: u64) -> u64 {
+    let v2 = std.num.min(v, 15u64) / 2u64
+    let d = if v2 >= 4u64 { v2 - 4u64 } else { 4u64 - v2 }
+    std.num.clamp(18u64 + d, 18u64, 22u64)
+}
+
+pub fn sa_osc_v(sample: f64) -> u64 {
+    std.num.clamp((sample * 30.0 + 7.5).round(), 0.0, 15.0).to_u64()
+}
+
+pub fn wav_bitrate_bps(rate: u64, channels: u64, bits: u64, compressed_bps: u64) -> u64 {
+    if compressed_bps > 0u64 { return compressed_bps }
+    rate * std.num.max(channels, 1u64) * std.num.max(bits, 16u64)
+}
+
+pub fn sa_reset(mut s: State) {
+    s.sa_level = [0.0; 19]
+    s.sa_target = [0.0; 19]
+    s.sa_peak = [0.0; 19]
+    s.sa_vel = [0.0; 19]
+    s.sa_hold = [0.0; 19]
+    s.sa_wave = [0.0; 75]
+}
+
+pub fn sa_feed_wave(mut s: State, wave: [f64; 78]) {
+    for i in 0..75u64 {
+        let src = std.num.min(77u64, i * 78u64 / 75u64)
+        s.sa_wave[i] = std.f64.clamp(wave[src.to_u32()], -1.0, 1.0)
+    }
+}
+
+/// Feed merged FFT band levels (0..20 scale): instant attack, immediate peak lift.
+pub fn sa_push_levels(mut s: State, fresh: [f64; 20]) {
+    for i in 0..19u64 {
+        // Slight treble lift so high bands reach full scale like Winamp's 75-bin mapping.
+        let gain = if i < 10u64 { 0.80 } else { 0.95 }
+        let v = std.num.clamp(fresh[i.to_u32()] * gain, 0.0, 15.0)
+        s.sa_target[i] = v
+        if v >= s.sa_level[i] {
+            s.sa_level[i] = v
+        }
+        if s.sa_level[i] >= s.sa_peak[i] {
+            s.sa_peak[i] = s.sa_level[i]
+            s.sa_hold[i] = 0.0
+            s.sa_vel[i] = 0.0
+        }
+    }
+}
+
+/// Advance falloff and peak gravity by `dt_ms` milliseconds.
+pub fn sa_tick(mut s: State, dt_ms: f64, fresh_present: bool) {
+    let playing = s.playing && !s.sa_off
+    for i in 0..19u64 {
+        if !fresh_present || !playing {
+            s.sa_target[i] = 0.0
+        }
+        let target = if playing { s.sa_target[i] } else { 0.0 }
+        if s.sa_level[i] < target {
+            s.sa_level[i] = target
+        } else {
+            // Smooth classic analyzer falloff (~22 px/s with no fresh input, ~30 px/s on target release).
+            let rate = if fresh_present { 30.0 } else { 22.0 }
+            s.sa_level[i] = std.f64.max(target, s.sa_level[i] - rate * dt_ms / 1000.0)
+        }
+        s.sa_hold[i] += dt_ms
+        if !playing {
+            s.sa_peak[i] = std.f64.max(s.sa_level[i], s.sa_peak[i] - 36.0 * dt_ms / 1000.0)
+            s.sa_vel[i] = 0.0
+            s.sa_hold[i] = 0.0
+        } else if s.sa_hold[i] > 110.0 {
+            s.sa_vel[i] = std.num.min(s.sa_vel[i] + 260.0 * dt_ms / 1000.0, 60.0)
+            s.sa_peak[i] = std.f64.max(s.sa_level[i], s.sa_peak[i] - s.sa_vel[i] * dt_ms / 1000.0)
+        } else {
+            s.sa_peak[i] = std.f64.max(s.sa_peak[i], s.sa_level[i])
+        }
+    }
+    if !playing {
+        let damp = std.num.clamp(1.0 - dt_ms / 95.0, 0.0, 1.0)
+        for i in 0..75u64 { s.sa_wave[i] *= damp }
+    }
+}
+
+/// Cycle Spectrum -> Oscilloscope -> Off -> Spectrum.
+pub fn sa_apply_cycle(mut s: State) {
+    if s.sa_off {
+        s.sa_off = false
+        s.visual.settings.mode = .Bars
+        s.scope_on = false
+    } else if !(s.visual.settings.mode is .Scope) {
+        s.visual.settings.mode = .Scope
+        s.scope_on = true
+    } else {
+        s.sa_off = true
+    }
+}
+
+/// Advance oscilloscope style (dots 0, line 1, solid 2) and show oscilloscope.
+pub fn sa_apply_osc_style_cycle(mut s: State) {
+    s.sa_osc_style = (s.sa_osc_style + 1u64) % 3u64
+    s.sa_off = false
+    s.visual.settings.mode = .Scope
+    s.scope_on = true
+}
+
+/// One spectrum bar in its own 4x16 canvas (bar at local x=0 width3, 15 rows at local y=15..1).
+/// At most 15 bar rows + 1 peak = 16 rects (32 tris) — far below the 64-rect canvas budget.
+pub fn paint_spec_bar(mut c: ui.canvas.Ctx, s: State, i: u64) {
+    let level = s.sa_level[i]
+    let h: u64 = std.num.clamp(level.round(), 0.0, 15.0).to_u64()
+    for k in 0..15u64 {
+        if k < h {
+            let y = (15u64 - k).to_f32()
+            macamp.vector_fill(mut c, 0.0, y, 3.0, 1.0, macamp.sa_palette_color(16u64 - k))
+        }
+    }
+    let pk = s.sa_peak[i]
+    if pk >= 1.0 && !s.sa_off {
+        let pk_row = std.num.clamp(pk.round(), 1.0, 15.0).to_u64()
+        let py = (15u64 - pk_row).to_f32()
+        macamp.vector_fill(mut c, 0.0, py, 3.0, 1.0, macamp.sa_palette_color(23u64))
+    }
+}
+
+/// Classic Winamp oscilloscope in a 76x16 canvas using c.line strokes (max 75 strokes < 256 budget).
+pub fn paint_classic_osc(mut c: ui.canvas.Ctx, s: State) {
+    if s.sa_off { return }
+    if s.sa_osc_style == 0u64 {
+        // Dots fallback (full 75-dot range split by paint_classic_osc_dots_range in two canvases).
+        macamp.paint_classic_osc_dots_range(mut c, s, 0u64, 32u64)
+    } else if s.sa_osc_style == 2u64 {
+        // Solid: vertical stems from centre line (local y 7.5) to sample amplitude
+        for i in 0..75u64 {
+            let v = macamp.sa_osc_v(s.sa_wave[i])
+            let y = (15u64 - v).to_f32()
+            let st = ui.canvas.StrokeStyle.plain(macamp.sa_palette_color(macamp.sa_osc_color_index(v)))
+            c.line(ui.canvas.Pt.new(i.to_f32() + 0.5, 7.5), ui.canvas.Pt.new(i.to_f32() + 0.5, y), st)
+        }
+    } else {
+        // Line: connected waveform polyline with amplitude-weighted phosphor palette 18..22
+        for i in 0..74u64 {
+            let v0 = macamp.sa_osc_v(s.sa_wave[i])
+            let v1 = macamp.sa_osc_v(s.sa_wave[i + 1u64])
+            let y0 = (15u64 - v0).to_f32()
+            let y1 = (15u64 - v1).to_f32()
+            let st = ui.canvas.StrokeStyle.plain(macamp.sa_palette_color(macamp.sa_osc_color_index(v0)))
+            c.line(ui.canvas.Pt.new(i.to_f32(), y0), ui.canvas.Pt.new((i + 1u64).to_f32(), y1), st)
+        }
+    }
+}
+
+/// Animated Milk/wave preview polyline in 76x16 canvas (< 256 strokes).
+pub fn paint_milk_wave(mut c: ui.canvas.Ctx, s: State) {
+    let col = ui.Color.srgb(0u8, 238u8, 40u8, 1.0)
+    let st = ui.canvas.StrokeStyle.plain(col)
+    for i in 0..75u64 {
+        let a = std.f64.clamp(s.visual_frame.wave[i], -1.0, 1.0)
+        let b = std.f64.clamp(s.visual_frame.wave[i + 1u64], -1.0, 1.0)
+        let y0 = (7.5 - a * 7.0).to_f32()
+        let y1 = (7.5 - b * 7.0).to_f32()
+        c.line(ui.canvas.Pt.new(i.to_f32(), y0), ui.canvas.Pt.new((i + 1u64).to_f32(), y1), st)
+    }
+}
+
+/// One 4px-tall plasma strip (16 columns x 4px rows = 32 rects, budget safe).
+pub fn paint_plasma_strip(mut c: ui.canvas.Ctx, s: State, strip: u64) {
+    let cell_w = 76.0 / 16.0
+    for row_in in 0..2u64 {
+        let y_local = strip * 4u64 + row_in * 2u64
+        for x in 0..16u64 {
+            let idx = std.num.min(127u64, (y_local * 16u64 / 2u64) + x)
+            let v = s.visual_frame.plasma[idx.to_u32()]
+            let g = std.num.clamp((v * 255.0).round(), 0.0, 255.0).to_u64()
+            let b = std.num.clamp(((1.0 - v) * 220.0).round(), 0.0, 255.0).to_u64()
+            macamp.vector_fill(mut c, x.to_f32() * cell_w, row_in.to_f32() * 2.0, cell_w, 2.0, ui.Color.srgb(40u8, g.to_u8(), b.to_u8(), 1.0))
+        }
+    }
+}
+
+
+/// Apply persisted visualization mode (0=Bars, 1=Scope, 2=Off) and oscilloscope style (0..2).
+pub fn sa_set_vis_config(mut s: State, mode: u64, style: u64) {
+    s.sa_osc_style = mode_style_clamp(style)
+    if mode == 1u64 {
+        s.visual.settings.mode = .Scope
+        s.scope_on = true
+        s.sa_off = false
+    } else if mode == 2u64 {
+        s.sa_off = true
+    } else {
+        s.visual.settings.mode = .Bars
+        s.scope_on = false
+        s.sa_off = false
+    }
+}
+
+priv fn mode_style_clamp(style: u64) -> u64 {
+    if style > 2u64 { 0u64 } else { style }
+}
+
+
+/// Crisp 1x1 dots for columns [start, end) drawn at local canvas x = col - start.
+/// At most 38 columns x 1 vector_fill (2 tris) = 76 tris — well below the 128-tri canvas budget.
+pub fn paint_classic_osc_dots_range(mut c: ui.canvas.Ctx, s: State, start: u64, end: u64) {
+    let e = std.num.min(75u64, end)
+    for i in start..e {
+        let v = macamp.sa_osc_v(s.sa_wave[i])
+        let y = (15u64 - v).to_f32()
+        macamp.vector_fill(mut c, (i - start).to_f32(), y, 1.0, 1.0, macamp.sa_palette_color(macamp.sa_osc_color_index(v)))
+    }
+}

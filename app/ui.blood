@@ -891,6 +891,8 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             v.key(ui.KeyIn.Char { ch: 100u32 }, ui.Mods {}, Msg.Dock)
             v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
             v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
+            v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods {}, Msg.VisCycle)
+            v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
             v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
             v.key(ui.KeyIn.Char { ch: 50u32 }, ui.Mods {}, Msg.VisualMode { mode: .Scope })
             v.key(ui.KeyIn.Char { ch: 51u32 }, ui.Mods {}, Msg.VisualMode { mode: .Wave })
