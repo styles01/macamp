@@ -256,8 +256,8 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                 v.spacer("eq_controls_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 4.0 })
                 v.row("eq_controls", ui.Box.fixed(275.0, 12.0)) { mut v =>
                     v.spacer("eq_control_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 12.0 })
-                    macamp.lamp_button(mut v, "eq_bypass", "ON", s.eq_enabled, LampSpec { w: 25.0, h: 12.0, bx: 0.000, by: 0.000, bw: 24.000, bh: 12.000, led_w: 3.0, label_cx: 14.438, label_cy: 5.016, label_w: 14.0, font_pt: 5.8 }, false, Msg.EqEnabled)
-                    macamp.lamp_button(mut v, "eq_auto_btn", "AUTO", s.eq_auto, LampSpec { w: 33.0, h: 12.0, bx: 0.000, by: 0.000, bw: 32.000, bh: 12.000, led_w: 3.0, label_cx: 19.594, label_cy: 5.016, label_w: 22.0, font_pt: 5.8 }, false, Msg.EqAuto)
+                    macamp.lamp_button(mut v, "eq_bypass", "ON", s.eq_enabled, LampSpec { w: 25.0, h: 12.0, bx: 0.000, by: 0.000, bw: 24.000, bh: 12.000, led_w: 3.0, label_cx: 14.563, label_cy: 4.930, label_w: 14.0, font_pt: 5.8 }, false, Msg.EqEnabled)
+                    macamp.lamp_button(mut v, "eq_auto_btn", "AUTO", s.eq_auto, LampSpec { w: 33.0, h: 12.0, bx: 0.000, by: 0.000, bw: 32.000, bh: 12.000, led_w: 3.0, label_cx: 20.094, label_cy: 4.930, label_w: 22.0, font_pt: 5.8 }, false, Msg.EqAuto)
                     v.spacer("eq_control_gap_2", ui.Sizing.Fixed { pt: 145.0 }, ui.Sizing.Fixed { pt: 12.0 })
                     v.button_box("eq_preset", "PRESETS", ui.Sizing.Fixed { pt: 44.0 }, ui.Sizing.Fixed { pt: 12.0 }, preset_btn_style, Msg.PresetMenu { open: !s.preset_menu })
                     v.spacer("eq_control_right", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 12.0 })
@@ -589,7 +589,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
         pad: ui.Insets.all(0.0)
         color: .Some(ui.Color.srgb(0u8, 255u8, 0u8, 1.0))
         hover_color: .Some(ui.Color.srgb(0u8, 255u8, 0u8, 1.0))
-        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Left)
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Left)
         text_trim: .Cap
     })
 

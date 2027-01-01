@@ -532,7 +532,7 @@ pub fn classic_button(mut v: ui.View<Msg>, key: str, label: str, width: f32, hei
         color: .Some(ink)
         hover_color: .Some(ink)
         pressed_color: .Some(ink)
-        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center)
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
         text_trim: .Cap
         opacity: 1.0
     })
@@ -549,7 +549,7 @@ pub fn disabled_button(mut v: ui.View<Msg>, key: str, label: str, width: f32, he
         corners: .Sharp
         pad: ui.Insets.all(0.0)
         color: .Some(dim)
-        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center)
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
         text_trim: .Cap
         opacity: 1.0
     })
