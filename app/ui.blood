@@ -714,7 +714,7 @@ priv fn classic_track_info(s: State, mut v: ui.View<Msg>) {
                 v.on_click(Msg.Eq)
                 v.canvas("eq_state", ui.Size { w: 20.0, h: 12.0 }, |mut c, _t| {
                     macamp.fill(mut c, 1.0, 2.0, 3.0, 3.0, ui.Color.srgb(40u8, 44u8, 48u8, 1.0))
-                    if s.eq_on { macamp.fill(mut c, 1.5, 2.5, 2.0, 2.0, ui.Color.srgb(0u8, 214u8, 0u8, 1.0)) }
+                    if s.eq_on { macamp.fill(mut c, 1.5, 2.5, 2.0, 2.0, ui.Color.srgb(0u8, 255u8, 0u8, 1.0)) }
                 })
             }
             v.spacer("eq_gap", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 12.0 })
@@ -722,7 +722,7 @@ priv fn classic_track_info(s: State, mut v: ui.View<Msg>) {
                 v.on_click(Msg.Pl)
                 v.canvas("pl_state", ui.Size { w: 20.0, h: 12.0 }, |mut c, _t| {
                     macamp.fill(mut c, 1.0, 2.0, 3.0, 3.0, ui.Color.srgb(40u8, 44u8, 48u8, 1.0))
-                    if s.pl_on { macamp.fill(mut c, 1.5, 2.5, 2.0, 2.0, ui.Color.srgb(0u8, 214u8, 0u8, 1.0)) }
+                    if s.pl_on { macamp.fill(mut c, 1.5, 2.5, 2.0, 2.0, ui.Color.srgb(0u8, 255u8, 0u8, 1.0)) }
                 })
             }
         }

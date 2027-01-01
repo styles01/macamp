@@ -418,7 +418,7 @@ priv fn pl_time_button_style(mut v: ui.View<Msg>) -> ui.StyleId {
         border: .Some(ui.Color.srgb(90u8, 90u8, 114u8, 1.0))
         pressed_bg: .Some(ui.Color.srgb(12u8, 24u8, 12u8, 1.0))
         pad: ui.Insets.all(0.0)
-        color: .Some(ui.Color.srgb(0u8, 255u8, 0u8, 1.0))
+        color: .Some(ui.Color.srgb(0u8, 226u8, 0u8, 1.0))
         font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
         text_trim: .Cap
         corners: .Sharp

@@ -146,3 +146,9 @@ test "musical sine signal through real band_levels and scope_waveform drives non
     assert hi > 0.25 && lo < -0.25
     assert hi - lo > 0.6
 }
+
+
+test "EQ auto defaults on like original Winamp so both EQ panel LEDs glow" {
+    let s = State {}
+    assert s.eq_auto
+}

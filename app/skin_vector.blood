@@ -61,7 +61,7 @@ pub fn paint_led_time_state(mut c: ui.canvas.Ctx, s: State, ink: ui.Color, dim: 
 pub fn paint_play_state(mut c: ui.canvas.Ctx, s: State) {
     // Canvas at global (24,26): lamps (24,28) and (24,34); glyph box x30..35 y28..37.
     let lit_green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
-    let dim_green = ui.Color.srgb(17u8, 64u8, 51u8, 1.0)
+    let dim_green = ui.Color.srgb(16u8, 90u8, 0u8, 1.0)
     let lit_red = ui.Color.srgb(255u8, 40u8, 51u8, 1.0)
     let dim_red = ui.Color.srgb(78u8, 15u8, 0u8, 1.0)
     macamp.vector_fill(mut c, 0.0, 2.0, 3.0, 3.0, if s.playing { lit_green } else { dim_green })

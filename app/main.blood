@@ -207,7 +207,7 @@ pub struct State {
     pub drag_base_y: f32 = 100.0
     pub dock_w: f32 = 440.0
     pub dock_h: f32 = 186.0
-    pub eq_auto: bool = false
+    pub eq_auto: bool = true
     pub paused: bool = false
     pub jump_mode: u64 = 0u64
     pub sb_base_off: i64 = 0i64
