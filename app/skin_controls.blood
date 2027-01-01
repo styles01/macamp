@@ -72,64 +72,118 @@ pub fn paint_loop_icon(mut c: ui.canvas.Ctx, repeat_one: bool) {
 }
 
 /// Single-owner native metal button with its own opaque face, procedural LED and live vector label.
-pub fn lamp_button(mut v: ui.View<Msg>, key: str, label: str, w: f32, h: f32, active: bool, lamp_w: f32, lx: f32, ly: f32, label_x: f32, label_w: f32, repeat_one: bool, inset: f32, label_y_off: f32, move msg: Msg) {
+pub struct LampSpec {
+    pub w: f32
+    pub h: f32
+    pub bx: f32
+    pub by: f32
+    pub bw: f32
+    pub bh: f32
+    pub led_w: f32
+    pub label_cx: f32
+    pub label_cy: f32
+    pub label_w: f32
+    pub font_pt: f32
+    pub loop_icon: bool = false
+}
+
+/// Exact Winamp button face bevel + recessed lamp well + optional loop icon.
+/// Profile sampled from canonical Winamp 2.91 capture:
+/// row0 (173,181,198), row1 (239,255,255), interior flat (189,206,214),
+/// rows bh-3 (173,181,198), bh-2 (123,132,148), bh-1 (74,90,107).
+/// 25 rects max -> 50 triangles (well under 128-tri canvas budget).
+pub fn paint_winamp_bevel_face(mut c: ui.canvas.Ctx, spec: LampSpec, active: bool, repeat_one: bool) {
+    let ox = spec.bx
+    let oy = spec.by
+    let bw = spec.bw
+    let bh = spec.bh
+    let outer = ui.Color.srgb(173u8, 181u8, 198u8, 1.0)
+    let hi = ui.Color.srgb(239u8, 255u8, 255u8, 1.0)
+    let face = ui.Color.srgb(189u8, 206u8, 214u8, 1.0)
+    let shad = ui.Color.srgb(123u8, 132u8, 148u8, 1.0)
+    let dark = ui.Color.srgb(74u8, 90u8, 107u8, 1.0)
+    let sock_hi = ui.Color.srgb(213u8, 222u8, 242u8, 1.0)
+
+    macamp.vector_fill(mut c, ox, oy, bw, bh, outer)
+    macamp.vector_fill(mut c, ox + 1.0, oy + 1.0, bw - 2.0, 1.0, hi)
+    macamp.vector_fill(mut c, ox + 1.0, oy + 2.0, 1.0, bh - 4.0, hi)
+    macamp.vector_fill(mut c, ox + 2.0, oy + 2.0, bw - 5.0, bh - 5.0, face)
+    macamp.vector_fill(mut c, ox + 1.0, oy + bh - 3.0, bw - 2.0, 1.0, outer)
+    macamp.vector_fill(mut c, ox + 1.0, oy + bh - 2.0, bw - 2.0, 1.0, shad)
+    macamp.vector_fill(mut c, ox + bw - 3.0, oy + 1.0, 1.0, bh - 2.0, outer)
+    macamp.vector_fill(mut c, ox + bw - 2.0, oy + 1.0, 1.0, bh - 2.0, shad)
+    macamp.vector_fill(mut c, ox + bw - 1.0, oy, 1.0, bh, dark)
+    macamp.vector_fill(mut c, ox, oy + bh - 1.0, bw, 1.0, dark)
+
+    // Lamp well: dark top & left, inner highlight bottom & right; 2-row LED block.
+    let wx = ox + 4.0
+    let wy = oy + 3.0
+    let ww = spec.led_w + 2.0
+    macamp.vector_fill(mut c, wx, wy, ww, 1.0, dark)
+    macamp.vector_fill(mut c, wx, wy + 1.0, 1.0, 3.0, dark)
+    macamp.vector_fill(mut c, wx + ww - 1.0, wy + 1.0, 1.0, 3.0, sock_hi)
+    macamp.vector_fill(mut c, wx + 1.0, wy + 3.0, ww - 1.0, 1.0, sock_hi)
+    let led_col = if active { ui.Color.srgb(0u8, 214u8, 0u8, 1.0) } else { ui.Color.srgb(16u8, 90u8, 0u8, 1.0) }
+    macamp.vector_fill(mut c, wx + 1.0, wy + 1.0, spec.led_w, 2.0, led_col)
+
+    if spec.loop_icon {
+        // Original Repeat loop icon runs (pixel-sampled from canonical SHUFFLE/REPEAT capture).
+        macamp.vector_fill(mut c, ox + 13.0, oy + 4.0, 6.0, 1.0, dark)
+        macamp.vector_fill(mut c, ox + 19.0, oy + 5.0, 1.0, 1.0, dark)
+        macamp.vector_fill(mut c, ox + 11.0, oy + 6.0, 3.0, 1.0, dark)
+        macamp.vector_fill(mut c, ox + 19.0, oy + 6.0, 1.0, 1.0, dark)
+        macamp.vector_fill(mut c, ox + 11.0, oy + 7.0, 2.0, 1.0, dark)
+        macamp.vector_fill(mut c, ox + 19.0, oy + 7.0, 1.0, 1.0, dark)
+        macamp.vector_fill(mut c, ox + 11.0, oy + 8.0, 1.0, 1.0, dark)
+        macamp.vector_fill(mut c, ox + 13.0, oy + 8.0, 6.0, 1.0, dark)
+        if repeat_one {
+            // Small "1" indicator inside the loop's open centre.
+            macamp.vector_fill(mut c, ox + 16.0, oy + 5.0, 1.0, 3.0, dark)
+            macamp.vector_fill(mut c, ox + 15.0, oy + 7.0, 3.0, 1.0, dark)
+        }
+    }
+}
+
+/// Pixel-aligned Winamp lamp button: one exact canvas draws bevel + lamp + loop;
+/// a non-blocking vector text layer centres the label; an invisible button_box
+/// carries .Control hit-testing and click routing at the outer box bounds.
+pub fn lamp_button(mut v: ui.View<Msg>, key: str, label: str, active: bool, spec: LampSpec, repeat_one: bool, move msg: Msg) {
     let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
-    let outer_bg = if inset > 0.0 { ui.Color.srgb(173u8, 181u8, 198u8, 1.0) } else { clear }
-    let outer_style = v.style(ui.Style { bg: .Some(outer_bg), pad: ui.Insets.all(0.0), blocks_input: false })
-    let face_style = v.style(ui.Style {
-        bg: .Some(ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
-        gradient: .Some(ui.Gradient { from: ui.Color.srgb(232u8, 240u8, 245u8, 1.0), to: ui.Color.srgb(166u8, 179u8, 191u8, 1.0), vertical: true })
-        border_w: 1.0
-        border: .Some(ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
-        hover_bg: .Some(ui.Color.srgb(214u8, 225u8, 232u8, 1.0))
-        pressed_bg: .Some(ui.Color.srgb(145u8, 160u8, 175u8, 1.0))
-        hover_border: .Some(ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
-        pressed_border: .Some(ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
+    let outer_style = v.style(ui.Style { bg: .Some(clear), pad: ui.Insets.all(0.0), blocks_input: false })
+    let label_layer_style = v.style(ui.Style { overlay: true, blocks_input: false, anchor_x: 0.0, anchor_y: 0.0 })
+    let hit_style = v.style(ui.Style {
+        bg: .Some(clear)
+        border_w: 0.0
+        border: .Some(clear)
+        hover_bg: .Some(clear)
+        pressed_bg: .Some(clear)
+        hover_border: .Some(clear)
+        pressed_border: .Some(clear)
         corners: .Sharp
         pad: ui.Insets.all(0.0)
     })
-    let over_style = v.style(ui.Style { overlay: true, blocks_input: false, anchor_x: 0.0, anchor_y: 0.0 })
-    let iw = w - inset * 2.0 + if inset > 0.0 { 1.0 } else { 0.0 }
-    let ih = h - inset * 2.0
-    v.stack(key, ui.Box.fixed(w, h).with_style(outer_style)) { mut v =>
-        v.row("${key}_face_pos", ui.Box.fixed(w, h)) { mut v =>
-            v.spacer("${key}_fx", ui.Sizing.Fixed { pt: inset }, ui.Sizing.Fixed { pt: h })
-            v.col("${key}_fcol", ui.Box.fixed(iw, h)) { mut v =>
-                v.spacer("${key}_fy", ui.Sizing.Fixed { pt: inset }, ui.Sizing.Fixed { pt: inset })
-                v.button_box("${key}_face", "", ui.Sizing.Fixed { pt: iw }, ui.Sizing.Fixed { pt: ih }, face_style, move msg)
-            }
-        }
-        v.row("${key}_over", ui.Box.fixed(w, h).with_style(over_style)) { mut v =>
-            v.spacer("${key}_lx", ui.Sizing.Fixed { pt: lx }, ui.Sizing.Fixed { pt: h })
-            v.col("${key}_lamp_col", ui.Box.fixed(lamp_w, h)) { mut v =>
-                v.spacer("${key}_ly", ui.Sizing.Fixed { pt: lamp_w }, ui.Sizing.Fixed { pt: ly })
-                v.canvas("${key}_lamp", ui.Size { w: lamp_w, h: 4.0 }, |mut c, _t| {
-                    if lamp_w > 4.5 { macamp.paint_lamp5(mut c, active) } else { macamp.paint_lamp4(mut c, active) }
-                })
-            }
-            let after_lamp = lx + lamp_w
-            let before_label = std.f32.max(label_x - after_lamp, 0.0)
-            v.spacer("${key}_label_gap", ui.Sizing.Fixed { pt: before_label }, ui.Sizing.Fixed { pt: h })
-            if label_w > 0.0 {
-                let label_style = v.style(ui.Style {
-                    color: .Some(ui.Color.srgb(47u8, 55u8, 77u8, 1.0))
-                    font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
-                    text_trim: .Cap
-                    pad: ui.Insets.all(0.0)
-                })
-                v.col("${key}_label_col", ui.Box.fixed(label_w, h)) { mut v =>
-                    v.spacer("${key}_label_y", ui.Sizing.Fixed { pt: label_w }, ui.Sizing.Fixed { pt: label_y_off })
-                    v.text_box("${key}_label", label, ui.Sizing.Fixed { pt: label_w }, ui.Sizing.Fixed { pt: 8.0 }, label_style)
-                }
-            } else {
-                v.col("${key}_loop_col", ui.Box.fixed(15.0, h)) { mut v =>
-                    v.spacer("${key}_loop_y", ui.Sizing.Fixed { pt: 15.0 }, ui.Sizing.Fixed { pt: ly })
-                    v.canvas("${key}_loop", ui.Size { w: 15.0, h: 8.0 }, |mut c, _t| {
-                        macamp.paint_loop_icon(mut c, repeat_one)
-                    })
+    v.stack(key, ui.Box.fixed(spec.w, spec.h).with_style(outer_style)) { mut v =>
+        v.canvas("${key}_bevel", ui.Size { w: spec.w, h: spec.h }, |mut c, _t| {
+            macamp.paint_winamp_bevel_face(mut c, spec, active, repeat_one)
+        })
+        if label != "" {
+            let label_style = v.style(ui.Style {
+                color: .Some(ui.Color.srgb(47u8, 55u8, 77u8, 1.0))
+                font: ui.Font.aligned(spec.font_pt, ui.FACE_REGULAR, .Center)
+                text_trim: .Cap
+                pad: ui.Insets.all(0.0)
+            })
+            let top_pad = std.f32.max(spec.label_cy - spec.font_pt * 0.62, 0.0)
+            let left_pad = std.f32.max(spec.label_cx - spec.label_w * 0.5, 0.0)
+            v.col("${key}_label_layer", ui.Box.fixed(spec.w, spec.h).with_style(label_layer_style)) { mut v =>
+                v.spacer("${key}_label_y", ui.Sizing.Fixed { pt: spec.w }, ui.Sizing.Fixed { pt: top_pad })
+                v.row("${key}_label_row", ui.Box.fixed(spec.w, 8.0)) { mut v =>
+                    v.spacer("${key}_label_x", ui.Sizing.Fixed { pt: left_pad }, ui.Sizing.Fixed { pt: 8.0 })
+                    v.text_box("${key}_label", label, ui.Sizing.Fixed { pt: spec.label_w }, ui.Sizing.Fixed { pt: 8.0 }, label_style)
                 }
             }
         }
+        v.button_box("${key}_hit", "", ui.Sizing.Fixed { pt: spec.w }, ui.Sizing.Fixed { pt: spec.h }, hit_style, move msg)
     }
 }
 
@@ -377,11 +431,13 @@ pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
         v.spacer("slider_gap_2", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 13.0 })
         v.col("eq_control", ui.Box.fixed(23.0, 13.0)) { mut v =>
             v.spacer("eq_top_pad", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 1.0 })
-            macamp.lamp_button(mut v, "eq", "EQ", 23.0, 12.0, s.eq_on, 4.0, 4.0, 3.0, 6.5, 12.0, false, 0.0, 1.4, Msg.Eq)
+            // Outer box (219,58,23,12) -> visible bevel (0,0,22,11) at global (219,58..68); target ink (232.5,63.0).
+            macamp.lamp_button(mut v, "eq", "EQ", s.eq_on, LampSpec { w: 23.0, h: 12.0, bx: 0.000, by: 0.000, bw: 22.000, bh: 11.000, led_w: 2.0, label_cx: 14.062, label_cy: 4.710, label_w: 14.0, font_pt: 6.0 }, false, Msg.Eq)
         }
         v.col("pl_control", ui.Box.fixed(23.0, 13.0)) { mut v =>
             v.spacer("pl_top_pad", ui.Sizing.Fixed { pt: 23.0 }, ui.Sizing.Fixed { pt: 1.0 })
-            macamp.lamp_button(mut v, "pl", "PL", 23.0, 12.0, s.pl_on, 4.0, 4.0, 3.0, 6.3, 12.0, false, 0.0, 1.4, Msg.Pl)
+            // Outer box (242,58,23,12) -> visible bevel at global (242,58..68); target ink (255.0,63.0).
+            macamp.lamp_button(mut v, "pl", "PL", s.pl_on, LampSpec { w: 23.0, h: 12.0, bx: 0.000, by: 0.000, bw: 22.000, bh: 11.000, led_w: 2.0, label_cx: 12.594, label_cy: 4.866, label_w: 14.0, font_pt: 6.0 }, false, Msg.Pl)
         }
         v.spacer("slider_right", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 13.0 })
     }
@@ -425,11 +481,13 @@ pub fn draw_transport_hits(s: State, mut v: ui.View<Msg>) {
         v.spacer("transport_gap_shuf", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 28.0 })
         v.col("shuf_control", ui.Box.fixed(46.0, 28.0)) { mut v =>
             v.spacer("shuf_top_pad", ui.Sizing.Fixed { pt: 46.0 }, ui.Sizing.Fixed { pt: 1.0 })
-            macamp.lamp_button(mut v, "shuf", "SHUFFLE", 46.0, 15.0, s.shuffle, 5.0, 5.0, 4.0, 9.8, 32.0, false, 1.0, 3.4, Msg.Shuffle)
+            // Outer box (164,89,46,15) -> visible bevel offset (1,1) size 45x13 at global (165,90..102); target ink center (190.0,96.0).
+            macamp.lamp_button(mut v, "shuf", "SHUFFLE", s.shuffle, LampSpec { w: 46.0, h: 15.0, bx: 1.000, by: 1.000, bw: 45.000, bh: 13.000, led_w: 3.0, label_cx: 26.406, label_cy: 7.167, label_w: 34.0, font_pt: 6.0 }, false, Msg.Shuffle)
         }
         v.col("rep_control", ui.Box.fixed(28.0, 28.0)) { mut v =>
             v.spacer("rep_top_pad", ui.Sizing.Fixed { pt: 28.0 }, ui.Sizing.Fixed { pt: 1.0 })
-            macamp.lamp_button(mut v, "rep", "", 28.0, 15.0, s.repeat, 5.0, 5.0, 4.0, 12.0, 0.0, s.repeat_one, 1.0, 0.0, Msg.Repeat)
+            // Outer box (210,89,28,15) -> visible bevel offset (1,1) size 27x13 at global (211,90..102); loop runs exact.
+            macamp.lamp_button(mut v, "rep", "", s.repeat, LampSpec { w: 28.0, h: 15.0, bx: 1.0, by: 1.0, bw: 27.0, bh: 13.0, led_w: 3.0, label_cx: 0.0, label_cy: 0.0, label_w: 0.0, font_pt: 5.5, loop_icon: true }, s.repeat_one, Msg.Repeat)
         }
         v.spacer("transport_gap_bolt", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 28.0 })
         macamp.hit_button(mut v, "bolt", 22.0, 22.0, Msg.Scope)
