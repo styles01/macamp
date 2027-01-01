@@ -60,7 +60,7 @@ pub fn paint_led_time_state(mut c: ui.canvas.Ctx, s: State, ink: ui.Color, dim: 
 /// Green play triangle plus red working lamp in the 12x13 slot at x=24..36 y=26..39.
 pub fn paint_play_state(mut c: ui.canvas.Ctx, s: State) {
     // Canvas at global (24,26): lamps (24,28) and (24,34); glyph box x30..35 y28..37.
-    let lit_green = ui.Color.srgb(0u8, 232u8, 0u8, 1.0)
+    let lit_green = ui.Color.srgb(0u8, 255u8, 0u8, 1.0)
     let dim_green = ui.Color.srgb(17u8, 64u8, 51u8, 1.0)
     let lit_red = ui.Color.srgb(255u8, 40u8, 51u8, 1.0)
     let dim_red = ui.Color.srgb(78u8, 15u8, 0u8, 1.0)
@@ -194,7 +194,7 @@ pub fn paint_toggle_led(mut c: ui.canvas.Ctx, w: f32, h: f32, active: bool) {
     if active { macamp.vector_fill(mut c, 1.0, 1.0, w - 2.0, h - 2.0, ui.Color.srgb(24u8, 96u8, 24u8, 0.28)) }
     let socket = ui.Color.srgb(8u8, 8u8, 14u8, 1.0)
     let rim = ui.Color.srgb(52u8, 62u8, 78u8, 1.0)
-    let ink = if active { ui.Color.srgb(0u8, 214u8, 0u8, 1.0) }
+    let ink = if active { ui.Color.srgb(0u8, 255u8, 0u8, 1.0) }
         else { ui.Color.srgb(74u8, 90u8, 107u8, 1.0) }
     macamp.vector_fill(mut c, 4.0, 4.0, 5.0, 5.0, rim)
     macamp.vector_fill(mut c, 5.0, 5.0, 3.0, 3.0, socket)

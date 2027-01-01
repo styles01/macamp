@@ -179,7 +179,7 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
         color: .Some(green)
         hover_color: .Some(green)
         pressed_color: .Some(green)
-        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Left)
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Left)
         text_trim: .Cap
     })
     let db_style = v.style(ui.Style {
@@ -256,8 +256,8 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                 v.spacer("eq_controls_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 4.0 })
                 v.row("eq_controls", ui.Box.fixed(275.0, 12.0)) { mut v =>
                     v.spacer("eq_control_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 12.0 })
-                    macamp.lamp_button(mut v, "eq_bypass", "ON", s.eq_enabled, LampSpec { w: 25.0, h: 12.0, bx: 0.000, by: 0.000, bw: 24.000, bh: 12.000, led_w: 3.0, label_cx: 14.625, label_cy: 5.102, label_w: 14.0, font_pt: 6.0 }, false, Msg.EqEnabled)
-                    macamp.lamp_button(mut v, "eq_auto_btn", "AUTO", s.eq_auto, LampSpec { w: 33.0, h: 12.0, bx: 0.000, by: 0.000, bw: 32.000, bh: 12.000, led_w: 3.0, label_cx: 19.469, label_cy: 5.102, label_w: 22.0, font_pt: 6.0 }, false, Msg.EqAuto)
+                    macamp.lamp_button(mut v, "eq_bypass", "ON", s.eq_enabled, LampSpec { w: 25.0, h: 12.0, bx: 0.000, by: 0.000, bw: 24.000, bh: 12.000, led_w: 3.0, label_cx: 14.438, label_cy: 5.016, label_w: 14.0, font_pt: 5.8 }, false, Msg.EqEnabled)
+                    macamp.lamp_button(mut v, "eq_auto_btn", "AUTO", s.eq_auto, LampSpec { w: 33.0, h: 12.0, bx: 0.000, by: 0.000, bw: 32.000, bh: 12.000, led_w: 3.0, label_cx: 19.594, label_cy: 5.016, label_w: 22.0, font_pt: 5.8 }, false, Msg.EqAuto)
                     v.spacer("eq_control_gap_2", ui.Sizing.Fixed { pt: 145.0 }, ui.Sizing.Fixed { pt: 12.0 })
                     v.button_box("eq_preset", "PRESETS", ui.Sizing.Fixed { pt: 44.0 }, ui.Sizing.Fixed { pt: 12.0 }, preset_btn_style, Msg.PresetMenu { open: !s.preset_menu })
                     v.spacer("eq_control_right", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 12.0 })
@@ -418,8 +418,8 @@ priv fn pl_time_button_style(mut v: ui.View<Msg>) -> ui.StyleId {
         border: .Some(ui.Color.srgb(90u8, 90u8, 114u8, 1.0))
         pressed_bg: .Some(ui.Color.srgb(12u8, 24u8, 12u8, 1.0))
         pad: ui.Insets.all(0.0)
-        color: .Some(ui.Color.srgb(0u8, 226u8, 0u8, 1.0))
-        font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center)
+        color: .Some(ui.Color.srgb(0u8, 255u8, 0u8, 1.0))
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
         text_trim: .Cap
         corners: .Sharp
     })
@@ -813,7 +813,7 @@ pub fn path_panel(s: State, mut v: ui.View<Msg>) {
         .with_pressed_bg(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
         .with_hover_border(white).with_pressed_border(rim)
         .with_hover_color(white).with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
-        .with_font(ui.Font.sized(8.0, ui.FACE_REGULAR)))
+        .with_font(ui.Font.sized(8.0, ui.FACE_BOLD)))
     let open_button = v.style(ui.Style.plain()
         .with_bg(ui.Color.srgb(0u8, 180u8, 0u8, 1.0)).with_border(1.0, white)
         .with_hover_bg(ui.Color.srgb(0u8, 220u8, 0u8, 1.0))
@@ -822,14 +822,14 @@ pub fn path_panel(s: State, mut v: ui.View<Msg>) {
         .with_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
         .with_hover_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
         .with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
-        .with_font(ui.Font.sized(8.0, ui.FACE_REGULAR)))
+        .with_font(ui.Font.sized(8.0, ui.FACE_BOLD)))
     let disabled_button = v.style(ui.Style {
         bg: .Some(chrome)
         border_w: 1.0
         border: .Some(rim)
         pad: ui.Insets.all(1.0)
         color: .Some(white)
-        font: ui.Font.aligned(8.0, ui.FACE_REGULAR, .Center)
+        font: ui.Font.aligned(8.0, ui.FACE_BOLD, .Center)
         opacity: 0.7
     })
     let field_style = v.style(ui.Style {
@@ -905,7 +905,7 @@ pub fn help_panel(s: State, mut v: ui.View<Msg>) {
     let label = v.style(ui.Style.plain()
         .with_color(white).with_font(ui.Font.sized(7.0, ui.FACE_REGULAR)))
     let title = v.style(ui.Style.plain()
-        .with_color(green).with_font(ui.Font.sized(8.0, ui.FACE_REGULAR)))
+        .with_color(green).with_font(ui.Font.sized(8.0, ui.FACE_BOLD)))
     let muted = v.style(ui.Style.plain()
         .with_color(gray).with_font(ui.Font.sized(7.0, ui.FACE_REGULAR)))
     let disabled_style = v.style(ui.Style.plain())
@@ -1001,7 +1001,7 @@ pub fn error_panel(s: State, mut v: ui.View<Msg>) {
         .with_pressed_bg(ui.Color.srgb(0u8, 120u8, 80u8, 1.0))
         .with_hover_border(white).with_pressed_border(rim)
         .with_hover_color(white).with_pressed_color(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
-        .with_font(ui.Font.sized(8.0, ui.FACE_REGULAR)))
+        .with_font(ui.Font.sized(8.0, ui.FACE_BOLD)))
     v.col("error_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.DismissError)
         v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
