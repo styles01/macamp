@@ -102,16 +102,32 @@ pub fn band_magnitudes(samples: [f32], rate: u64, offset: u64) -> [f64; 20] {
         let lo = edges[b]
         let hi = edges[b + 1u64]
         let best: f64 = 0.0
+        let found = false
         let k: u64 = 1u64
         while k <= half {
             let hz = k.to_f64() * bin_hz
             if hz >= lo && hz <= hi {
                 let power = re[k] * re[k] + im[k] * im[k]
                 best = std.f64.max(best, power)
+                found = true
             }
             k += 1u64
         }
-        out[b] = best.sqrt() / (WINDOW.to_f64() * 0.25)
+        if found {
+            out[b] = best.sqrt() / (WINDOW.to_f64() * 0.25)
+        } else {
+            // Narrow low bands narrower than the FFT bin spacing (e.g. 54..73 Hz sitting between
+            // the 43 Hz and 86 Hz bins at 44.1 kHz / 1024-pt FFT) otherwise stay zero forever.
+            // Bridge the two FFT bins bracketing the band centre so the bar responds to bass.
+            let fc = (lo * hi).sqrt()
+            let k0 = std.num.clamp((fc / bin_hz).floor().to_u64(), 1u64, half - 1u64)
+            let k1 = std.num.min(half, k0 + 1u64)
+            let p0 = re[k0] * re[k0] + im[k0] * im[k0]
+            let p1 = re[k1] * re[k1] + im[k1] * im[k1]
+            let m0 = p0.sqrt() / (WINDOW.to_f64() * 0.25)
+            let m1 = p1.sqrt() / (WINDOW.to_f64() * 0.25)
+            out[b] = (m0 + m1) * 0.5
+        }
     }
     out
 }

@@ -109,12 +109,13 @@ test "decay without fresh levels uses only elapsed time beyond the hold" {
     assert (later[0] - 8.0).abs() < 0.000_001
 }
 
-test "empty bands do not fall back to an out-of-band FFT bin" {
-    let bin_hz = RATE.to_f64() / WINDOW.to_f64()
-    let v = spec_tone(2048u64, bin_hz, 1.0)
+test "narrow low band 1 bridges bracketing FFT bins instead of staying permanently zero" {
+    // Band 1 spans 54..72.8 Hz, between the 43.07 Hz and 86.13 Hz FFT bins at 44.1 kHz / 1024.
+    // A tone in that band must drive bar 1 rather than leaving a dead gap next to bar 0.
+    let v = spec_tone(2048u64, 63.0, 1.0)
     let m = band_magnitudes(v, RATE, 0u64)
-    assert m[0] > 0.9
-    assert m[1] == 0.0
+    assert m[0] > 0.2
+    assert m[1] > 0.1
 }
 
 test "fresh levels lift the peak and reset the hold" {
@@ -156,4 +157,16 @@ test "scope waveform has a stable point count and bounded samples" {
     let empty: Vec<f32> = []
     let blank = scope_waveform(empty, 0u64)
     for x in blank { assert x == 0.0 }
+}
+
+
+test "second bar band 1 (54-73 Hz, between FFT bins) lights on 63 Hz bass instead of staying dead" {
+    let v = spec_tone(4096u64, 63.0, 0.8)
+    let m = band_magnitudes(v, RATE, 0u64)
+    let b = band_levels(v, RATE, 0u64)
+    assert m[1] > 0.01
+    assert b[1] > 5.0
+    // Silence still gives zero on band 1.
+    let z = band_levels(spec_silence(4096u64), RATE, 0u64)
+    assert z[1] == 0.0
 }
