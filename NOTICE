@@ -1,0 +1,59 @@
+NOTICE — Attribution and Third-Party Notices
+===========================================
+
+Original Winamp / Nullsoft credit
+---------------------------------
+Winamp and the original Winamp 2.x interface, visual design, spectrum and
+oscilloscope concepts, `VISCOLOR` colour palette and original `draw_sa.cpp` /
+`draw.cpp` reference implementation are the work of Nullsoft and Winamp's creators.
+
+MacAMP is an unofficial, independent tribute written for macOS. It studies and
+re-implements classic Winamp layout geometry, colour palettes and spectrum /
+oscilloscope drawing behaviour, and owes its look and feel to the original
+Winamp and Nullsoft design.
+
+"Winamp" is a trademark of its respective owners (Winamp / Nullsoft / Llama Group).
+This project is not affiliated with, sponsored by or endorsed by Winamp, Nullsoft
+or Llama Group.
+
+The MIT licence in `LICENSE` applies to original MacAMP code only. It does not
+apply to Winamp trademarks or to original Nullsoft / Winamp artwork, skin archives
+or extracted reference bitmaps.
+
+Reference material exclusion (`references/`)
+--------------------------------------------
+Files under `references/` (including `base-2.91.wsz`, `template.wsz`, extracted
+`*.BMP` skin sprites, PNG conversions and reference screenshots) are original
+Winamp / Nullsoft skin and screenshot material retained strictly for development
+measurement, visual comparison and QA reference. They are not part of the MIT
+licence grant. Any public redistribution should respect the original rights of
+their owners.
+
+Third-party package notice: `sound/` (adapted from `awesamarth/bloodify`)
+-----------------------------------------------------------------------
+MacAMP's `sound/` package (local file decoding, speaker output, equalizer and tag
+helpers) was adapted from the `sound` package of `awesamarth/bloodify`
+(https://github.com/awesamarth/bloodify), which is distributed under the MIT
+licence. Its copyright and permission notice are reproduced below as required:
+
+MIT License
+
+Copyright (c) 2026 Awesamarth
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
