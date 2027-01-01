@@ -1,14 +1,66 @@
+<div align="center">
+
+<img src="assets/icon/macamp-icon-1024.png" width="96" alt="MacAMP icon">
+
 # MacAMP
 
-A native macOS tribute to classic **Winamp 2.x**, written in **[Blood](https://blood-lang.org)** (`0.0.25`).
+**The 1997 Winamp 2.x desktop player, rebuilt natively for macOS.** Brushed-metal chrome, a phosphor spectrum analyzer and oscilloscope, a 10-band equalizer and a compact playlist — written in [Blood](https://blood-lang.org).
 
-MacAMP brings back the 1997 brushed-metal desktop player: a black LCD with a green 7-segment clock, a classic 19-bar spectrum analyzer with grey gravity peaks, a phosphor oscilloscope, a 10-band graphic equalizer, and a compact playlist window — drawn with vector chrome, vector glyphs and procedural canvases rather than bitmap skins.
+[![Release](https://img.shields.io/badge/release-v0.1%20preview-0078D7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/styles01/macamp/releases/tag/v0.1)
+[![macOS](https://img.shields.io/badge/macOS-15.0%2B%20Sequoia-000000?style=for-the-badge&logo=apple&logoColor=white)](https://www.apple.com/macos/)
+[![Universal](https://img.shields.io/badge/universal-arm64%20%2B%20x86__64-555555?style=for-the-badge&logo=apple&logoColor=white)](#requirements)
+[![Blood](https://img.shields.io/badge/Blood-0.0.25-9B1B30?style=for-the-badge)](https://blood-lang.org)
+[![Tests](https://img.shields.io/badge/tests-109%20passing-2EA043?style=for-the-badge)](#tests-and-development)
+[![Audio](https://img.shields.io/badge/audio-macOS%20AudioToolbox-FF9500?style=for-the-badge&logo=apple&logoColor=black)](#features)
 
-![MacAMP main window, equalizer and playlist](docs/screenshots/hero.png)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-yellow?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white)](https://buymeacoffee.com/aitamedia)
+[![Follow on X](https://img.shields.io/badge/Follow%20%40jaita%20on%20X-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/jaita)
 
-> **Status:** Early release (`0.1.0`), under active development. Core local audio decoding, EQ DSP, spectrum bars, oscilloscope and playlist mechanics are implemented and tested. Several secondary features are incomplete or still have known bugs — please read **[Known limitations](#known-limitations)** before using or reporting issues. A full independent code/feature review is saved in [`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md).
+[Release](#release-status) · [Download](#download) · [Screenshots](#screenshots) · [Features](#features) · [Requirements](#requirements) · [Build and run](#build-and-run) · [Controls](#controls) · [Configuration](#configuration) · [Known limitations](#known-limitations)
+
+</div>
+
+> [!IMPORTANT]
+> **`v0.1` is an early pre-release** for macOS **15.0 (Sequoia) or later** on Apple Silicon and Intel. The `.app` bundle is ad-hoc signed and not Apple-notarized, so on first launch use **Right-click → Open** (or `xattr -dr com.apple.quarantine MacAMP.app`). Shortcuts `Cmd+W` and `Shift+O` are known-broken on macOS in v0.1 — use `O`/`1`/`2` for visualizers, `Ctrl+W` for Windowshade and **`Cmd+Q` to quit**. Read [Known limitations](#known-limitations) before reporting issues.
+
+
+---
+
+## Release status
+
+- **Published:** `v0.1` pre-release on [GitHub Releases](https://github.com/styles01/macamp/releases/tag/v0.1) — universal `.app` zip (`arm64` + `x86_64`) and SHA-256 checksum file.
+- **Platform:** macOS 15.0 (Sequoia) or later on Apple Silicon and Intel; ad-hoc signed (`codesign --verify --deep --strict` passes).
+- **Tested:** 109/109 `blood test` tests passing; pre-release suite also verified uncached and under AddressSanitizer (`--asan`); clean release `.app` smoke-launched with all three windows.
+- **Default visualizer:** classic Spectrum analyzer (`vismode=0`); press `O` or `2` (or click the LCD visualizer) for Oscilloscope.
+- **Release fixes over the review baseline:** Jump-to-Time `u64` overflow crash guarded with regression test; clean bundle shipping only runtime assets (`main.svg`, `eq.svg`, icon, binary); `LSMinimumSystemVersion` set to `15.0`.
+
+---
+
+## Download
+
+Grab the latest build from **[MacAMP v0.1 — Initial macOS Preview](https://github.com/styles01/macamp/releases/tag/v0.1)** (tagged `v0.1`):
+
+- **[MacAMP-0.1-macOS-universal.zip](https://github.com/styles01/macamp/releases/download/v0.1/MacAMP-0.1-macOS-universal.zip)** — the `.app` bundle (`arm64` + `x86_64`)
+- **[MacAMP-0.1-macOS-universal.zip.sha256](https://github.com/styles01/macamp/releases/download/v0.1/MacAMP-0.1-macOS-universal.zip.sha256)** — SHA-256 checksum
+
+```sh
+# 1. Verify download integrity (run in the folder with both files)
+shasum -a 256 -c MacAMP-0.1-macOS-universal.zip.sha256
+
+# 2. Unzip and clear Gatekeeper quarantine for this ad-hoc-signed build
+ditto -x -k MacAMP-0.1-macOS-universal.zip .
+xattr -dr com.apple.quarantine MacAMP.app
+open MacAMP.app
+```
+
+If the repository is still private when you read this, the release links require access to `styles01/macamp`; anyone without access can build locally from source using [Build and run](#build-and-run) below.
+
+
+---
 
 ## Screenshots
+
+![MacAMP main window, equalizer and playlist](docs/screenshots/hero.png)
 
 | Main player — Spectrum analyzer | Main player — Oscilloscope |
 | --- | --- |
@@ -17,6 +69,9 @@ MacAMP brings back the 1997 brushed-metal desktop player: a black LCD with a gre
 | 10-band Graphic Equalizer | Playlist window |
 | --- | --- |
 | ![MacAMP 10-band equalizer window](docs/screenshots/equalizer.png) | ![MacAMP playlist window](docs/screenshots/playlist.png) |
+
+
+---
 
 ## Features
 
@@ -29,6 +84,9 @@ MacAMP brings back the 1997 brushed-metal desktop player: a black LCD with a gre
 - **Playlist:** multi-file add, remove, selection (click, Shift-range, Select All, Invert), Sort, Reverse, Randomize, `LIST OPTS` menu, `.m3u` save and `.m3u` / `.m3u8` / `.pls` import, mini transport buttons and time readout.
 - **Settings persistence:** volume, window toggles, visualizer mode and oscilloscope style saved to `~/Library/Application Support/MacAMP/config.txt` on normal quit/close.
 
+
+---
+
 ## Requirements
 
 - **macOS 15.0 (Sequoia) or later** on Apple Silicon or Intel. The bundle build produces a universal `arm64` + `x86_64` executable (Blood `0.0.25` binaries carry a macOS 15.0 deployment target).
@@ -39,6 +97,9 @@ MacAMP brings back the 1997 brushed-metal desktop player: a black LCD with a gre
   ```
   All `ui`, `ui.app`, `ui.desktop` and `svg` dependencies ship with the Blood toolchain; `sound` and `plugins` are workspace members inside this repository.
 - **`ffmpeg`** on your `PATH` if you want to run `blood test` (the `sound` tests use `ffmpeg` to synthesize audio fixtures — e.g. `brew install ffmpeg`).
+
+
+---
 
 ## Build and run
 
@@ -83,6 +144,9 @@ Flags and arguments accepted at startup:
 xattr -dr com.apple.quarantine MacAMP.app
 ```
 
+
+---
+
 ## Controls
 
 Most hotkeys below are bound on the **Main window** (click the main window first to give it focus). Clicking/dragging buttons and sliders always works on whichever window you are using.
@@ -123,6 +187,9 @@ Most hotkeys below are bound on the **Main window** (click the main window first
 
 Native dialogs (opened from Playlist `ADD`, `MISC` menu save, Eject, or playlist open shortcuts) support standard macOS Cancel. Multi-select is enabled in the Add audio files picker.
 
+
+---
+
 ## Configuration
 
 Settings are stored as `key=value` lines in `~/Library/Application Support/MacAMP/config.txt` and written on normal Quit or window Close.
@@ -144,6 +211,9 @@ Settings are stored as `key=value` lines in `~/Library/Application Support/MacAM
 | `oscstyle` | Oscilloscope style | `0` Dots, `1` Line, `2` Solid |
 
 To select Oscilloscope Solid or Dots while the `Shift+O` shortcut is affected by a known keybinding issue, set `vismode=1` and `oscstyle=0` (Dots) or `2` (Solid) in `config.txt` before launching.
+
+
+---
 
 ## Tests and development
 
@@ -172,6 +242,9 @@ Project layout:
 - `references/visual-manifest.md` and `BRIEF.md` — historical design/reference documents; some sections describe earlier milestone targets rather than current shipped behavior.
 
 A full independent feature/code review with prioritized findings and file/line citations is checked in at **[`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md)**.
+
+
+---
 
 ## Known limitations
 
@@ -208,12 +281,28 @@ Honest list of what does **not** work fully yet (details and line numbers in the
 - **Plugins and Spotify not wired:** `plugins/` is a separate workspace package with manifest validation and a credential-free stub returning error strings. It is not linked into `app` and provides no Spotify playback or process-audio tap integration (and process taps would need `NSAudioCaptureUsageDescription` and macOS 14.2+).
 - **No Winamp startup sound** (omitted intentionally pending audio-rights clearance).
 
+
+---
+
 ## Credits and acknowledgements
 
 - Inspired by the classic **Winamp 2.x** interface originally created by Nullsoft. This is an unofficial, independent tribute project and is not affiliated with or endorsed by Winamp, Nullsoft or Llama Group.
 - The local audio decoder, speaker output, tag reader and equalizer package (`sound/`) was adapted from the `sound` package in **[awesamarth/bloodify](https://github.com/awesamarth/bloodify)** (**MIT** licence), and extended for MacAMP’s worker protocol and visualizer tap points.
 - Built with the **[Blood](https://blood-lang.org)** programming language and its native `ui` toolkit.
 
+
+---
+
 ## Licence
 
 No top-level `LICENSE` file is currently included in this repository, so no blanket open-source licence grant is stated for original MacAMP code yet; third-party components retain their own licences (notably `sound/` from `awesamarth/bloodify` under MIT). Add an explicit licence before redistributing modified versions of original MacAMP code if you plan public distribution.
+
+---
+
+<div align="center">
+
+**MacAMP** · [Releases](https://github.com/styles01/macamp/releases) · [Report an issue](https://github.com/styles01/macamp/issues) · [Full review](docs/reviews/full-review-2027-01-01.md) · [Build instructions](#build-and-run)
+
+Unofficial tribute to classic Winamp 2.x. Built with [Blood](https://blood-lang.org).
+
+</div>
