@@ -1,0 +1,518 @@
+namespace macamp
+
+// Writes a 44.1 kHz 16-bit PCM WAV (sine wave) directly with std.sys.Fs so tests
+// need no external processes and decode deterministically through sound.File.
+priv fn write_test_wav(path: str, seconds: f64, hz: f64, channels: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let rate: u64 = 44100u64
+    let frames = (seconds * rate.to_f64()).to_u64()
+    let ch = if channels == 0u64 { 1u64 } else { channels }
+    let data_bytes = frames * ch * 2u64
+    let b = std.bytes.Bytes.with_capacity(44u64 + data_bytes)
+    b.push_str("RIFF")
+    b.push_u32_le((data_bytes + 36u64).to_u32())
+    b.push_str("WAVEfmt ")
+    b.push_u32_le(16u32)
+    b.push_u16_le(1u16)
+    b.push_u16_le(ch.to_u16())
+    b.push_u32_le(rate.to_u32())
+    b.push_u32_le((rate * ch * 2u64).to_u32())
+    b.push_u16_le((ch * 2u64).to_u16())
+    b.push_u16_le(16u16)
+    b.push_str("data")
+    b.push_u32_le(data_bytes.to_u32())
+    for i in 0..frames {
+        let t = i.to_f64() / rate.to_f64()
+        let s = std.f64.sin(2.0 * std.f64.PI * hz * t) * 0.3
+        let sample = (s * 32767.0).to_i32().to_i16()
+        for c in 0..ch {
+            let _ = c
+            b.push_u16_le(sample.to_u16())
+        }
+    }
+    std.sys.Fs.write(path, b.into_vec())?
+}
+
+test "worker Quit is not starved by seek flood" {
+    provide { sound.Mac, std.tasks.PoolTasks, std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("macamp-w-quit")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = dir.join("flood.wav")?
+        write_test_wav(path, 5.0, 440.0, 2u64)?
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        scope {
+            let done = std.sync.WaitFlag.new()
+            let worker = fork {
+                macamp.play_on(orders, told)
+                done.notify_all()
+            }
+            let t0 = std.perf.now_ns()
+            let _ = orders.try_send(.Load { path: path.clone(), gen: 1u64 })
+            for i in 0..200u64 {
+                let _ = orders.try_send(.Seek { ms: (i * 17u64) % 4000u64 })
+            }
+            let _ = orders.try_send(.Quit)
+            let ok = done.wait_timeout(3_000_000_000u64)
+            let elapsed_ms = (std.perf.now_ns() - t0) / 1_000_000u64
+            assert ok
+            assert elapsed_ms < 3000u64
+            worker.join_ok()
+            std.sync.WaitFlag.close(move done)
+        }
+        std.sync.Channel.release(move orders)
+        std.sync.Channel.release(move told)
+    }
+}
+
+test "worker coalesces seek flood to last seek position" {
+    provide { sound.Mac, std.tasks.PoolTasks, std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("macamp-w-seek")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = dir.join("five.wav")?
+        write_test_wav(path, 5.0, 330.0, 2u64)?
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        scope {
+            let done = std.sync.WaitFlag.new()
+            let worker = fork {
+                macamp.play_on(orders, told)
+                done.notify_all()
+            }
+            let _ = orders.try_send(.Load { path: path.clone(), gen: 1u64 })
+
+            let playing_seen = false
+            let load_deadline = std.perf.now_ns() + 3_000_000_000u64
+            while !playing_seen && std.perf.now_ns() < load_deadline {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .State { playing } => { if playing { playing_seen = true } }
+                        _ => {}
+                    }
+                }
+                if !playing_seen { std.tasks.sleep(std.time.Duration { ns: 5_000_000 }) ?? {} }
+            }
+            assert playing_seen
+
+            for i in 0..19u64 {
+                let _ = orders.try_send(.Seek { ms: 200u64 + i * 50u64 })
+            }
+            let _ = orders.try_send(.Seek { ms: 3000u64 })
+
+            let positions: Vec<u64> = []
+            let found = false
+            let seek_deadline = std.perf.now_ns() + 3_000_000_000u64
+            while std.perf.now_ns() < seek_deadline {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .Position { ms, rate: _, kbps: _ } => {
+                            positions.push(ms)
+                            if ms >= 2900u64 && ms <= 3150u64 { found = true }
+                        }
+                        _ => {}
+                    }
+                }
+                if found { break }
+                std.tasks.sleep(std.time.Duration { ns: 5_000_000 }) ?? {}
+            }
+            assert found
+
+            let reached = false
+            let clean = true
+            for ms in positions {
+                if ms >= 2900u64 && ms <= 3150u64 { reached = true }
+                if reached && ms < 2900u64 { clean = false }
+            }
+            assert clean
+
+            let _ = orders.try_send(.Quit)
+            assert done.wait_timeout(3_000_000_000u64)
+            worker.join_ok()
+            std.sync.WaitFlag.close(move done)
+        }
+        std.sync.Channel.release(move orders)
+        std.sync.Channel.release(move told)
+    }
+}
+
+test "worker Stop suppresses Ended while natural EOF emits tagged Ended and Play restarts" {
+    provide { sound.Mac, std.tasks.PoolTasks, std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("macamp-w-eof")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = dir.join("short.wav")?
+        write_test_wav(path, 0.15, 440.0, 2u64)?
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        scope {
+            let done = std.sync.WaitFlag.new()
+            let worker = fork {
+                macamp.play_on(orders, told)
+                done.notify_all()
+            }
+
+            let _ = orders.try_send(.Load { path: path.clone(), gen: 7u64 })
+            std.tasks.sleep(std.time.Duration { ns: 30_000_000 }) ?? {}
+            let pre: Vec<Told> = []
+            let _ = told.drain(mut pre)
+            let _ = orders.try_send(.Stop)
+
+            let saw_stop_false = false
+            let state_true_after_stop = false
+            let ended_gen7 = false
+            let stop_deadline = std.perf.now_ns() + 500_000_000u64
+            while std.perf.now_ns() < stop_deadline {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .State { playing } => {
+                            if !playing { saw_stop_false = true }
+                            if playing && saw_stop_false { state_true_after_stop = true }
+                        }
+                        .Ended { gen } => { if gen == 7u64 { ended_gen7 = true } }
+                        _ => {}
+                    }
+                }
+                std.tasks.sleep(std.time.Duration { ns: 10_000_000 }) ?? {}
+            }
+            assert saw_stop_false
+            assert !state_true_after_stop
+            assert !ended_gen7
+
+            let pre2: Vec<Told> = []
+            let _ = told.drain(mut pre2)
+            let t0 = std.perf.now_ns()
+            let _ = orders.try_send(.Load { path: path.clone(), gen: 9u64 })
+
+            let got_ended = false
+            let ended_ms: u64 = 0u64
+            let saw_pause_before_end = false
+            let saw_load_playing = false
+            let last_resume_ns: u64 = 0u64
+            let eof_deadline = std.perf.now_ns() + 4_000_000_000u64
+            while !got_ended && std.perf.now_ns() < eof_deadline {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .Ended { gen } => {
+                            assert gen == 9u64
+                            ended_ms = (std.perf.now_ns() - t0) / 1_000_000u64
+                            got_ended = true
+                        }
+                        .State { playing } => {
+                            if playing { saw_load_playing = true }
+                            if !playing && saw_load_playing { saw_pause_before_end = true }
+                        }
+                        _ => {}
+                    }
+                }
+                if !got_ended && saw_pause_before_end {
+                    let now_ns = std.perf.now_ns()
+                    if now_ns >= last_resume_ns + 150_000_000u64 {
+                        // Recover if OS device contention auto-paused playback.
+                        let _ = orders.try_send(.Play)
+                        last_resume_ns = now_ns
+                        saw_pause_before_end = false
+                    }
+                }
+                if !got_ended { std.tasks.sleep(std.time.Duration { ns: 5_000_000 }) ?? {} }
+            }
+            assert got_ended
+            assert ended_ms >= 100u64
+            assert ended_ms < 4000u64
+
+            let pre3: Vec<Told> = []
+            let _ = told.drain(mut pre3)
+            let _ = orders.try_send(.Play)
+            let restarted_playing = false
+            let restarted_pos = false
+            let play_deadline = std.perf.now_ns() + 2_000_000_000u64
+            while (!restarted_playing || !restarted_pos) && std.perf.now_ns() < play_deadline {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .State { playing } => { if playing { restarted_playing = true } }
+                        .Position { ms, rate: _, kbps: _ } => { if ms < 100u64 { restarted_pos = true } }
+                        _ => {}
+                    }
+                }
+                if !restarted_playing || !restarted_pos {
+                    std.tasks.sleep(std.time.Duration { ns: 5_000_000 }) ?? {}
+                }
+            }
+            assert restarted_playing
+            assert restarted_pos
+
+            let _ = orders.try_send(.Quit)
+            assert done.wait_timeout(3_000_000_000u64)
+            worker.join_ok()
+            std.sync.WaitFlag.close(move done)
+        }
+        std.sync.Channel.release(move orders)
+        std.sync.Channel.release(move told)
+    }
+}
+
+test "worker Pause Balance Volume Play keep state and channel healthy" {
+    provide { sound.Mac, std.tasks.PoolTasks, std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("macamp-w-pause")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = dir.join("pb.wav")?
+        write_test_wav(path, 2.0, 330.0, 2u64)?
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        scope {
+            let done = std.sync.WaitFlag.new()
+            let worker = fork {
+                macamp.play_on(orders, told)
+                done.notify_all()
+            }
+            let _ = orders.try_send(.Load { path: path.clone(), gen: 1u64 })
+
+            let playing1 = false
+            let d1 = std.perf.now_ns() + 3_000_000_000u64
+            while !playing1 && std.perf.now_ns() < d1 {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .State { playing } => { if playing { playing1 = true } }
+                        _ => {}
+                    }
+                }
+                if !playing1 { std.tasks.sleep(std.time.Duration { ns: 5_000_000 }) ?? {} }
+            }
+            assert playing1
+
+            let _ = orders.try_send(.Pause)
+            let paused_seen = false
+            let d2 = std.perf.now_ns() + 2_000_000_000u64
+            while !paused_seen && std.perf.now_ns() < d2 {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .State { playing } => { if !playing { paused_seen = true } }
+                        _ => {}
+                    }
+                }
+                if !paused_seen { std.tasks.sleep(std.time.Duration { ns: 5_000_000 }) ?? {} }
+            }
+            assert paused_seen
+
+            let _ = orders.try_send(.Balance { v: 0.2 })
+            let _ = orders.try_send(.Volume { v: 0.5 })
+            std.tasks.sleep(std.time.Duration { ns: 40_000_000 }) ?? {}
+            let _ = orders.try_send(.Play)
+
+            let playing2 = false
+            let d3 = std.perf.now_ns() + 2_000_000_000u64
+            while !playing2 && std.perf.now_ns() < d3 {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .State { playing } => { if playing { playing2 = true } }
+                        _ => {}
+                    }
+                }
+                if !playing2 { std.tasks.sleep(std.time.Duration { ns: 5_000_000 }) ?? {} }
+            }
+            assert playing2
+
+            let pos_seen = false
+            let dp = std.perf.now_ns() + 2_000_000_000u64
+            while !pos_seen && std.perf.now_ns() < dp {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .Position { ms, rate: _, kbps: _ } => { if ms > 0u64 { pos_seen = true } }
+                        _ => {}
+                    }
+                }
+                if !pos_seen { std.tasks.sleep(std.time.Duration { ns: 10_000_000 }) ?? {} }
+            }
+            assert pos_seen
+
+            let _ = orders.try_send(.Quit)
+            assert done.wait_timeout(3_000_000_000u64)
+            worker.join_ok()
+            std.sync.WaitFlag.close(move done)
+        }
+        std.sync.Channel.release(move orders)
+        std.sync.Channel.release(move told)
+    }
+}
+
+test "worker coalesces Loads so superseded paths are never opened" {
+    provide { sound.Mac, std.tasks.PoolTasks, std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("macamp-w-load")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let short_path = dir.join("short.wav")?
+        let long_path = dir.join("long.wav")?
+        let bogus_path = dir.join("missing.wav")?
+        write_test_wav(short_path, 0.5, 220.0, 2u64)?
+        write_test_wav(long_path, 1.5, 220.0, 2u64)?
+
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        scope {
+            let done = std.sync.WaitFlag.new()
+            let worker = fork {
+                macamp.play_on(orders, told)
+                done.notify_all()
+            }
+            let _ = orders.try_send(.Load { path: bogus_path, gen: 10u64 })
+            let _ = orders.try_send(.Load { path: short_path, gen: 11u64 })
+            let _ = orders.try_send(.Load { path: long_path, gen: 12u64 })
+            let _ = orders.try_send(.Balance { v: 0.25 })
+            let _ = orders.try_send(.Volume { v: 0.6 })
+            let _ = orders.try_send(.Band { ix: 2u64, db: 3.0 })
+            let _ = orders.try_send(.Band { ix: 2u64, db: 5.0 })
+            let _ = orders.try_send(.Preamp { db: 1.5 })
+            let _ = orders.try_send(.EqEnabled { on: false })
+            let _ = orders.try_send(.EqEnabled { on: true })
+
+            let last_duration: u64 = 0u64
+            let saw_error = false
+            let saw_playing = false
+            let deadline = std.perf.now_ns() + 500_000_000u64
+            while std.perf.now_ns() < deadline {
+                let batch: Vec<Told> = []
+                let _ = told.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .Duration { ms } => { last_duration = ms }
+                        .Error { msg: _ } => { saw_error = true }
+                        .State { playing: p } => { if p { saw_playing = true } }
+                        _ => {}
+                    }
+                }
+                std.tasks.sleep(std.time.Duration { ns: 10_000_000 }) ?? {}
+            }
+            assert !saw_error
+            assert last_duration == 1500u64
+            assert saw_playing
+
+            let _ = orders.try_send(.Quit)
+            assert done.wait_timeout(3_000_000_000u64)
+            worker.join_ok()
+            std.sync.WaitFlag.close(move done)
+        }
+        std.sync.Channel.release(move orders)
+        std.sync.Channel.release(move told)
+    }
+}
+
+test "worker never blocks on full told queue and rate limits telemetry" {
+    provide { sound.Mac, std.tasks.PoolTasks, std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("macamp-w-tele")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = dir.join("tele.wav")?
+        write_test_wav(path, 3.0, 440.0, 2u64)?
+
+        let orders1: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told1: std.sync.Channel<Told> = std.sync.Channel.new(16)
+        scope {
+            let done = std.sync.WaitFlag.new()
+            let worker = fork {
+                macamp.play_on(orders1, told1)
+                done.notify_all()
+            }
+            let _ = orders1.try_send(.Load { path: path.clone(), gen: 1u64 })
+            std.tasks.sleep(std.time.Duration { ns: 500_000_000 }) ?? {}
+            let t0 = std.perf.now_ns()
+            let _ = orders1.try_send(.Quit)
+            assert done.wait_timeout(3_000_000_000u64)
+            let quit_ms = (std.perf.now_ns() - t0) / 1_000_000u64
+            assert quit_ms < 2000u64
+            worker.join_ok()
+            std.sync.WaitFlag.close(move done)
+        }
+        std.sync.Channel.release(move orders1)
+        std.sync.Channel.release(move told1)
+
+        let orders2: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told2: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        scope {
+            let done = std.sync.WaitFlag.new()
+            let worker = fork {
+                macamp.play_on(orders2, told2)
+                done.notify_all()
+            }
+            let _ = orders2.try_send(.Load { path: path.clone(), gen: 2u64 })
+            // Pre-warm until steady-state playback position is advancing, so
+            // parallel test load during speaker/file open cannot skew counts.
+            let warmed = false
+            let warm_pos: u64 = 0u64
+            let warm_deadline = std.perf.now_ns() + 4_000_000_000u64
+            while !warmed && std.perf.now_ns() < warm_deadline {
+                let pre: Vec<Told> = []
+                let _ = told2.drain(mut pre)
+                for t in move pre {
+                    match t {
+                        .Position { ms, rate: _, kbps: _ } => {
+                            if ms > warm_pos { warm_pos = ms }
+                            if warm_pos >= 100u64 { warmed = true }
+                        }
+                        _ => {}
+                    }
+                }
+                if !warmed { std.tasks.sleep(std.time.Duration { ns: 10_000_000 }) ?? {} }
+            }
+            assert warmed
+            std.tasks.sleep(std.time.Duration { ns: 100_000_000 }) ?? {}
+            let pre2: Vec<Told> = []
+            let _ = told2.drain(mut pre2)
+
+            let waves = 0u64
+            let levels = 0u64
+            let positions = 0u64
+            let t0 = std.perf.now_ns()
+            let last_kick_ns: u64 = 0u64
+            let win_done = false
+            while !win_done {
+                std.tasks.sleep(std.time.Duration { ns: 15_000_000 }) ?? {}
+                let now_ns = std.perf.now_ns()
+                // Periodic Play kicks recover/reconnect if the shared OS output
+                // device is stalled by concurrent audio tests on this machine.
+                if now_ns >= last_kick_ns + 300_000_000u64 {
+                    let _ = orders2.try_send(.Play)
+                    last_kick_ns = now_ns
+                }
+                let batch: Vec<Told> = []
+                let _ = told2.drain(mut batch)
+                for t in move batch {
+                    match t {
+                        .Wave { wave: _ } => { waves += 1u64 }
+                        .Levels { levels: _ } => { levels += 1u64 }
+                        .Position { ms: _, rate: _, kbps: _ } => { positions += 1u64 }
+                        _ => {}
+                    }
+                }
+                if waves >= 5u64 && positions >= 5u64 { win_done = true }
+                if now_ns - t0 >= 4_000_000_000u64 { win_done = true }
+            }
+            let actual_ms = (std.perf.now_ns() - t0) / 1_000_000u64
+            assert actual_ms < 4_100u64
+            assert waves == levels
+            assert waves >= 1u64
+            assert waves * 1000u64 <= actual_ms * 32u64 + 4_000u64
+            assert positions >= 1u64
+            assert positions * 1000u64 <= actual_ms * 22u64 + 4_000u64
+
+            let _ = orders2.try_send(.Quit)
+            assert done.wait_timeout(3_000_000_000u64)
+            worker.join_ok()
+            std.sync.WaitFlag.close(move done)
+        }
+        std.sync.Channel.release(move orders2)
+        std.sync.Channel.release(move told2)
+    }
+}
