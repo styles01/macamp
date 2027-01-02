@@ -376,9 +376,10 @@ pub fn pl_thumb_h(total_tracks: u64) -> f64 {
     let vis = macamp.PLAYLIST_VISIBLE_ROWS.to_f64()
     let total = total_tracks.to_f64()
     if total > vis && total > 0.0 {
-        return std.num.max(12.0, (58.0 * vis / total).round())
+        return std.num.max(14.0, (58.0 * vis / total).round())
     }
-    58.0
+    // Reference thumb sprite height is 17pt even when all tracks fit, exposing dark groove below (y=37..77).
+    17.0
 }
 
 /// Playlist scrollbar track (canvas [260,20,8,58]): dark groove plus proportional metallic bevel thumb.
@@ -402,4 +403,6 @@ pub fn paint_pl_thumb(mut c: ui.canvas.Ctx, s: State) {
     macamp.vector_fill(mut c, 3.0, ty, 1.0, th - 1.0, hi)
     macamp.vector_fill(mut c, 2.0, ty + th - 1.0, 5.0, 1.0, shad)
     macamp.vector_fill(mut c, 6.0, ty + 1.0, 1.0, th - 1.0, shad)
+    // Reference 1px dark border immediately below thumb (global y=37 when thumb at top).
+    macamp.vector_fill(mut c, 1.0, ty + th, 6.0, 1.0, ui.Color.srgb(18u8, 18u8, 29u8, 1.0))
 }

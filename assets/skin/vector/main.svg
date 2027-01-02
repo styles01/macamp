@@ -95,37 +95,45 @@
 <rect x="109" y="103" width="20" height="1" fill="#7b8494"/>
 <rect x="128" y="89" width="1" height="15" fill="#7b8494"/>
 </g>
+<rect x="136" y="88" width="22" height="17" fill="#4a5a6b"/>
+<rect x="136" y="88" width="21" height="1" fill="#adb5c6"/>
+<rect x="136" y="88" width="1" height="16" fill="#adb5c6"/>
+<rect x="137" y="89" width="20" height="15" fill="#bdced6"/>
+<rect x="137" y="89" width="20" height="1" fill="#efffff"/>
+<rect x="137" y="89" width="1" height="15" fill="#efffff"/>
+<rect x="137" y="103" width="20" height="1" fill="#7b8494"/>
+<rect x="156" y="89" width="1" height="15" fill="#7b8494"/>
 <g id="glyph-prev">
-  <rect x="21.7" y="92.2" width="2.0" height="10.0" fill="#4A5A6B"/>
-  <polygon points="33.20,92.20 33.20,102.20 25.20,97.20" fill="#4A5A6B"/>
-  <rect x="21.0" y="91.5" width="2.0" height="10.0" fill="#97A8B9"/>
-  <polygon points="32.5,91.5 32.5,101.5 24.5,96.5" fill="#97A8B9"/>
+  <rect x="21.85" y="92.75" width="2.0" height="10.0" fill="#EFFFFF"/>
+  <polygon points="33.35,92.75 33.35,102.75 25.35,97.75" fill="#EFFFFF"/>
+  <rect x="21.00" y="91.50" width="2.0" height="10.0" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
+  <polygon points="32.50,91.50 32.50,101.50 24.50,96.50" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
 </g>
 <g id="glyph-play">
-  <polygon points="46.20,92.20 46.20,102.20 55.20,97.20" fill="#4A5A6B"/>
-  <polygon points="45.5,91.5 45.5,101.5 54.5,96.5" fill="#97A8B9"/>
+  <polygon points="46.65,92.75 46.65,102.75 54.65,97.75" fill="#EFFFFF"/>
+  <polygon points="45.80,91.50 45.80,101.50 53.80,96.50" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
 </g>
 <g id="glyph-pause">
-  <rect x="68.7" y="92.2" width="3.5" height="10.0" fill="#4A5A6B"/>
-  <rect x="75.2" y="92.2" width="3.5" height="10.0" fill="#4A5A6B"/>
-  <rect x="68.0" y="91.5" width="3.5" height="10.0" fill="#97A8B9"/>
-  <rect x="74.5" y="91.5" width="3.5" height="10.0" fill="#97A8B9"/>
+  <rect x="68.85" y="92.75" width="3.5" height="10.0" fill="#EFFFFF"/>
+  <rect x="75.35" y="92.75" width="3.5" height="10.0" fill="#EFFFFF"/>
+  <rect x="68.00" y="91.50" width="3.5" height="10.0" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
+  <rect x="74.50" y="91.50" width="3.5" height="10.0" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
 </g>
 <g id="glyph-stop">
-  <rect x="91.7" y="92.2" width="10.0" height="10.0" fill="#4A5A6B"/>
-  <rect x="91.0" y="91.5" width="10.0" height="10.0" fill="#97A8B9"/>
+  <rect x="91.85" y="92.75" width="10.0" height="10.0" fill="#EFFFFF"/>
+  <rect x="91.00" y="91.50" width="10.0" height="10.0" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
 </g>
 <g id="glyph-next">
-  <polygon points="114.20,92.20 114.20,102.20 122.20,97.20" fill="#4A5A6B"/>
-  <rect x="123.7" y="92.2" width="2.0" height="10.0" fill="#4A5A6B"/>
-  <polygon points="113.5,91.5 113.5,101.5 121.5,96.5" fill="#97A8B9"/>
-  <rect x="123.0" y="91.5" width="2.0" height="10.0" fill="#97A8B9"/>
+  <polygon points="114.35,92.75 114.35,102.75 122.35,97.75" fill="#EFFFFF"/>
+  <rect x="123.85" y="92.75" width="2.0" height="10.0" fill="#EFFFFF"/>
+  <polygon points="113.50,91.50 113.50,101.50 121.50,96.50" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
+  <rect x="123.00" y="91.50" width="2.0" height="10.0" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
 </g>
 <g id="glyph-eject">
-  <polygon points="147.70,91.90 141.90,97.50 153.50,97.50" fill="#4A5A6B"/>
-  <polygon points="147,91.2 141.2,96.8 152.8,96.8" fill="#97A8B9"/>
-  <rect x="140.2" y="99.2" width="13.6" height="2.4" fill="#4A5A6B"/>
-  <rect x="139.5" y="98.5" width="14.0" height="2.4" fill="#97A8B9"/>
+  <polygon points="147.35,92.45 141.85,98.05 152.85,98.05" fill="#EFFFFF"/>
+  <rect x="140.35" y="99.75" width="14.0" height="2.4" fill="#EFFFFF"/>
+  <polygon points="146.50,91.20 141.00,96.80 152.00,96.80" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
+  <rect x="139.50" y="98.50" width="14.0" height="2.4" fill="#97A8B9" stroke="#4A5A6B" stroke-width="1.0"/>
 </g>
 
 <g id="reference-bolt-emblem">

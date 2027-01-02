@@ -208,16 +208,16 @@ test "playlist scrollbar up and down buttons route page PlScroll at exact positi
 test "playlist ADD REM SEL MISC buttons route exact messages at centre" {
     let s = populated_pl_state(false)
     let base = "pl_shell/pl_body/bottom_mid/pl_zone_a/pl_actions"
-    check_button_at(WinId.Pl, s, "${base}/pl_add", 25.0, 95.0, Msg.PickFiles)
-    check_button_at(WinId.Pl, s, "${base}/pl_rem", 54.0, 95.0, Msg.Remove)
-    check_button_at(WinId.Pl, s, "${base}/pl_sel", 83.0, 95.0, Msg.SelectAll)
-    check_button_at(WinId.Pl, s, "${base}/pl_misc", 112.0, 95.0, Msg.PlMiscMenu)
+    check_button_at(WinId.Pl, s, "${base}/pl_add", 23.0, 95.0, Msg.PickFiles)
+    check_button_at(WinId.Pl, s, "${base}/pl_rem", 52.0, 95.0, Msg.Remove)
+    check_button_at(WinId.Pl, s, "${base}/pl_sel", 81.0, 95.0, Msg.SelectAll)
+    check_button_at(WinId.Pl, s, "${base}/pl_misc", 110.0, 95.0, Msg.PlMiscMenu)
 }
 
 test "playlist LIST OPTS and mini time button route messages and info LCD is passive" {
     provide { std.sys.MemFs } {
         let s = populated_pl_state(false)
-        check_button_at(WinId.Pl, s, "pl_shell/pl_body/bottom_mid/opts_col/opts_face", 242.0, 95.0, Msg.PlMenu)
+        check_button_at(WinId.Pl, s, "pl_shell/pl_body/bottom_mid/opts_col/opts_face", 240.0, 95.0, Msg.PlMenu)
         check_button_at(WinId.Pl, s, "pl_shell/pl_body/bottom_mid/pl_zone_b/bot_row/pos_bottom", 205.0, 104.0, Msg.ToggleTime)
         // Passive info LCD (x129..223, y85..97) must emit zero messages on click.
         let sh = ui.Window.headless(.Dark)
@@ -534,7 +534,7 @@ test "PRESETS and PL action button rects match painted stepped bevel face rects"
         let base = "pl_shell/pl_body/bottom_mid/pl_zone_a/pl_actions"
         let expected: [str; 4] = ["pl_add", "pl_rem", "pl_sel", "pl_misc"]
         for i in 0..4u64 {
-            let cx = 14.0 + i.to_f32() * 29.0
+            let cx = 12.0 + i.to_f32() * 29.0
             match w2.rect_of(click_key_id("${base}/${expected[i]}")) {
                 .Some(r) => {
                     assert (r.x - cx).abs() < 0.05 && (r.y - 86.0).abs() < 0.05
