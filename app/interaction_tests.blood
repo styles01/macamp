@@ -465,8 +465,8 @@ priv fn check_shade_button(win: WinId, s: State, path: str, expected: Msg) {
 }
 
 test "windowshade Main and EQ chrome buttons render hit boxes and route clicks at rect centres" {
-    check_shade_button(WinId.Main, State { shade: true }, "root/shade_strip/shade_unshade_col/shade_unshade_hit", Msg.Shade)
-    check_shade_button(WinId.Main, State { shade: true }, "root/shade_strip/shade_close_col/shade_close_hit", Msg.Close)
+    check_shade_button(WinId.Main, State { shade: true }, "root/shade_strip/shade_flow/shade_unshade_col/shade_unshade_hit", Msg.Shade)
+    check_shade_button(WinId.Main, State { shade: true }, "root/shade_strip/shade_flow/shade_close_col/shade_close_hit", Msg.Close)
     check_shade_button(WinId.Eq, State { eq_on: true, eq_shade: true }, "eq_shade_root/eq_titlebar/panel_shade", Msg.ShadeEq)
     check_shade_button(WinId.Eq, State { eq_on: true, eq_shade: true }, "eq_shade_root/eq_titlebar/panel_close", Msg.Eq)
 }
@@ -502,4 +502,10 @@ test "all 11 EQ band labels exist inside panel at exact track x centres and y=10
             }
         }
     }
+}
+
+
+test "main menu hit opens MainMenu and main menu items route actions without text strings in shade buttons" {
+    check_shade_button(WinId.Main, State { main_menu: true }, "root/main_menu_layer/mm_menu_pos/mm_box/mm_i0", Msg.Shade)
+    check_shade_button(WinId.Main, State { main_menu: true }, "root/main_menu_layer/mm_menu_pos/mm_box/mm_i3", Msg.PickFiles)
 }

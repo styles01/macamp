@@ -322,8 +322,89 @@ static void sm_add_app_delegate_open_methods(void) {
     });
 }
 
+
+// --- Finder file drag-and-drop onto Main / EQ / Playlist content views ---
+static uint64_t sm_enqueue_pasteboard_files(NSPasteboard *pb) {
+    if (pb == nil) return 0;
+    uint64_t added = 0;
+    @try {
+        NSArray *objs = [pb readObjectsForClasses:@[[NSURL class]] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+        for (id o in objs) {
+            if ([o isKindOfClass:[NSURL class]] && [(NSURL *)o isFileURL]) {
+                enqueue_path([(NSURL *)o path]);
+                added++;
+            }
+        }
+
+    } @catch (__unused NSException *e) {}
+    return added;
+}
+
+uint64_t sm_dnd_test_pasteboard_count(NSPasteboard *pb) {
+    return sm_enqueue_pasteboard_files(pb);
+}
+
+static NSUInteger sm_view_dragging_entered(id self, SEL _cmd, id sender) {
+    (void)self; (void)_cmd;
+    @try {
+        NSPasteboard *pb = [sender draggingPasteboard];
+        NSArray *types = [pb types];
+        if ([types containsObject:NSPasteboardTypeFileURL]) {
+            return NSDragOperationCopy;
+        }
+    } @catch (__unused NSException *e) {}
+    return NSDragOperationNone;
+}
+
+static BOOL sm_view_perform_drag(id self, SEL _cmd, id sender) {
+    (void)self; (void)_cmd;
+    @try {
+        uint64_t added = sm_enqueue_pasteboard_files([sender draggingPasteboard]);
+        return added > 0 ? YES : NO;
+    } @catch (__unused NSException *e) {
+        return NO;
+    }
+}
+
+static NSMutableSet<NSNumber *> *g_dnd_wins = nil;
+static uint64_t g_dnd_reg_count = 0;
+
+static void sm_register_dnd_windows(void) {
+    @autoreleasepool {
+        if (NSApp == nil) return;
+        if (g_dnd_wins == nil) g_dnd_wins = [[NSMutableSet alloc] init];
+        uint64_t live = 0;
+        for (NSWindow *w in [NSApp windows]) {
+            if (w == nil || w.contentView == nil) continue;
+            NSView *cv = w.contentView;
+            Class cls = [cv class];
+            class_addMethod(cls, @selector(draggingEntered:), (IMP)sm_view_dragging_entered, "Q@:@");
+            class_addMethod(cls, @selector(performDragOperation:), (IMP)sm_view_perform_drag, "B@:@");
+            NSNumber *wnum = [NSNumber numberWithInteger:w.windowNumber];
+            if (![g_dnd_wins containsObject:wnum]) {
+                [cv registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+                [g_dnd_wins addObject:wnum];
+            }
+            if ([cv respondsToSelector:@selector(performDragOperation:)] && [cv respondsToSelector:@selector(draggingEntered:)]) {
+                live++;
+            }
+        }
+        pthread_mutex_lock(&g_open_mu);
+        g_dnd_reg_count = live;
+        pthread_mutex_unlock(&g_open_mu);
+    }
+}
+
+uint64_t sm_dnd_registered_count(void) {
+    pthread_mutex_lock(&g_open_mu);
+    uint64_t n = g_dnd_reg_count;
+    pthread_mutex_unlock(&g_open_mu);
+    return n;
+}
+
 void sm_host_install_open_handler(void) {
     sm_add_app_delegate_open_methods();
+    sm_register_dnd_windows();
     sm_install_carbon_open_handlers();
     sm_install_dc_interceptors_once();
     pthread_mutex_lock(&g_open_mu);

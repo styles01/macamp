@@ -260,15 +260,15 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
     v.stack("eq_panel", ui.Box.fixed(275.0, 116.0)) { mut v =>
         v.stack("eq_scaled", ui.Box.fixed(275.0, 116.0).with_style(eq_content_style)) { mut v =>
             v.image("eq_skin", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(2u32))
-            // Live curve canvas across the 10-band slider travel [78,38,176,63], under tracks/thumbs
+            // Authentic recessed header EQ graph at [86,17,114,19] between AUTO and PRESETS
             v.col("eq_curve_layer", ui.Box.fixed(275.0, 116.0).with_style(over_clear)) { mut v =>
-                v.spacer("eq_curve_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 38.0 })
-                v.row("eq_curve_row", ui.Box.fixed(275.0, 63.0)) { mut v =>
-                    v.spacer("eq_curve_left", ui.Sizing.Fixed { pt: 78.0 }, ui.Sizing.Fixed { pt: 63.0 })
-                    v.canvas("eq_curve", ui.Size { w: 176.0, h: 63.0 }, |mut c, _t| {
+                v.spacer("eq_curve_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 17.0 })
+                v.row("eq_curve_row", ui.Box.fixed(275.0, 19.0)) { mut v =>
+                    v.spacer("eq_curve_left", ui.Sizing.Fixed { pt: 86.0 }, ui.Sizing.Fixed { pt: 19.0 })
+                    v.canvas("eq_curve", ui.Size { w: 114.0, h: 19.0 }, |mut c, _t| {
                         macamp.paint_eq_curve(mut c, s)
                     })
-                    v.spacer("eq_curve_right", ui.Sizing.Fixed { pt: 21.0 }, ui.Sizing.Fixed { pt: 63.0 })
+                    v.spacer("eq_curve_right", ui.Sizing.Fixed { pt: 75.0 }, ui.Sizing.Fixed { pt: 19.0 })
                 }
             }
             // Gold dB labels at y35, y64, y94 centred at x55
@@ -295,8 +295,8 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                 v.spacer("eq_controls_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 4.0 })
                 v.row("eq_controls", ui.Box.fixed(275.0, 12.0)) { mut v =>
                     v.spacer("eq_control_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 12.0 })
-                    macamp.lamp_button(mut v, "eq_bypass", "ON", s.eq_enabled, LampSpec { w: 25.0, h: 12.0, bx: 0.000, by: 0.000, bw: 24.000, bh: 12.000, led_w: 3.0, label_cx: 14.563, label_cy: 4.930, label_w: 14.0, font_pt: 6.0 }, false, Msg.EqEnabled)
-                    macamp.lamp_button(mut v, "eq_auto_btn", "AUTO", s.eq_auto, LampSpec { w: 33.0, h: 12.0, bx: 0.000, by: 0.000, bw: 32.000, bh: 12.000, led_w: 3.0, label_cx: 20.094, label_cy: 4.930, label_w: 22.0, font_pt: 6.0 }, false, Msg.EqAuto)
+                    macamp.lamp_button(mut v, "eq_bypass", "ON", s.eq_enabled, LampSpec { w: 25.0, h: 12.0, bx: 0.000, by: 0.000, bw: 24.000, bh: 12.000, led_w: 3.0, label_cx: 14.563, label_cy: 6.000, label_w: 14.0, font_pt: 6.0 }, false, Msg.EqEnabled)
+                    macamp.lamp_button(mut v, "eq_auto_btn", "AUTO", s.eq_auto, LampSpec { w: 33.0, h: 12.0, bx: 0.000, by: 0.000, bw: 32.000, bh: 12.000, led_w: 3.0, label_cx: 20.094, label_cy: 6.000, label_w: 22.0, font_pt: 6.0 }, false, Msg.EqAuto)
                     v.spacer("eq_control_gap_2", ui.Sizing.Fixed { pt: 145.0 }, ui.Sizing.Fixed { pt: 12.0 })
                     v.button_box("eq_preset", "PRESETS", ui.Sizing.Fixed { pt: 44.0 }, ui.Sizing.Fixed { pt: 12.0 }, preset_btn_style, Msg.PresetMenu { open: !s.preset_menu })
                     v.spacer("eq_control_right", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 12.0 })
@@ -374,6 +374,9 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                     v.key(ui.KeyIn.Char { ch: 109u32 }, ui.Mods {}, Msg.Mute)
                     v.key(ui.KeyIn.Char { ch: 116u32 }, ui.Mods {}, Msg.ToggleTime)
                     v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods {}, Msg.VisCycle)
+                    v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods {}, Msg.JumpMode { mode: 1u64 })
+                    v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { ctrl: true }, Msg.JumpMode { mode: 2u64 })
+                    v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { cmd: true }, Msg.JumpMode { mode: 2u64 })
                     v.key(ui.KeyIn.Char { ch: 79u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
                     v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
                     v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
@@ -765,8 +768,8 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                     v.row("pl_time", ui.Box.fixed(94.0, 12.0).with_style(pl_lcd_info_style(mut v))) { mut v =>
                         let (sel_ms, tot_ms) = macamp.pl_duration_totals(s)
                         let info_txt = if tot_ms > 0u64 { "${macamp.mmss_unpadded(sel_ms)}/${macamp.mmss_unpadded(tot_ms)}" } else { "--:--" }
-                        let info_style = v.style(ui.Style { color: .Some(ui.Color.srgb(0u8, 226u8, 0u8, 1.0)), font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Left), text_trim: .Cap, pad: ui.Insets.all(0.0) })
-                        v.spacer("pl_info_left", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 12.0 })
+                        let info_style = v.style(ui.Style { color: .Some(ui.Color.srgb(0u8, 226u8, 0u8, 1.0)), font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Center), text_trim: .Cap, pad: ui.Insets.all(0.0) })
+                        v.spacer("pl_info_left", ui.Sizing.Fixed { pt: 0.0 }, ui.Sizing.Fixed { pt: 12.0 })
                         v.text_box("pl_info_text", info_txt, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, info_style)
                     }
                     v.spacer("zb_mid", ui.Sizing.Fixed { pt: 94.0 }, ui.Sizing.Fixed { pt: 2.0 })
@@ -846,6 +849,11 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Seek { delta_ms: 5000i64 })
                 v.key(ui.KeyIn.Home, ui.Mods {}, Msg.Select { ix: 0u64 })
                 v.key(ui.KeyIn.End, ui.Mods {}, Msg.SelectLast)
+                v.key(ui.KeyIn.Up, ui.Mods { opt: true }, Msg.MoveUp)
+                v.key(ui.KeyIn.Down, ui.Mods { opt: true }, Msg.MoveDown)
+                v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods {}, Msg.JumpMode { mode: 1u64 })
+                v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { ctrl: true }, Msg.JumpMode { mode: 2u64 })
+                v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { cmd: true }, Msg.JumpMode { mode: 2u64 })
                 v.key(ui.KeyIn.PageUp, ui.Mods {}, Msg.PlScroll { delta: -4i64 })
                 v.key(ui.KeyIn.PageDown, ui.Mods {}, Msg.PlScroll { delta: 4i64 })
                 v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.PlaylistEnter)
@@ -1197,4 +1205,46 @@ pub fn jump_panel(s: State, mut v: ui.View<Msg>) {
             v.spacer("jump_right", ui.Sizing.Fixed { pt: 36.0 }, ui.Sizing.Fixed { pt: 76.0 })
         }
     }
+}
+
+
+/// Native Winamp-style main window dropdown menu opened from titlebar icon (`main_menu_hit`).
+pub fn main_menu_panel(s: State, mut v: ui.View<Msg>) {
+    if !s.main_menu { return }
+    let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+    let over = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(clear), border_w: 0.0, pad: ui.Insets.all(0.0) })
+    let backdrop_style = v.style(ui.Style { bg: .Some(clear), border_w: 0.0, border: .Some(clear), pad: ui.Insets.all(0.0) })
+    let item_style = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(26u8, 28u8, 46u8, 1.0))
+        border_w: 0.0
+        pad: ui.Insets.all(0.0)
+        hover_bg: .Some(ui.Color.srgb(0u8, 0u8, 180u8, 1.0))
+        pressed_bg: .Some(ui.Color.srgb(0u8, 0u8, 140u8, 1.0))
+        color: .Some(ui.Color.srgb(232u8, 240u8, 236u8, 1.0))
+        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
+        text_trim: .Cap
+    })
+    v.stack("main_menu_layer", ui.Box.fixed(275.0, 116.0).with_style(over)) { mut v =>
+        v.button_box("mm_backdrop", "", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 116.0 }, backdrop_style, Msg.MainMenuClose)
+        let pos_style = v.style(ui.Style { overlay: true, blocks_input: false, anchor_x: 0.0, anchor_y: 0.0, pad: ui.Insets { left: 8.0, top: 16.0, right: 0.0, bottom: 0.0, specified: true } })
+        v.stack("mm_menu_pos", ui.Box.fixed(148.0, 94.0).with_style(pos_style)) { mut v =>
+            let mm_rim = v.style(ui.Style { bg: .Some(ui.Color.srgb(22u8, 24u8, 40u8, 1.0)), border_w: 1.0, border: .Some(ui.Color.srgb(110u8, 122u8, 152u8, 1.0)), pad: ui.Insets.all(1.0), corners: .Sharp })
+            v.col("mm_box", ui.Box.fixed(148.0, 94.0).with_style(mm_rim)) { mut v =>
+                macamp.main_menu_item(mut v, "mm_i0", "WINDOWSHADE", item_style, Msg.Shade)
+                macamp.main_menu_item(mut v, "mm_i1", "DOUBLE SIZE", item_style, Msg.DoubleSize)
+                macamp.main_menu_item(mut v, "mm_i2", "DOCK EQ/PL", item_style, Msg.Dock)
+                macamp.main_menu_item(mut v, "mm_i3", "ADD FILES...", item_style, Msg.PickFiles)
+                macamp.main_menu_item(mut v, "mm_i4", "OPEN AUDIO/LIST...", item_style, Msg.OpenPlaylist)
+                macamp.main_menu_item(mut v, "mm_i5", "SAVE LIST...", item_style, Msg.SavePlaylist)
+                macamp.main_menu_item(mut v, "mm_i6", "LOAD MILK...", item_style, Msg.Milk { path: "" })
+                macamp.main_menu_item(mut v, "mm_i7", "PATH ENTRY...", item_style, Msg.Add)
+                macamp.main_menu_item(mut v, "mm_i8", "HELP", item_style, Msg.Help)
+            }
+        }
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.MainMenuClose)
+    }
+}
+
+fn main_menu_item(mut v: ui.View<Msg>, move key: str, move label: str, style: ui.StyleId, move msg: Msg) {
+    v.button_box(key, label, ui.Sizing.Fixed { pt: 146.0 }, ui.Sizing.Fixed { pt: 10.0 }, style, msg)
 }

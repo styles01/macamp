@@ -22,10 +22,17 @@ All notable changes to MacAMP are recorded here.
 - **Window scaling, docking and shade:** panels use consistent native scale `1.6` (`440×186` pt for 275×116 logical) and edge-to-edge docking; EQ/PL Windowshade heights use their own `eq_shade`/`pl_shade` flags rather than Main's `shade` flag, with diff-based native `set_logical_size` convergence so toggling shade/double-size immediately resizes native frames; EQ slider drag math uses scaled rect heights.
 - **Vector visual polish:** symmetric pure-fill steel transport glyphs with `#4A5A6B` bevel outlines, square clock colon dots, solid REPEAT loop arrows, 6 pt bold lamp/menu labels, flat stepped button faces (modern gradients removed), classic `PLEDIT` colors (`#00FF00` / `#FFFFFF` current / `#0000C6` selection), proportional metallic scrollbar thumb with single-row chevron scroll, bevel mini transport buttons and clean Windowshade titlebars on Main and EQ; non-reference bottom-right starburst bolt removed.
 
+- **Real native Dock (`D`) and Nudge (`Opt+Arrow`):** reducer queues `OriginMove` requests applied to live `NSWindow`s via `set_panel_origin`; `D` also opens closed EQ/Playlist panels before docking them.
+- **Finder drag-and-drop onto Main/EQ/Playlist:** native `NSView` `draggingEntered:`/`performDragOperation:` handlers read `NSPasteboardTypeFileURL` URLs into the shared open-path FIFO (`dnd=` window count exposed in `--geom-dump`).
+- **Titlebar options menu on Main:** clicking the gold titlebar bolt opens a native 9-item vector menu (Windowshade, Double Size, Dock, Add Files, Open Audio/List, Save List, Load Milk, Path Entry, Help) with backdrop and `Esc` close instead of opening Help.
+- **`.milk` partial preset merging and persistence:** `parse_milk` tracks which settings were present so `visual_apply_preset` merges only present fields onto current `VisualSettings`; visual settings persist in `config.txt` under `vis_*` keys with round-trip tests.
+- **Playlist reorder and selection invariants:** `Playlist.move_selected_step` permutes all five parallel arrays together (`Opt+Up`/`Opt+Down` on Playlist) and remaps `loaded_ix`; `select_range` updates cursor and range selection and reveals; `select` reveals off-screen rows; scrollbar thumb dragging maps 1:1 using proportional thumb travel; `j`/`Ctrl+J`/`Cmd+J` jump shortcuts work on EQ and Playlist too; `Cmd+O` Open dialog accepts both audio files and playlists.
+- **Visual refinements:** EQ response curve moved into authentic recessed dark header graph box (`[86,17,114,19]`) matching base-2.91 layout; Main Windowshade chrome unified with dark slate + gold strips and 3 exact-position vector-icon bevel buttons; EQ title ink brightened; `ON`/`AUTO` label vertical ink center measured at 0.00 px offset; playlist selected/total time box centered.
+
 ### Packaging & tests
 
 - Version `0.1.1` (`CFBundleVersion` `2`), `LSMinimumSystemVersion` `15.0`, `CFBundleDocumentTypes` limited to supported formats (Ogg/Opus removed since AudioToolbox does not decode them here), clean temporary `iconutil` build directory, obsolete root `main.blood`/`package.blood` removed, EQ asset scripts moved to `tools/`.
-- Test count expanded from **109** to **172** workspace tests; full suite passes uncached under AddressSanitizer (`173/173 executed`, 0 sanitizer errors).
+- Test count expanded from **109** to **172** workspace tests; full suite passes uncached under AddressSanitizer (`178/178 executed`, 0 sanitizer errors).
 
 ## 0.1 — Initial macOS preview (2027-01-01)
 

@@ -15,7 +15,7 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
                     if ev.kind is .Cancel { .None }
                     else { .Some(Msg.DragWindow { id: WinId.Main, dx: ev.x, dy: ev.y, start: ev.kind is .Start, rw: ev.rect.w }) }
                 })
-                macamp.hit_button(mut v, "main_menu_hit", 9.0, 9.0, Msg.Help)
+                macamp.hit_button(mut v, "main_menu_hit", 9.0, 9.0, Msg.MainMenu { open: true })
                 v.spacer("main_title_drag_space", ui.Sizing.Fixed { pt: 229.0 }, ui.Sizing.Fixed { pt: 9.0 })
                 macamp.hit_button(mut v, "main_shade_hit", 9.0, 9.0, Msg.Shade)
                 v.spacer("main_ctrl_gap_1", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 9.0 })

@@ -87,6 +87,10 @@ namespace macamp
     SelectNone
     VisOscStyleCycle
     Milk { path: str }
+    MainMenu { open: bool }
+    MainMenuClose
+    MoveUp
+    MoveDown
     Poll
     Tick
 }
@@ -207,6 +211,12 @@ pub fn dock_positions_now(s: State) -> (f64, f64, f64, f64) {
     macamp.dock_positions(s, s.panel_ui_actual)
 }
 
+pub struct OriginMove {
+    pub id: WinId
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
 pub struct State {
     /// Authoritative playlist state. The tracks/ix/shuffle/repeat fields below
     /// are UI snapshots kept in sync for the existing panels.
@@ -217,6 +227,8 @@ pub struct State {
     pub loaded: bool = false
     pub loading: bool = false
     pub booted: bool = false
+    pub main_menu: bool = false
+    pub origin_moves: Vec<OriginMove> = []
     pub playing: bool = false
     pub volume: f64 = 0.7
     pub balance: f64 = 0.5
@@ -597,6 +609,17 @@ pub fn main() -> u8 {
                 // Re-assert Apple Event open handlers after runner.next/finishLaunching and pump external opens/telemetry.
                 sound.install_open_handler()
                 if !macamp.demo_mode_active() { macamp.pump_ui(mut s, orders, told) }
+                // Apply queued pure-reducer window moves (Msg.Dock, Msg.Nudge) to real NSWindows before reading origins back.
+                if !s.origin_moves.is_empty() {
+                    let empty_moves: Vec<OriginMove> = Vec.new()
+                    let batch = std.mem.replace(mut s.origin_moves, empty_moves)
+                    for mi in 0..batch.len() {
+                        let mid = batch[mi].id
+                        let mx = batch[mi].x
+                        let my = batch[mi].y
+                        let _ = runner.with_window(mid, |mut sh| { let _ = sh.set_panel_origin(mx, my) });
+                    }
+                }
                 // Sync actual native origins back into State so external OS placement/clamping never desyncs docks.
                 if !s.move_pending {
                     let _ = runner.with_window(WinId.Main, |mut sh| {
@@ -657,7 +680,7 @@ pub fn main() -> u8 {
                 }
                 runner.invalidate_all()
                 if geom_dump {
-                    let gs: str = "loop_ticks=${loop_ticks} pos=${s.pos_ms} playing=${s.playing} paused=${s.paused} loaded=${s.loaded} kbps=${s.kbps} rate=${s.rate} tracks=${s.playlist.tracks.len()} loadgen=${s.load_gen} err=${s.err}\n"
+                    let gs: str = "loop_ticks=${loop_ticks} pos=${s.pos_ms} playing=${s.playing} paused=${s.paused} loaded=${s.loaded} kbps=${s.kbps} rate=${s.rate} tracks=${s.playlist.tracks.len()} loadgen=${s.load_gen} dnd=${sound.dnd_registered_count()} err=${s.err}\n"
                     let all_g = macamp.geom_windows_text(mut runner, gs)
                     let w_ok = try { std.sys.write_text("/tmp/macamp-geom.txt", all_g)?; true } catch { std.sys.IoError { .. } => false }
                     let _ = w_ok

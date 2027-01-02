@@ -308,31 +308,35 @@ pub fn eq_hz_at_x(x_local: f64) -> f64 {
     f0 * (f1 / f0).pow(u)
 }
 
-/// Curve y (0..63 logical track travel) at slider-bank local x for summed filter response.
-/// Exact thumb-centre mapping: 0 dB -> y=30.5 (thumb centre), +12 dB -> y=5.5, -12 dB -> y=55.5.
-pub fn eq_curve_point_at_x(s: State, x_local: f64) -> f32 {
-    let hz = macamp.eq_hz_at_x(x_local)
+/// Header EQ graph curve y in [0..19] canvas space for fraction `x_frac` across band span 60 Hz..16 kHz.
+/// 0 dB maps to vertical centre y=9.5; +12 dB to y=2.0 and -12 dB to y=17.0.
+pub fn eq_curve_point_y(s: State, x_frac: f64) -> f32 {
+    let xf = std.f64.clamp(x_frac, 0.0, 1.0)
+    let hz = macamp.eq_hz_at_x(7.0 + xf * 162.0)
     let curve = sound.Curve.of(s.preamp, s.eq)
     let db = curve.response_db(hz)
-    std.num.clamp(macamp.eq_local_thumb_y(db).to_f64() + 5.5, 1.5, 61.5).to_f32()
+    std.num.clamp(9.5 - db * (7.5 / 12.0), 1.2, 17.8).to_f32()
 }
 
-/// Canvas y for fraction `x_frac` of the [0,176] slider-bank canvas (kept for pure tests).
-pub fn eq_curve_point_y(s: State, x_frac: f64) -> f32 {
-    macamp.eq_curve_point_at_x(s, std.f64.clamp(x_frac, 0.0, 1.0) * 176.0)
-}
-
-/// Live true-response EQ curve drawn strictly between first (60 Hz) and last (16 kHz) band centres (local x 7..169).
+/// Authentic recessed EQ header graph box (114x19, placed at ref x=86, y=17) with real biquad curve inside.
 pub fn paint_eq_curve(mut c: ui.canvas.Ctx, s: State) {
-    let on = s.eq_enabled
-    let ink = if on { ui.Color.srgb(232u8, 180u8, 60u8, 1.0) } else { ui.Color.srgb(110u8, 118u8, 130u8, 1.0) }
+    // Recessed dark well with crisp bevel and mid-axis grid line.
+    macamp.vector_fill(mut c, 0.0, 0.0, 114.0, 19.0, ui.Color.srgb(16u8, 16u8, 26u8, 1.0))
+    macamp.vector_fill(mut c, 1.0, 1.0, 112.0, 17.0, ui.Color.srgb(24u8, 24u8, 38u8, 1.0))
+    macamp.vector_fill(mut c, 1.0, 1.0, 112.0, 1.0, ui.Color.srgb(10u8, 10u8, 18u8, 1.0))
+    macamp.vector_fill(mut c, 2.0, 9.0, 110.0, 1.0, ui.Color.srgb(46u8, 48u8, 70u8, 1.0))
+    let ink = if s.eq_enabled { ui.Color.srgb(232u8, 180u8, 60u8, 1.0) } else { ui.Color.srgb(105u8, 115u8, 125u8, 1.0) }
     let st = ui.canvas.StrokeStyle.plain(ink)
-    let step = 162.0 / 56.0
+    let x_start: f32 = 2.0
+    let span: f32 = 110.0
+    let step = span / 56.0
     for i in 0..56u64 {
-        let x0 = (7.0 + i.to_f64() * step).to_f32()
-        let x1 = (7.0 + (i + 1u64).to_f64() * step).to_f32()
-        let y0 = macamp.eq_curve_point_at_x(s, x0.to_f64())
-        let y1 = macamp.eq_curve_point_at_x(s, x1.to_f64())
+        let x0 = x_start + i.to_f32() * step
+        let x1 = x_start + (i + 1u64).to_f32() * step
+        let t0 = i.to_f64() / 56.0
+        let t1 = (i + 1u64).to_f64() / 56.0
+        let y0 = macamp.eq_curve_point_y(s, t0)
+        let y1 = macamp.eq_curve_point_y(s, t1)
         c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), st)
     }
 }
@@ -350,16 +354,21 @@ pub fn paint_eq_thumb_one(mut c: ui.canvas.Ctx, db: f64) {
     macamp.vector_fill(mut c, tx + 6.0, ty + 3.0, 1.0, 5.0, ui.Color.srgb(8u8, 8u8, 16u8, 1.0))
 }
 
+/// Pure scrollbar thumb height for a given track count in the 58pt groove (fills groove when all tracks fit).
+pub fn pl_thumb_h(total_tracks: u64) -> f64 {
+    let vis = macamp.PLAYLIST_VISIBLE_ROWS.to_f64()
+    let total = total_tracks.to_f64()
+    if total > vis && total > 0.0 {
+        return std.num.max(12.0, (58.0 * vis / total).round())
+    }
+    58.0
+}
+
 /// Playlist scrollbar track (canvas [260,20,8,58]): dark groove plus proportional metallic bevel thumb.
 pub fn paint_pl_thumb(mut c: ui.canvas.Ctx, s: State) {
     macamp.vector_fill(mut c, 0.0, 0.0, 8.0, 58.0, ui.Color.srgb(41u8, 41u8, 64u8, 1.0))
     let mx = s.playlist.max_scroll()
-    let total = s.playlist.tracks.len().to_f32()
-    let vis = macamp.PLAYLIST_VISIBLE_ROWS.to_f32()
-    let th = 58.0
-    if total > vis && mx > 0i64 {
-        th = std.num.max(12.0, (58.0 * vis / total).round())
-    }
+    let th = macamp.pl_thumb_h(s.playlist.tracks.len()).to_f32()
     let off = if mx > 0i64 { s.playlist.scroll_offset.to_f64() / mx.to_f64() } else { 0.0 }
     let travel = 58.0 - th
     let ty = (std.num.clamp(off, 0.0, 1.0).to_f32() * travel).round()

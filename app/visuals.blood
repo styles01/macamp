@@ -245,6 +245,7 @@ pub struct MilkPreset {
     pub source_sections: u64 = 0
     pub has_mode: bool = false
     pub settings: VisualSettings = VisualSettings {}
+    pub present: Vec<str> = []
     pub per_frame: Vec<str> = []
     pub init: Vec<str> = []
     pub warp: Vec<str> = []
@@ -377,44 +378,63 @@ pub fn parse_milk(move text: str) -> MilkPreset {
             p.name = milk_scalar(value)
         } else if key == "mode" || key == "visual_mode"
             || (key.contains("visual") && key.contains("mode")) {
+            if !p.present.contains("mode") { p.present.push("mode") }
             p.settings.mode = milk_mode(value)
             p.has_mode = true
         } else if key.contains("wave") && key.contains("mode") {
+            if !p.present.contains("wave_mode") { p.present.push("wave_mode") }
             p.settings.wave_mode = milk_u64(value, 0u64)
         } else if key == "wave_r" || key == "fwave_r" {
+            if !p.present.contains("wave_color.r") { p.present.push("wave_color.r") }
             p.settings.wave_color.r = std.f64.clamp(milk_number(value, 0.0), 0.0, 1.0)
         } else if key == "wave_g" || key == "fwave_g" {
+            if !p.present.contains("wave_color.g") { p.present.push("wave_color.g") }
             p.settings.wave_color.g = std.f64.clamp(milk_number(value, 1.0), 0.0, 1.0)
         } else if key == "wave_b" || key == "fwave_b" {
+            if !p.present.contains("wave_color.b") { p.present.push("wave_color.b") }
             p.settings.wave_color.b = std.f64.clamp(milk_number(value, 0.0), 0.0, 1.0)
         } else if key == "wave_a" || key == "fwave_a" {
+            if !p.present.contains("wave_color.a") { p.present.push("wave_color.a") }
             p.settings.wave_color.a = std.f64.clamp(milk_number(value, 1.0), 0.0, 1.0)
         } else if key == "wave_usedots" || key == "wave_dots" || key == "nwave_usedots" {
+            if !p.present.contains("wave_usedots") { p.present.push("wave_usedots") }
             p.settings.wave_usedots = milk_bool(value)
         } else if key == "wave_thick" || key == "wave_thickness" || key == "nwave_thick" {
+            if !p.present.contains("wave_thick") { p.present.push("wave_thick") }
             p.settings.wave_thick = milk_bool(value)
         } else if key == "wave_additive" || key == "nwave_additive" {
+            if !p.present.contains("wave_additive") { p.present.push("wave_additive") }
             p.settings.wave_additive = milk_bool(value)
         } else if key == "wave_brighten" || key == "nwave_brighten" {
+            if !p.present.contains("wave_brighten") { p.present.push("wave_brighten") }
             p.settings.wave_brighten = milk_bool(value)
         } else if key == "decay" || key == "fdecay" {
+            if !p.present.contains("decay") { p.present.push("decay") }
             p.settings.decay = std.f64.clamp(milk_number(value, 0.98), 0.0, 1.0)
         } else if key == "gamma" || key == "fgamma" || key == "fgammaadj" {
+            if !p.present.contains("gamma") { p.present.push("gamma") }
             p.settings.gamma = std.f64.clamp(milk_number(value, 1.0), 0.01, 16.0)
         } else if key == "zoom" || key == "fzoom" {
+            if !p.present.contains("zoom") { p.present.push("zoom") }
             p.settings.zoom = std.f64.clamp(milk_number(value, 1.0), 0.01, 16.0)
         } else if key == "rot" || key == "frot" {
+            if !p.present.contains("rot") { p.present.push("rot") }
             p.settings.rot = milk_number(value, 0.0)
         } else if key.contains("bars") && key.contains("mode") {
+            if !p.present.contains("bars_mode") { p.present.push("bars_mode") }
             p.settings.bars_mode = milk_u64(value, 1u64)
         } else if key.contains("bars") && (key.contains("num") || key.contains("count"))
             && key.contains("x") {
+            if !p.present.contains("bars_num_x") { p.present.push("bars_num_x") }
             p.settings.bars_num_x = milk_u64(value, 20u64)
         } else if key.contains("bars") && key.contains("sensitivity") {
+            if !p.present.contains("bars_sensitivity") { p.present.push("bars_sensitivity") }
             p.settings.bars_sensitivity = std.f64.clamp(milk_number(value, 1.0), 0.0, 16.0)
         } else if key.contains("bars") && key.contains("color") && key.ends_with("t") {
+            if !p.present.contains("bars_color_t") { p.present.push("bars_color_t") }
             p.settings.bars_color_t = milk_color(value, p.settings.bars_color_t)
         } else if key.contains("bars") && key.contains("color") && key.ends_with("b") {
+            if !p.present.contains("bars_color_b") { p.present.push("bars_color_b") }
             p.settings.bars_color_b = milk_color(value, p.settings.bars_color_b)
         } else {
             p.other.push("${key}=${value}")
@@ -425,7 +445,34 @@ pub fn parse_milk(move text: str) -> MilkPreset {
 
 pub fn visual_apply_preset(mut v: Visual, p: MilkPreset) {
     let prev_mode = v.settings.mode
-    v.settings = p.settings.clone()
+    let merged = v.settings.clone()
+    if p.present.is_empty() {
+        merged = p.settings.clone()
+    } else {
+        for pi in 0..p.present.len() {
+            let fp: str = "${p.present[pi]}"
+            if fp == "mode" { merged.mode = p.settings.mode }
+            else if fp == "wave_mode" { merged.wave_mode = p.settings.wave_mode }
+            else if fp == "wave_color.r" { merged.wave_color.r = p.settings.wave_color.r }
+            else if fp == "wave_color.g" { merged.wave_color.g = p.settings.wave_color.g }
+            else if fp == "wave_color.b" { merged.wave_color.b = p.settings.wave_color.b }
+            else if fp == "wave_color.a" { merged.wave_color.a = p.settings.wave_color.a }
+            else if fp == "wave_usedots" { merged.wave_usedots = p.settings.wave_usedots }
+            else if fp == "wave_thick" { merged.wave_thick = p.settings.wave_thick }
+            else if fp == "wave_additive" { merged.wave_additive = p.settings.wave_additive }
+            else if fp == "wave_brighten" { merged.wave_brighten = p.settings.wave_brighten }
+            else if fp == "decay" { merged.decay = p.settings.decay }
+            else if fp == "gamma" { merged.gamma = p.settings.gamma }
+            else if fp == "zoom" { merged.zoom = p.settings.zoom }
+            else if fp == "rot" { merged.rot = p.settings.rot }
+            else if fp == "bars_mode" { merged.bars_mode = p.settings.bars_mode }
+            else if fp == "bars_num_x" { merged.bars_num_x = p.settings.bars_num_x }
+            else if fp == "bars_sensitivity" { merged.bars_sensitivity = p.settings.bars_sensitivity }
+            else if fp == "bars_color_t" { merged.bars_color_t = p.settings.bars_color_t }
+            else if fp == "bars_color_b" { merged.bars_color_b = p.settings.bars_color_b }
+        }
+    }
+    v.settings = merged
     if !p.has_mode { v.settings.mode = prev_mode }
     v.update_plasma()
 }

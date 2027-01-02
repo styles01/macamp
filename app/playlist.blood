@@ -786,11 +786,14 @@ pub fn Playlist.toggle_selected(mut p: Playlist, i: u64) {
 
 pub fn Playlist.select_range(mut p: Playlist, to: u64) {
     if p.tracks.is_empty() { return }
-    let lo = std.num.min(p.ix, std.num.min(to, p.tracks.len() - 1u64))
-    let hi = std.num.max(p.ix, std.num.min(to, p.tracks.len() - 1u64))
-    for j in lo..(hi + 1u64) {
-        if j < p.selected.len() { p.selected[j] = true }
+    let target = std.num.min(to, p.tracks.len() - 1u64)
+    let lo = std.num.min(p.ix, target)
+    let hi = std.num.max(p.ix, target)
+    for j in 0..p.selected.len() {
+        p.selected[j] = j >= lo && j <= hi
     }
+    p.ix = target
+    p.reveal()
 }
 
 pub fn Playlist.map_old(p: Playlist, old: u64) -> u64 {
@@ -811,6 +814,7 @@ pub fn Playlist.select(mut p: Playlist, i: u64) {
         p.ix = std.num.min(i, p.tracks.len() - 1u64)
         if p.ix < p.selected.len() { p.selected[p.ix] = true }
         if p.shuffle { p.pos = p.order.index_of(p.ix) ?? 0u64 }
+        p.reveal()
     }
 }
 
@@ -903,3 +907,37 @@ pub fn Playlist.remove_selected(mut p: Playlist) {
     p.clamp_scroll()
 }
 
+
+/// Move all selected tracks one position up (`delta < 0`) or down (`delta > 0`) preserving relative order,
+/// permuting tracks, durations, labels, selected and label_checked together and remapping cursor.
+pub fn Playlist.move_selected_step(mut p: Playlist, delta: i64) {
+    let n = p.tracks.len()
+    if n < 2u64 || delta == 0i64 { return }
+    let ord: Vec<u64> = Vec.new()
+    for i in 0..n { ord.push(i) }
+    if delta < 0i64 {
+        for j in 1..n {
+            let cur = ord[j]
+            let prev = ord[j - 1u64]
+            let cur_sel = cur < p.selected.len() && p.selected[cur]
+            let prev_sel = prev < p.selected.len() && p.selected[prev]
+            if cur_sel && !prev_sel {
+                ord[j] = prev
+                ord[j - 1u64] = cur
+            }
+        }
+    } else {
+        for k in 0..(n - 1u64) {
+            let idx = n - 2u64 - k
+            let cur = ord[idx]
+            let nxt = ord[idx + 1u64]
+            let cur_sel = cur < p.selected.len() && p.selected[cur]
+            let nxt_sel = nxt < p.selected.len() && p.selected[nxt]
+            if cur_sel && !nxt_sel {
+                ord[idx] = nxt
+                ord[idx + 1u64] = cur
+            }
+        }
+    }
+    p.apply_permutation(ord)
+}

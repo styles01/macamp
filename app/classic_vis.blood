@@ -322,7 +322,7 @@ pub fn apply_demo_visuals(mut s: State, osc: bool) {
 /// True when the process was launched with a visual proof seed flag (`--demo-vis` or `--demo-osc`).
 pub fn demo_mode_active() -> bool needs { std.sys.Env } {
     for a in std.os.args() {
-        if a == "--demo-vis" || a == "--demo-osc" || a == "--demo-shade" { return true }
+        if a == "--demo-vis" || a == "--demo-osc" || a == "--demo-shade" || a == "--demo-menu" { return true }
     }
     false
 }
@@ -331,13 +331,16 @@ pub fn demo_mode_active() -> bool needs { std.sys.Env } {
 pub fn apply_demo_from_args(mut s: State) needs { std.sys.Env } {
     let is_osc = false
     let shade_all = false
+    let menu_open = false
     for a in std.os.args() {
         if a == "--demo-osc" { is_osc = true }
         if a == "--demo-shade" { shade_all = true }
+        if a == "--demo-menu" { menu_open = true }
     }
     macamp.apply_demo_visuals(mut s, is_osc)
     if shade_all {
         s.shade = true
         s.eq_shade = true
     }
+    if menu_open { s.main_menu = true }
 }

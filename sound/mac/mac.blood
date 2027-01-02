@@ -19,6 +19,7 @@ pub shareable extern service Mac {
     priv fn speaker_balance(s: u64, pan: f32) = "sm_speaker_balance"
     priv fn host_clear_menu_key(key: [u8]) -> i32 = "sm_host_clear_menu_key"
     priv fn host_install_open_handler() = "sm_host_install_open_handler"
+    priv fn host_dnd_count() -> u64 = "sm_dnd_registered_count"
     priv fn host_open_count() -> u64 = "sm_host_open_count"
     priv fn host_pop_open_path(mut buf: [u8], cap: u64) -> u64 = "sm_host_pop_open_path"
     priv fn speaker_state(s: u64, now_ns: u64, mut out: RawState) = "sm_speaker_state"
@@ -77,6 +78,9 @@ priv fn utf8_prefix(b: Vec<u8>, n: u64) -> str {
     for i in 0..n { out.push(b[i]) }
     try { std.text.from_utf8(out)? } catch { std.Malformed { .. } => "" }
 }
+
+/// Count of live native windows registered to accept Finder file drags (Main, EQ, Playlist).
+pub fn dnd_registered_count() -> u64 needs { Mac } { Mac.host_dnd_count() }
 
 /// Pops up to 32 paths delivered via Finder/Open With/`open -a` Apple Events (non-blocking).
 pub fn take_open_paths() -> Vec<str> needs { Mac } {

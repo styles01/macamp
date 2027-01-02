@@ -681,3 +681,19 @@ test "config preset sentinel 255 round-trips while out-of-range values clamp" {
     macamp.config_apply_text(mut s2, body)
     assert s2.preset == 255u64
 }
+
+test "pure reducer Nudge and Dock queue native origin moves and Nudge is not overwritten" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { origin_x: 100.0, origin_y: 500.0, panel_ui_actual: 1.6 }
+        rt_step(mut s, Msg.Nudge { id: WinId.Main, dx: 10.0, dy: -10.0 }, orders, told)
+        assert s.origin_moves.len() == 1u64
+        assert s.origin_moves[0].id is WinId.Main && s.origin_moves[0].x == 110.0 && s.origin_moves[0].y == 490.0
+        rt_step(mut s, Msg.Dock, orders, told)
+        assert s.eq_on && s.pl_on && s.origin_moves.len() == 3u64
+        assert s.origin_moves[1].id is WinId.Eq && s.origin_moves[2].id is WinId.Pl
+    }
+}

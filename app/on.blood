@@ -229,6 +229,7 @@ pub fn remove_selected_safe(mut s: State, orders: std.sync.Channel<Order>) needs
 }
 
 priv fn prepare_dialog(mut s: State) {
+    s.main_menu = false
     s.shade = false
     s.preset_menu = false
     macamp.close_pl_menu(mut s)
@@ -357,12 +358,12 @@ pub fn save_playlist_dialog(mut s: State) needs { std.sys.Fs, ui.desktop.Host } 
 pub fn open_playlist(mut s: State, orders: std.sync.Channel<Order>) needs { std.sys.Fs, ui.desktop.Host, sound.Mac } {
     macamp.prepare_dialog(mut s)
     let opts = ui.desktop.OpenFileOptions {
-        title: .Some("Open playlist"),
+        title: .Some("Open audio or playlist"),
         prompt: .Some("Open"),
         can_choose_files: true,
         can_choose_directories: false,
-        allows_multiple: false,
-        allowed_extensions: ["m3u", "m3u8", "pls"]
+        allows_multiple: true,
+        allowed_extensions: ["m3u", "m3u8", "pls", "mp3", "m4a", "m4b", "aac", "flac", "wav", "wave", "aif", "aiff", "aifc", "caf"]
     }
     let result = try { ui.desktop.open_files(opts)? } catch {
         ui.desktop.Error.Unsupported => { macamp.set_error(mut s, "PLAYLIST PICKER UNAVAILABLE"); .None }
@@ -371,7 +372,12 @@ pub fn open_playlist(mut s: State, orders: std.sync.Channel<Order>) needs { std.
         ui.desktop.Error.Failed { .. } => { macamp.set_error(mut s, "PLAYLIST PICKER UNAVAILABLE"); .None }
     }
     if result is .Some(paths) {
-        for path in paths {
+        let list_files: Vec<str> = Vec.new()
+        let audio_files: Vec<str> = Vec.new()
+        for p in paths {
+            if sound.is_sound_name(p) { audio_files.push(p.clone()) } else { list_files.push(p.clone()) }
+        }
+        for path in list_files {
             let text = try { std.sys.Fs.read_text("${path}")? } catch {
                 std.sys.IoError { .. } => { macamp.set_error(mut s, "COULD NOT READ PLAYLIST"); " " }
                 std.Malformed { .. } => { macamp.set_error(mut s, "PLAYLIST FILE MALFORMED"); " " }
@@ -404,6 +410,7 @@ pub fn open_playlist(mut s: State, orders: std.sync.Channel<Order>) needs { std.
             }
             break
         }
+        if !audio_files.is_empty() { macamp.handle_external_paths(mut s, orders, audio_files) }
     }
 }
 
@@ -485,6 +492,7 @@ pub fn on_with_picker(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, order
     } else if msg is .Eject {
         macamp.eject_files(mut s, orders)
     } else if msg is .Milk {
+        s.main_menu = false
         macamp.milk_open_dialog(mut s, mut cmds, orders, told, move msg)
     } else {
         macamp.on(mut s, move msg, mut cmds, orders, told)
@@ -757,6 +765,7 @@ priv fn handle_eq_enabled_toggle(mut s: State, orders: std.sync.Channel<Order>) 
 }
 
 priv fn handle_escape(mut s: State) {
+    s.main_menu = false
     s.err = ""
     s.jump_mode = 0u64
     s.entering = false
@@ -953,11 +962,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.VolUp => macamp.set_volume(mut s, orders, s.volume + 0.05),
         Msg.VolDown => macamp.set_volume(mut s, orders, s.volume - 0.05),
         Msg.ToggleTime => s.show_remaining = !s.show_remaining,
-        Msg.DoubleSize => s.double_size = !s.double_size,
+        Msg.DoubleSize => { s.double_size = !s.double_size; s.main_menu = false },
         Msg.Resize { factor } => s.resize_scale = std.f32.clamp(factor.to_f32(), 1.0, 2.5),
         Msg.ResizeStep { delta } => s.resize_scale = std.f32.clamp(s.resize_scale + delta.to_f32(), 1.0, 2.5),
         Msg.OpenPlaylist => macamp.close_pl_menu(mut s),
-        Msg.SelectAll => { s.playlist.select_all(); s.playlist_focus = true; macamp.close_pl_menu(mut s) },
+        Msg.SelectAll => { s.playlist.select_all(); s.playlist_focus = true; macamp.close_pl_menu(mut s); s.main_menu = false },
         Msg.SelectLast => { if !s.playlist.tracks.is_empty() { s.playlist.move_cursor(s.playlist.tracks.len() - 1u64); s.playlist_focus = true; macamp.sync_playlist(mut s) } },
         Msg.InvertSelection => { s.playlist.invert_selection(); macamp.close_pl_menu(mut s) },
         Msg.RemoveSelected => { macamp.remove_selected_safe(mut s, orders); macamp.close_pl_menu(mut s) },
@@ -972,19 +981,34 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.ClosePlMenu => macamp.close_pl_menu(mut s),
         Msg.SelectNone => { s.playlist.select_none(); macamp.close_pl_menu(mut s) },
         Msg.Scope => { s.sa_off = false; s.scope_on = !s.scope_on; s.visual.settings.mode = if s.scope_on { .Scope } else { .Bars } },
-        Msg.Help => { s.help_on = !s.help_on; if s.help_on { s.shade = false; s.entering = false; s.preset_menu = false; macamp.close_pl_menu(mut s); s.entry_invalid = false; s.entry_error = "" } },
+        Msg.Help => { s.main_menu = false; s.help_on = !s.help_on; if s.help_on { s.shade = false; s.entering = false; s.preset_menu = false; macamp.close_pl_menu(mut s); s.entry_invalid = false; s.entry_error = "" } },
         Msg.Escape => macamp.handle_escape(mut s),
         Msg.DismissError => { s.err = ""; if s.entering { cmds.focus(ui.key("root").child("path_modal").child("path_row").child("path_panel").child("path_input")) } },
         Msg.Close => { macamp.save_config(mut s); let _ = orders.try_send(.Quit); cmds.quit() },
-        Msg.Shade => s.shade = !s.shade,
+        Msg.Shade => { s.shade = !s.shade; s.main_menu = false },
         Msg.ShadeEq => s.eq_shade = !s.eq_shade,
         Msg.ShadePl => s.pl_shade = !s.pl_shade,
         Msg.SortList => macamp.permute_list(mut s, 0u64, orders),
         Msg.ReverseList => macamp.permute_list(mut s, 1u64, orders),
         Msg.RandomList => macamp.permute_list(mut s, 2u64, orders),
         Msg.ClearList => { macamp.close_pl_menu(mut s); let _ = orders.try_send(.Stop); s.playing = false; s.paused = false; s.loaded = false; s.loading = false; s.loaded_ix = 0u64; s.auto_advancing = false; macamp.clear_metadata(mut s); s.playlist.clear(); macamp.sync_playlist(mut s); s.err = "" },
-        Msg.Nudge { id, dx, dy } => match id { WinId.Main => { s.origin_x += dx; s.origin_y += dy }, WinId.Eq => { s.eq_x += dx; s.eq_y += dy }, WinId.Pl => { s.pl_x += dx; s.pl_y += dy } },
-        Msg.Dock => { let (ex, ey, px, py) = macamp.dock_positions_now(s); s.eq_x = ex.to_f32(); s.eq_y = ey.to_f32(); s.pl_x = px.to_f32(); s.pl_y = py.to_f32() },
+        Msg.Nudge { id, dx, dy } => {
+            match id {
+                WinId.Main => { s.origin_x += dx; s.origin_y += dy; s.origin_moves.push(OriginMove { id: WinId.Main, x: s.origin_x, y: s.origin_y }) }
+                WinId.Eq => { s.eq_x += dx; s.eq_y += dy; s.origin_moves.push(OriginMove { id: WinId.Eq, x: s.eq_x, y: s.eq_y }) }
+                WinId.Pl => { s.pl_x += dx; s.pl_y += dy; s.origin_moves.push(OriginMove { id: WinId.Pl, x: s.pl_x, y: s.pl_y }) }
+            }
+            s.main_menu = false
+        },
+        Msg.Dock => {
+            s.eq_on = true
+            s.pl_on = true
+            let (ex, ey, px, py) = macamp.dock_positions_now(s)
+            s.eq_x = ex.to_f32(); s.eq_y = ey.to_f32(); s.pl_x = px.to_f32(); s.pl_y = py.to_f32()
+            s.origin_moves.push(OriginMove { id: WinId.Eq, x: s.eq_x, y: s.eq_y })
+            s.origin_moves.push(OriginMove { id: WinId.Pl, x: s.pl_x, y: s.pl_y })
+            s.main_menu = false
+        },
         Msg.Quit => { macamp.save_config(mut s); let _ = orders.try_send(.Quit); cmds.quit() },
         Msg.Show => s.visible = true,
         Msg.WindowFocus { .. } => {},
@@ -1018,7 +1042,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.PlMenu => { s.pl_menu = true; s.pl_menu_kind = 1u64; s.preset_menu = false },
         Msg.PlScroll { delta } => s.playlist.scroll_by(delta),
         Msg.PlScrollTo { offset } => s.playlist.set_scroll(offset),
-        Msg.PlSbDrag { y, start_y, start } => { if start { s.sb_base_off = s.playlist.scroll_offset }; let mx = s.playlist.max_scroll(); if mx > 0i64 { let drows = (((y - start_y).to_f64() / 40.0) * mx.to_f64()).to_i64(); s.playlist.set_scroll(s.sb_base_off + drows) } },
+        Msg.PlSbDrag { y, start_y, start } => { if start { s.sb_base_off = s.playlist.scroll_offset }; let mx = s.playlist.max_scroll(); let travel = 58.0 - macamp.pl_thumb_h(s.playlist.tracks.len()); if mx > 0i64 && travel > 1.0 { let drows = (((y - start_y).to_f64() / travel) * mx.to_f64()).to_i64(); s.playlist.set_scroll(s.sb_base_off + drows) } },
         Msg.PlEscape => { if s.pl_menu { macamp.close_pl_menu(mut s) } else { macamp.handle_escape(mut s) } },
         Msg.EqEscape => { if s.preset_menu { s.preset_menu = false } else { macamp.handle_escape(mut s) } },
         Msg.JumpMode { mode } => { s.jump_mode = mode; s.shade = false; s.entering = false; s.help_on = false; s.preset_menu = false; macamp.close_pl_menu(mut s); s.err = ""; s.entry = ""; s.entry_invalid = false; s.entry_error = ""; if mode != 0u64 { cmds.focus(ui.key("root").child("jump_modal").child("jump_row").child("jump_panel").child("jump_input")) } },
@@ -1035,6 +1059,26 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 if s.err == "" { let preset = macamp.parse_milk(text); macamp.visual_apply_preset(mut s.visual, preset); s.visual_frame = macamp.visual_tick(mut s.visual, 0u64) }
             }
         },
+        Msg.MainMenu { open } => { s.main_menu = open; if open { s.help_on = false; s.preset_menu = false; macamp.close_pl_menu(mut s) } }
+        Msg.MainMenuClose => { s.main_menu = false }
+        Msg.MoveUp => {
+            if !s.playlist.tracks.is_empty() {
+                let old_loaded = s.loaded_ix
+                s.playlist.move_selected_step(-1i64)
+                s.loaded_ix = s.playlist.map_old(old_loaded)
+                macamp.sync_playlist(mut s)
+            }
+            s.main_menu = false
+        }
+        Msg.MoveDown => {
+            if !s.playlist.tracks.is_empty() {
+                let old_loaded = s.loaded_ix
+                s.playlist.move_selected_step(1i64)
+                s.loaded_ix = s.playlist.map_old(old_loaded)
+                macamp.sync_playlist(mut s)
+            }
+            s.main_menu = false
+        }
         Msg.Poll => macamp.tick_step(mut s, orders, told, false),
         Msg.Tick => macamp.tick_step(mut s, orders, told, true),
     }
@@ -1080,6 +1124,28 @@ pub fn config_to_text(s: State) -> str {
         lines.push("eq${i}=${db100}")
     }
     lines.push("preset=${s.preset}")
+    lines.push("vis_gamma=${(s.visual.settings.gamma * 1000.0).round().to_i64()}")
+    lines.push("vis_decay=${(s.visual.settings.decay * 1000.0).round().to_i64()}")
+    lines.push("vis_zoom=${(s.visual.settings.zoom * 1000.0).round().to_i64()}")
+    lines.push("vis_rot=${(s.visual.settings.rot * 1000.0).round().to_i64()}")
+    lines.push("vis_bars_sens=${(s.visual.settings.bars_sensitivity * 1000.0).round().to_i64()}")
+    lines.push("vis_wave_mode=${s.visual.settings.wave_mode}")
+    lines.push("vis_bars_mode=${s.visual.settings.bars_mode}")
+    lines.push("vis_bars_numx=${s.visual.settings.bars_num_x}")
+    lines.push("vis_wave_dots=${macamp.bool01(s.visual.settings.wave_usedots)}")
+    lines.push("vis_wave_thick=${macamp.bool01(s.visual.settings.wave_thick)}")
+    lines.push("vis_wave_add=${macamp.bool01(s.visual.settings.wave_additive)}")
+    lines.push("vis_wave_bright=${macamp.bool01(s.visual.settings.wave_brighten)}")
+    lines.push("vis_wave_r=${(s.visual.settings.wave_color.r * 1000.0).round().to_i64()}")
+    lines.push("vis_wave_g=${(s.visual.settings.wave_color.g * 1000.0).round().to_i64()}")
+    lines.push("vis_wave_b=${(s.visual.settings.wave_color.b * 1000.0).round().to_i64()}")
+    lines.push("vis_bt_r=${(s.visual.settings.bars_color_t.r * 1000.0).round().to_i64()}")
+    lines.push("vis_bt_g=${(s.visual.settings.bars_color_t.g * 1000.0).round().to_i64()}")
+    lines.push("vis_bt_b=${(s.visual.settings.bars_color_t.b * 1000.0).round().to_i64()}")
+    lines.push("vis_bb_r=${(s.visual.settings.bars_color_b.r * 1000.0).round().to_i64()}")
+    lines.push("vis_bb_g=${(s.visual.settings.bars_color_b.g * 1000.0).round().to_i64()}")
+    lines.push("vis_bb_b=${(s.visual.settings.bars_color_b.b * 1000.0).round().to_i64()}")
+
     "${std.text.join(lines, "\n")}\n"
 }
 
@@ -1107,6 +1173,27 @@ pub fn config_apply_text(mut s: State, text: str) {
             else if key == "oscstyle" { ostyle = std.num.clamp(n, 0i64, 2i64) }
             else if key == "preamp" { s.preamp = std.num.clamp(n, -1200i64, 1200i64).to_f64() / 100.0 }
             else if key == "preset" { s.preset = if n == 255i64 { 255u64 } else { std.num.clamp(n, 0i64, 11i64).to_u64() } }
+            else if key == "vis_gamma" { s.visual.settings.gamma = std.f64.clamp(n.to_f64(), 10.0, 16000.0) / 1000.0 }
+            else if key == "vis_decay" { s.visual.settings.decay = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
+            else if key == "vis_zoom" { s.visual.settings.zoom = std.f64.clamp(n.to_f64(), 10.0, 16000.0) / 1000.0 }
+            else if key == "vis_rot" { s.visual.settings.rot = std.f64.clamp(n.to_f64(), -10000.0, 10000.0) / 1000.0 }
+            else if key == "vis_bars_sens" { s.visual.settings.bars_sensitivity = std.f64.clamp(n.to_f64(), 0.0, 16000.0) / 1000.0 }
+            else if key == "vis_wave_mode" { s.visual.settings.wave_mode = n.to_u64() }
+            else if key == "vis_bars_mode" { s.visual.settings.bars_mode = n.to_u64() }
+            else if key == "vis_bars_numx" { s.visual.settings.bars_num_x = std.num.clamp(n, 4i64, 75i64).to_u64() }
+            else if key == "vis_wave_dots" { s.visual.settings.wave_usedots = n != 0i64 }
+            else if key == "vis_wave_thick" { s.visual.settings.wave_thick = n != 0i64 }
+            else if key == "vis_wave_add" { s.visual.settings.wave_additive = n != 0i64 }
+            else if key == "vis_wave_bright" { s.visual.settings.wave_brighten = n != 0i64 }
+            else if key == "vis_wave_r" { s.visual.settings.wave_color.r = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
+            else if key == "vis_wave_g" { s.visual.settings.wave_color.g = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
+            else if key == "vis_wave_b" { s.visual.settings.wave_color.b = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
+            else if key == "vis_bt_r" { s.visual.settings.bars_color_t.r = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
+            else if key == "vis_bt_g" { s.visual.settings.bars_color_t.g = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
+            else if key == "vis_bt_b" { s.visual.settings.bars_color_t.b = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
+            else if key == "vis_bb_r" { s.visual.settings.bars_color_b.r = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
+            else if key == "vis_bb_g" { s.visual.settings.bars_color_b.g = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
+            else if key == "vis_bb_b" { s.visual.settings.bars_color_b.b = std.f64.clamp(n.to_f64(), 0.0, 1000.0) / 1000.0 }
             else if key.starts_with("eq") && key.len() == 3u64 {
                 let digit = std.text.byte(key, 2u64)
                 if digit >= 48u8 && digit <= 57u8 {

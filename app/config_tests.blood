@@ -234,3 +234,33 @@ test "Boot sets booted flag so queued Apple Event opens apply only after boot co
         assert s.booted
     }
 }
+
+
+test "VisualSettings fields persist across config round-trip and partial milk preset merges onto current" {
+    let s = State {}
+    s.visual.settings.gamma = 2.5
+    s.visual.settings.bars_sensitivity = 1.75
+    s.visual.settings.wave_usedots = true
+    s.visual.settings.wave_thick = true
+    s.visual.settings.wave_color.r = 0.25
+    s.visual.settings.wave_color.g = 0.5
+    s.visual.settings.wave_color.b = 0.75
+    s.visual.settings.bars_color_t.r = 0.6
+    let txt = macamp.config_to_text(s)
+    let s2 = State {}
+    macamp.config_apply_text(mut s2, txt)
+    assert (s2.visual.settings.gamma - 2.5).abs() < 0.002
+    assert (s2.visual.settings.bars_sensitivity - 1.75).abs() < 0.002
+    assert s2.visual.settings.wave_usedots && s2.visual.settings.wave_thick
+    assert (s2.visual.settings.wave_color.r - 0.25).abs() < 0.002
+    assert (s2.visual.settings.wave_color.g - 0.5).abs() < 0.002
+    assert (s2.visual.settings.bars_color_t.r - 0.6).abs() < 0.002
+
+    // Partial .milk preset changing only gamma must NOT clobber wave_color or wave_thick.
+    let mvis = Visual { settings: s2.visual.settings }
+    let mp = macamp.parse_milk("[preset00]\ngamma=4.0\n")
+    macamp.visual_apply_preset(mut mvis, mp)
+    assert (mvis.settings.gamma - 4.0).abs() < 0.01
+    assert mvis.settings.wave_thick && mvis.settings.wave_usedots
+    assert (mvis.settings.wave_color.g - 0.5).abs() < 0.002
+}

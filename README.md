@@ -44,7 +44,7 @@ canvases replace bitmap skin sprites, so the chrome and glyphs stay crisp when s
 
 - **Published:** `v0.1.1` pre-release on [GitHub Releases](https://github.com/styles01/macamp/releases) — universal `.app` zip (`arm64` + `x86_64`) and SHA-256 checksum file (`v0.1` remains available as the initial preview).
 - **Platform:** macOS 15.0 (Sequoia) or later on Apple Silicon and Intel; ad-hoc signed (`codesign --verify --deep --strict` passes).
-- **Tested:** **173/173** `blood test` tests passing, also **173/173 executed under AddressSanitizer** (`--asan`, 0 sanitizer errors). Real macOS LaunchServices `open -a` cold-start and warm file-open verified on the live app (see [`docs/reviews/hardening-0.1.1.md`](docs/reviews/hardening-0.1.1.md)).
+- **Tested:** **178/178** `blood test` tests passing, also **178/178 executed under AddressSanitizer** (`--asan`, 0 sanitizer errors). Real macOS LaunchServices `open -a` cold-start and warm file-open verified on the live app (see [`docs/reviews/hardening-0.1.1.md`](docs/reviews/hardening-0.1.1.md)).
 - **Default visualizer:** classic Spectrum analyzer (`vismode=0`); press `O` or `2` (or click the LCD visualizer) for Oscilloscope.
 - **Full audit:** independent feature and code review checked in at [`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md).
 
@@ -88,7 +88,8 @@ repository; anyone without access can build locally from source.
 ## Features
 
 - **Main player, Equalizer and Playlist windows** as native macOS borderless panels: custom frameless titlebars,
-  drag to move (`Option + Arrow keys` nudges by 10 px), Windowshade (`Ctrl+W` or titlebar shade button), Double Size
+  drag to move (`Option + Arrow keys` nudges by 10 px and applies to real native windows), a titlebar menu on Main
+  (Windowshade, Double Size, Dock, Add/Open/Save, Load `.milk`, Path Entry, Help), Finder drag-and-drop, Windowshade (`Ctrl+W` or titlebar shade button), Double Size
   (`Cmd+D` / `Ctrl+D`) and scale from 100% to 250% (`Cmd+=` / `Cmd+-`).
 - **Pixel-measured Winamp chrome, vector-drawn:** flat `#BDCED6` button faces with exact 1 px highlight/shadow/border
   bands, recessed lamp wells, crisp three-point transport triangles, bold labels centred to reference ink positions,
@@ -249,7 +250,7 @@ Transport and window shortcuts are bound on **Main, EQ and Playlist** unless not
 | `T` | Toggle elapsed / remaining time on LCD |
 | `E` | Toggle Equalizer window |
 | `L` | Toggle Playlist window |
-| `D` | Dock EQ/Playlist layout relative to main window |
+| `D` | Open (if needed) and dock EQ and Playlist flush against the main window |
 | `Cmd+D` (or `Ctrl+D`) | Toggle Double Size |
 | `Cmd+=` / `Cmd+-` | Increase / decrease window scale (100%–250%) |
 | `` ` `` or `Ctrl+W` or titlebar shade button | Windowshade this window (compact titlebar-only view) |
@@ -258,16 +259,17 @@ Transport and window shortcuts are bound on **Main, EQ and Playlist** unless not
 | `Shift+O` | Cycle Oscilloscope style (Dots / Line / Solid) |
 | `1` / `2` / `3` / `4` | Select Spectrum (`Bars`) / Oscilloscope (`Scope`) / `Wave` / `Plasma` directly |
 | `Shift+?` | Toggle Help overlay |
-| `J` | Jump-to-File modal |
-| `Ctrl+J` | Jump-to-Time modal |
-| `Cmd+O` or `Ctrl+O` | Open playlist file (`.m3u`, `.m3u8`, `.pls`) — replaces playlist |
+| `J` | Jump-to-File modal (Main, EQ or Playlist focused) |
+| `Ctrl+J` or `Cmd+J` | Jump-to-Time modal (Main, EQ or Playlist focused) |
+| `Cmd+O` or `Ctrl+O` | Open audio files (`.mp3`, `.m4a`, `.flac`, `.wav`…) and/or `.m3u`/`.pls` playlists (multi-select) |
 | `Cmd+S` or `Ctrl+S` (or `MISC → SAVE LIST`) | Save playlist as `.m3u` or `.pls` (choose extension in Save dialog) |
 | `Cmd+P` | Path-entry modal (absolute path; replaces playlist) |
 | `Cmd+A` | Select all playlist entries |
 | `Cmd+I` (on Main) | Invert playlist selection |
 | `Delete` / `Backspace` / `Cmd+Delete` | Remove selected playlist entries |
 | `Cmd+Q` | Quit (saves settings) |
-| `Option + Arrow keys` | Nudge window position by 10 px |
+| `Option + Arrow keys` | Nudge main window position by 10 px |
+| `Option + Up` / `Option + Down` (Playlist) | Move selected tracks up / down one position |
 | `Esc` | Dismiss open menu/modal overlay |
 | Double-click playlist row | Play that track |
 | Scroll wheel over playlist / scrollbar arrow click | Scroll playlist rows (arrows scroll 1 row, wheel 1 row, PageUp/Down page) |
@@ -279,7 +281,7 @@ Native dialogs (opened from Playlist `ADD`, `MISC` menu save, Eject, or playlist
 
 ## Configuration
 
-Settings are stored as `key=value` lines in `~/Library/Application Support/MacAMP/config.txt` and saved atomically (temporary file + rename) on normal Quit, window Close and debounced autosave after state changes.
+Settings (plus `.milk` visual parameters such as `gamma`, `decay`, `wave_*` and `bars_*` fields under `vis_*` keys) are stored as `key=value` lines in `~/Library/Application Support/MacAMP/config.txt` and saved atomically (temporary file + rename) on normal Quit, window Close and debounced autosave after state changes.
 
 | Key | Meaning | Values |
 | --- | --- | --- |
@@ -372,7 +374,7 @@ blood lint app         # Lint (currently reports warnings; see below)
 ```
 
 Current status on `main` (`v0.1.1`):
-- `blood test` runs **173 tests** across `app`, `sound` and `plugins` and all pass — both normally and uncached under `blood test --asan` (172 executed, 0 sanitizer errors). `blood check app` and workspace checks pass.
+- `blood test` runs **178 tests** across `app`, `sound` and `plugins` and all pass — both normally and uncached under `blood test --asan` (172 executed, 0 sanitizer errors). `blood check app` and workspace checks pass.
 - `blood lint` still reports non-fatal style advisories (intentional audio-thread sleeps in tests, multi-boolean helpers and package-internal exports); silent-catch and unused-local lint categories are clean.
 - Manual C/ObjC audio-callback stress checks (device-disconnect simulation and tap lifecycle checks that do not open real audio devices) live in `sound/mac/check.sh`.
 - The test suite is strongest on DSP, file decoding/tags, spectrum math, playlist algorithms, headless click routing and linear ownership; reducer (`on`), config round-trip and worker-loop integration tests are still limited (tracked in the review doc below).
@@ -399,12 +401,12 @@ Honest list of what still does **not** work or has not been physically verified 
 
 **Distribution and platform scope (non-goals / separate scope)**
 - **No `.wsz` raster skin support:** chrome is vector SVG/native geometry by design; classic bitmap skins are not loaded.
-- **`.milk` presets are INI-settings only:** wave color, dots and thickness settings apply, but MilkDrop `per_frame` / `warp` / `comp` EEL scripts and HLSL shaders are not executed (no MilkDrop/projectM VM bundled).
+- **`.milk` presets are INI-settings only:** parsed parameters merge onto current visual settings (partial presets no longer reset unspecified fields) and persist in `config.txt`, but MilkDrop `per_frame` / `warp` / `comp` EEL scripts and HLSL shaders are not executed and classic Spectrum keeps its 19-bar VISCOLOR layout.
 - **No internet radio or CD audio:** HTTP/HTTPS URLs in playlists are skipped rather than streamed; no CD audio playback/ripping.
 - **No Winamp plugin ABI and plugins not wired into runtime:** `plugins/` has manifest/protocol types and a Spotify credential-gated scaffold, not linked into playback.
 - **AudioToolbox formats only:** MP3, AAC/M4A/M4B (AAC & ALAC), FLAC, WAV, AIFF and CAF. Ogg Vorbis/Opus, tracker modules and MIDI are not decoded.
 - **Ad-hoc signature, no notarization:** Gatekeeper needs Right-click → Open or `xattr` on quarantined downloads (see Installation).
-- **Borderless panels, no native Dock minimize, no drop-onto-window handler:** use Windowshade to collapse panels; file drops are accepted via Finder / “Open With” / `open -a` or `ADD`, not drag-and-drop onto custom chrome.
+- **Borderless panels, no native Dock minimize:** use Windowshade to collapse panels. Finder drag-and-drop onto Main/EQ/PL is wired through native AppKit drop handlers (`dnd=3` window registration and pasteboard URL extraction verified); physical Finder drag-drop still needs an unlocked screen to confirm.
 - **No Winamp startup sound** (omitted intentionally pending audio-rights clearance).
 
 ---

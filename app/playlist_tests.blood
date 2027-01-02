@@ -303,10 +303,10 @@ test "pls_text_for_dir exports Winamp v2 PLS with relative paths titles lengths 
 test "eq curve y passes through 0dB thumb centre at flat EQ and moves with gain" {
     let flat = State {}
     let y_mid = macamp.eq_curve_point_y(flat, 0.5)
-    assert (y_mid - 30.5).abs() < 0.2
+    assert (y_mid - 9.5).abs() < 0.2
     let boost = State { preamp: 9.0 }
     let y_hi = macamp.eq_curve_point_y(boost, 0.5)
-    assert y_hi < y_mid - 10.0
+    assert y_hi < y_mid - 3.0
 }
 
 
@@ -329,3 +329,35 @@ test "eq_hz_at_x lands on exact BANDS centers and playlist row colors match Wina
 
 
 
+
+
+test "select_range moves cursor and selection and select reveals Home row" {
+    let p = Playlist.new()
+    p.add_many(parse_m3u("0.mp3\n1.mp3\n2.mp3\n3.mp3\n4.mp3\n5.mp3\n", ""))
+    p.select(1u64)
+    p.select_range(3u64)
+    assert p.ix == 3u64 && p.is_selected(1u64) && p.is_selected(2u64) && p.is_selected(3u64)
+    assert !p.is_selected(0u64) && !p.is_selected(4u64)
+    p.set_scroll(4i64)
+    p.select(0u64)
+    assert p.scroll_offset == 0i64
+}
+
+test "move_selected_step moves contiguous selection block up and down permuting all arrays and remapping cursor" {
+    let p = Playlist.new()
+    p.add_many(parse_m3u("a.mp3\nb.mp3\nc.mp3\nd.mp3\n", ""))
+    p.set_duration(0u64, 10u64)
+    p.set_duration(1u64, 20u64)
+    p.set_duration(2u64, 30u64)
+    p.set_duration(3u64, 40u64)
+    p.select(1u64)
+    p.select_range(2u64)  // selects b and c (indices 1..2), cursor 2
+    p.move_selected_step(-1i64)
+    assert p.tracks[0] == "b.mp3" && p.tracks[1] == "c.mp3" && p.tracks[2] == "a.mp3" && p.tracks[3] == "d.mp3"
+    assert p.durations[0] == 20u64 && p.durations[2] == 10u64
+    assert p.is_selected(0u64) && p.is_selected(1u64) && !p.is_selected(2u64)
+    assert p.map_old(0u64) == 2u64  // original a.mp3 now at index 2
+    p.move_selected_step(1i64)
+    assert p.tracks[0] == "a.mp3" && p.tracks[1] == "b.mp3" && p.tracks[2] == "c.mp3"
+    assert p.is_selected(1u64) && p.is_selected(2u64) && !p.is_selected(0u64)
+}

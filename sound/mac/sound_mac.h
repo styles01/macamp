@@ -63,5 +63,6 @@ void sm_tap_put(struct sm_tap *t, const float *in, size_t samples); // the callb
 int32_t sm_host_clear_menu_key(const char *key);
 
 void sm_host_install_open_handler(void);
+uint64_t sm_dnd_registered_count(void);
 uint64_t sm_host_open_count(void);
 uint64_t sm_host_pop_open_path(char *buf, uint64_t cap);
