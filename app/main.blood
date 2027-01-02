@@ -49,6 +49,7 @@ namespace macamp
     Quit
     Show
     WindowFocus { focused: bool }
+    WindowClose { id: WinId }
     Add
     PickFiles
     Entry { text: str }
@@ -115,20 +116,19 @@ pub fn text_contains_ci(hay: str, needle: str) -> bool {
 }
 
 pub fn cached_label(s: State, path: str) -> str {
-    for i in 0..s.label_keys.len() {
-        if s.label_keys[i] == path { return s.label_vals[i].clone() }
+    for i in 0..s.playlist.tracks.len() {
+        if s.playlist.tracks[i] == path {
+            if i < s.playlist.labels.len() && !s.playlist.labels[i].is_empty() {
+                return s.playlist.labels[i].clone()
+            }
+            return macamp.clean_track_label(path)
+        }
     }
-    macamp.file_label(path)
+    macamp.clean_track_label(path)
 }
 
 pub fn cache_playlist_labels(mut s: State) needs { std.sys.Fs } {
-    for path in s.tracks {
-        if !s.label_keys.contains("${path}") {
-            let lbl = macamp.id3_label(path, macamp.file_label(path))
-            s.label_keys.push(path.clone())
-            s.label_vals.push(lbl)
-        }
-    }
+    s.playlist.enrich_labels()
 }
 
 pub fn jump_matches(s: State, query: str) -> Vec<u64> {
@@ -170,6 +170,35 @@ pub fn frames_441_to_ms(frames: u64) -> u64 {
 
 pub fn view_scale(s: State) -> f32 {
     if s.double_size { 2.0 } else { s.resize_scale }
+}
+
+/// Native CG screen points per logical layout unit for panels (set_ui_scale(2500)).
+pub fn panel_ui_scale() -> f64 { 2.5 }
+
+pub fn main_logical_width(s: State) -> f64 {
+    275.0 * macamp.view_scale(s).to_f64()
+}
+
+pub fn main_logical_height(s: State) -> f64 {
+    let sc = macamp.view_scale(s).to_f64()
+    if s.shade { 14.0 * sc } else { 116.0 * sc }
+}
+
+pub fn main_logical_size(s: State) -> (f64, f64) {
+    (macamp.main_logical_width(s), macamp.main_logical_height(s))
+}
+
+/// Pure dock origins (eq_x, eq_y, pl_x, pl_y) in screen points using `unit` screen points per logical unit.
+/// With unit=1 the offsets are exactly main_logical_size (EQ at main_y+main_h, PL at main_x+main_w).
+pub fn dock_positions(s: State, unit: f64) -> (f64, f64, f64, f64) {
+    let (lw, lh) = macamp.main_logical_size(s)
+    let mx = s.origin_x.to_f64()
+    let my = s.origin_y.to_f64()
+    (mx, my + lh * unit, mx + lw * unit, my)
+}
+
+pub fn dock_positions_now(s: State) -> (f64, f64, f64, f64) {
+    macamp.dock_positions(s, macamp.panel_ui_scale())
 }
 
 pub struct State {
@@ -233,8 +262,9 @@ pub struct State {
     pub eq_auto_prev_enabled: bool = true
     pub last_saved_config: str = ""
     pub skip_attempts: u64 = 0u64
-    pub label_keys: Vec<str> = Vec.new()
-    pub label_vals: Vec<str> = Vec.new()
+    pub config_check_ticks: u64 = 0u64
+    pub auto_advancing: bool = false
+    pub eof_pending: bool = false
     pub pl_menu: bool = false
     pub move_pending: bool = false
     pub move_start: bool = false
@@ -271,6 +301,7 @@ pub struct State {
 
 pub fn set_error(mut s: State, msg: str) {
     s.err = "${msg}"
+    s.shade = false
 }
 
 /// CLI file arguments; M3U/PLS playlists expand into paths. Read failures are reported in State.
@@ -338,28 +369,15 @@ pub fn sync_playlist(mut s: State) {
     s.playlist.reveal()
 }
 
-/// Replace the playlist from CLI or path-entry input and return its first track.
-pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> needs { sound.Mac } {
+/// Replace the playlist from CLI input and return its first track.
+pub fn replace_playlist(mut s: State, paths: Vec<str>) -> std.Option<str> needs { std.sys.Fs, sound.Mac } {
     let sh = s.shuffle
     let rp = s.repeat
     let ro = s.repeat_one
-    s.playlist = Playlist.new()
-    s.playlist.set_modes(sh, rp, ro)
-    s.playlist.add_many(paths.clone())
-    let i: u64 = 0u64
-    for path in paths {
-        let probe: std.Option<sound.File> = try { std.Option.Some(sound.File.open("${path}")?) } catch { e => std.Option.None }
-        match move probe {
-            .Some(f) => {
-                let rate = sound.File.rate(f).to_u64()
-                let frames = sound.File.length(f)
-                s.playlist.set_duration(i, macamp.frames_441_to_ms(frames))
-                sound.File.close(move f)
-            }
-            .None => {}
-        }
-        i += 1u64
-    }
+    let fresh = Playlist.new()
+    fresh.set_modes(sh, rp, ro)
+    fresh.add_entries(macamp.plain_entries(paths), false)
+    s.playlist = fresh
     macamp.sync_playlist(mut s)
     s.playlist.current()
 }
@@ -377,6 +395,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
                 visible: s.visible
             }
         })
+        sh.on_close(Msg.WindowClose { id: WinId.Main })
     }
     if s.eq_on {
         sh.window_with(WinId.Eq, "MacAMP Equalizer", ui.app.WindowSpec {
@@ -389,6 +408,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
                 visible: s.eq_on
             }
         })
+        sh.on_close(Msg.WindowClose { id: WinId.Eq })
     }
     if s.pl_on {
         sh.window_with(WinId.Pl, "MacAMP Playlist", ui.app.WindowSpec {
@@ -401,6 +421,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
                 visible: s.pl_on
             }
         })
+        sh.on_close(Msg.WindowClose { id: WinId.Pl })
     }
     sh.on_change { info => Msg.WindowFocus { focused: info.focused } }
     sh.on_quit(Msg.Quit)
@@ -415,6 +436,7 @@ pub fn main() -> u8 {
         let quit = orders.sink()
         let s = State {}
         macamp.load_config(mut s)
+        s.last_saved_config = macamp.config_to_text(s)
         let _ = sound.clear_menu_shortcut("w")
         let _ = sound.clear_menu_shortcut("o")
         let _ = sound.clear_menu_shortcut("s")
@@ -440,10 +462,7 @@ pub fn main() -> u8 {
                 s.visual_frame = macamp.visual_tick(mut s.visual, 0u64)
             }
         }
-        let paths = macamp.files_from_args(mut s, std.os.args())
-        if !paths.is_empty() {
-            let _ = macamp.replace_playlist(mut s, paths)
-        }
+        // CLI audio/playlist arguments are loaded once in Msg.Boot (never duplicated here).
         let runner = ui.app.Runner.open<WinId, Msg>()
         defer runner.close()
         scope {
@@ -457,17 +476,24 @@ pub fn main() -> u8 {
             let last_eq_y = s.eq_y
             let last_pl_x = s.pl_x
             let last_pl_y = s.pl_y
-            let docked = false
+            let initial_docked = false
             loop {
                 if !main_ready && runner.is_open(WinId.Main) {
+                    let lw = macamp.main_logical_width(s)
+                    let w_pt = lw.round().to_u64().to_u32()
+                    let h_pt = macamp.main_logical_height(s).round().to_u64().to_u32()
                     main_ready = runner.with_window(WinId.Main, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 1u32, "assets/skin/vector/main.svg");
                         let _ = sh.set_ui_scale(2500u64);
-                        sh.set_logical_size((275u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32, if s.shade { 14u32 } else { (116u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32 })
+                        sh.set_logical_size(w_pt, h_pt);
                         let _ = sh.set_panel_origin(s.origin_x, s.origin_y);
-                        let sz = sh.pixel_size()
-                        s.dock_w = sz.w.to_f32() / 2.0
-                        s.dock_h = sz.h.to_f32() / 2.0
+                        // Scale-agnostic pixel->screen calibration from current logical width.
+                        let sz = sh.pixel_size();
+                        let unit = sh.ui_scale().to_f64();
+                        let ratio = if lw > 0.0 { sz.w.to_f64() / lw } else { unit };
+                        let cg_per_px = if ratio > 0.0 { unit / ratio } else { 1.0 };
+                        s.dock_w = (sz.w.to_f64() * cg_per_px).to_f32();
+                        s.dock_h = (sz.h.to_f64() * cg_per_px).to_f32();
                     });
                 }
                 if !s.eq_on {
@@ -481,27 +507,41 @@ pub fn main() -> u8 {
                     last_pl_y = -99999.0
                 }
                 if s.eq_on && !eq_ready && runner.is_open(WinId.Eq) {
+                    let sc = macamp.view_scale(s).to_f64()
+                    let eq_w_pt = macamp.main_logical_width(s).round().to_u64().to_u32()
+                    let eq_h = if s.eq_shade { 14.0 * sc } else { 116.0 * sc }
+                    let eq_h_pt = eq_h.round().to_u64().to_u32()
                     eq_ready = runner.with_window(WinId.Eq, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 2u32, "assets/skin/vector/eq.svg");
                         let _ = sh.set_ui_scale(2500u64);
-                        sh.set_logical_size((275u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32, if s.eq_shade { 14u32 } else { (116u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32 })
+                        sh.set_logical_size(eq_w_pt, eq_h_pt);
                     });
-                    if docked {
-                        s.eq_x = s.origin_x
-                        s.eq_y = s.origin_y - 186.0
-                    }
                 }
                 if s.pl_on && !pl_ready && runner.is_open(WinId.Pl) {
+                    let sc = macamp.view_scale(s).to_f64()
+                    let pl_w_pt = macamp.main_logical_width(s).round().to_u64().to_u32()
+                    let pl_h = if s.pl_shade { 14.0 * sc } else { 116.0 * sc }
+                    let pl_h_pt = pl_h.round().to_u64().to_u32()
                     pl_ready = runner.with_window(WinId.Pl, |mut sh| {
-                        
                         let _ = sh.set_ui_scale(2500u64);
-                        sh.set_logical_size((275u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32, if s.pl_shade { 14u32 } else { (116u32 * (macamp.view_scale(s) * 100.0).to_u64().to_u32()) / 100u32 })
+                        sh.set_logical_size(pl_w_pt, pl_h_pt);
                     });
-                    if docked {
-                        s.pl_x = s.origin_x + 440.0
-                        s.pl_y = s.origin_y
-                    }
                 }
+                // Arrange windows once at startup; never snap user drags on reopen or later frames.
+                let (eq_ex, eq_ey, pl_px, pl_py) = macamp.dock_positions_now(s)
+                let eq_boot_ok = if s.eq_on { eq_ready } else { true }
+                let pl_boot_ok = if s.pl_on { pl_ready } else { true }
+                if main_ready && eq_boot_ok && pl_boot_ok && !initial_docked {
+                    s.eq_x = eq_ex.to_f32()
+                    s.eq_y = eq_ey.to_f32()
+                    s.pl_x = pl_px.to_f32()
+                    s.pl_y = pl_py.to_f32()
+                    initial_docked = true
+                }
+                // Keep legacy dock cache fields derived from current scale/shade, never stale.
+                let (cur_lw, cur_lh) = macamp.main_logical_size(s)
+                s.dock_w = (cur_lw * macamp.panel_ui_scale()).to_f32()
+                s.dock_h = (cur_lh * macamp.panel_ui_scale()).to_f32()
                 if !runner.next(
                     mut s,
                     macamp.shell,
@@ -511,13 +551,6 @@ pub fn main() -> u8 {
                     } },
                 ) { break }
                 macamp.cache_playlist_labels(mut s)
-                if main_ready && eq_ready && pl_ready && !docked {
-                    s.eq_x = s.origin_x
-                    s.eq_y = s.origin_y - s.dock_h
-                    s.pl_x = s.origin_x + s.dock_w
-                    s.pl_y = s.origin_y
-                    docked = true
-                }
                 if s.move_pending {
                     let move_id = s.move_id
                     let lx = s.move_dx

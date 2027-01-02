@@ -1,0 +1,607 @@
+namespace macamp
+
+priv fn rt_step(mut s: State, move msg: Msg, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
+    let cmds = ui.Cmds.new<Msg>()
+    macamp.on(mut s, move msg, mut cmds, orders, told)
+}
+
+priv fn rt_drain_orders(orders: std.sync.Channel<Order>) -> Vec<Order> {
+    let out: Vec<Order> = Vec.new()
+    let _ = orders.drain(mut out)
+    out
+}
+
+priv fn rt_load_count(orders: std.sync.Channel<Order>) -> u64 {
+    let n: u64 = 0u64
+    for o in move rt_drain_orders(orders) {
+        match move o {
+            .Load { .. } => n += 1u64,
+            _ => {},
+        }
+    }
+    n
+}
+
+priv fn rt_expect_single_load(orders: std.sync.Channel<Order>, suffix: str, want_gen: u64) {
+    let loads: Vec<(str, u64)> = Vec.new()
+    for o in move rt_drain_orders(orders) {
+        match move o {
+            .Load { path: p, gen } => loads.push((p, gen)),
+            _ => {},
+        }
+    }
+    assert loads.len() == 1u64
+    assert loads[0].0.ends_with(suffix)
+    assert loads[0].1 == want_gen
+}
+
+priv fn rt_find_order(orders: std.sync.Channel<Order>, kind: u64) -> std.Option<Order> {
+    // kind: 0 Volume, 1 Balance, 2 EqEnabled, 3 Preamp, 4 Band, 5 Quit
+    let found: std.Option<Order> = .None
+    for o in move rt_drain_orders(orders) {
+        match move o {
+            .Volume { v } => { if kind == 0u64 && found is .None { found = .Some(.Volume { v: v }) } },
+            .Balance { v } => { if kind == 1u64 && found is .None { found = .Some(.Balance { v: v }) } },
+            .EqEnabled { on } => { if kind == 2u64 && found is .None { found = .Some(.EqEnabled { on: on }) } },
+            .Preamp { db } => { if kind == 3u64 && found is .None { found = .Some(.Preamp { db: db }) } },
+            .Band { ix, db } => { if kind == 4u64 && found is .None { found = .Some(.Band { ix: ix, db: db }) } },
+            .Quit => { if kind == 5u64 && found is .None { found = .Some(.Quit) } },
+            _ => {},
+        }
+    }
+    found
+}
+
+test "Pause toggles pause resume and stays unpaused when stopped while PlayPause is consistent" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { loaded: true, playing: true, paused: false, headless: true }
+        s.playlist.add_many(["/tmp/a.mp3", "/tmp/b.mp3"])
+        macamp.sync_playlist(mut s)
+        s.loaded_ix = 0u64
+
+        macamp.rt_step(mut s, Msg.Pause, orders, told)
+        assert s.paused && !s.playing
+        match move orders.try_recv() {
+            .Ok(o) => match move o { .Pause => assert true, _ => assert false },
+            .Err(_) => assert false,
+        }
+        assert orders.try_recv().is_err()
+
+        macamp.rt_step(mut s, Msg.Pause, orders, told)
+        assert !s.paused && s.playing
+        match move orders.try_recv() {
+            .Ok(o) => match move o { .Play => assert true, _ => assert false },
+            .Err(_) => assert false,
+        }
+
+        // Stopped: Pause sends no order and leaves paused false.
+        s.playing = false
+        s.paused = false
+        macamp.rt_step(mut s, Msg.Pause, orders, told)
+        assert !s.paused && !s.playing
+        assert orders.try_recv().is_err()
+
+        // PlayPause while playing pauses; while paused resumes.
+        s.playing = true
+        macamp.rt_step(mut s, Msg.PlayPause, orders, told)
+        assert s.paused && !s.playing
+        let _ = orders.try_recv()
+        macamp.rt_step(mut s, Msg.PlayPause, orders, told)
+        assert !s.paused && s.playing
+        match move orders.try_recv() {
+            .Ok(o) => match move o { .Play => assert true, _ => assert false },
+            .Err(_) => assert false,
+        }
+
+    }
+}
+
+test "stale Ended gen and Ended after Stop never restart while valid Ended advances with fresh gen" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { loaded: true, playing: true, paused: false, loaded_ix: 0u64, load_gen: 5u64, headless: true }
+        s.playlist.add_many(["/music/a.mp3", "/music/b.mp3", "/music/c.mp3"])
+        s.playlist.selected[0] = true
+        s.playlist.selected[2] = true
+        macamp.sync_playlist(mut s)
+
+        // Wrong generation is ignored even while playing.
+        let _ = told.try_send(.Ended { gen: 4u64 })
+        let _ = macamp.drain(mut s, told, orders)
+        assert s.playing && s.load_gen == 5u64
+        assert macamp.rt_load_count(orders) == 0u64
+
+        // Stop then stale/same-generation Ended must not restart playback.
+        macamp.rt_step(mut s, Msg.Stop, orders, told)
+        assert !s.playing && !s.paused
+        assert macamp.rt_load_count(orders) == 0u64
+        let _ = told.try_send(.Ended { gen: s.load_gen })
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert !s.playing && s.loaded_ix == 0u64
+        assert macamp.rt_load_count(orders) == 0u64
+
+        // Valid Ended while playing advances to next track via load() with a fresh generation.
+        s.loaded = true
+        s.playing = true
+        s.paused = false
+        s.loaded_ix = 0u64
+        s.load_gen = 10u64
+        macamp.sync_playlist(mut s)
+        let _ = told.try_send(.Ended { gen: 10u64 })
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.load_gen == 11u64
+        assert s.loaded_ix == 1u64 && s.playlist.ix == 1u64 && s.ix == 1u64
+        assert s.playlist.is_selected(0u64) && s.playlist.is_selected(2u64)
+        macamp.rt_expect_single_load(orders, "b.mp3", 11u64)
+
+        // Real worker EOF order: State{playing:false} immediately followed by Ended{gen} advances too.
+        s.playing = true
+        s.loaded = true
+        s.load_gen = 20u64
+        s.loaded_ix = 1u64
+        s.playlist.ix = 1u64
+        let _ = told.try_send(.State { playing: false })
+        let _ = told.try_send(.Ended { gen: 20u64 })
+        macamp.rt_step(mut s, Msg.Poll, orders, told)
+        assert s.load_gen == 21u64 && s.loaded_ix == 2u64
+        macamp.rt_expect_single_load(orders, "c.mp3", 21u64)
+
+    }
+}
+
+test "drain coalesces Wave Levels and Position and pushes levels once per Tick" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { loaded: true, playing: true, duration_ms: 10000u64, rate: 44100u64, headless: true }
+        s.visual.settings.mode = .Wave
+        for i in 0..400u64 {
+            let w = if i % 2u64 == 0u64 { -0.9 } else { 0.9 }
+            let levels: [f64; 20] = [19.0; 20]
+            let wave: [f64; 78] = [w; 78]
+            let _ = told.try_send(.Levels { levels: levels })
+            let _ = told.try_send(.Wave { wave: wave })
+            let _ = told.try_send(.Position { ms: 100u64 + i, rate: 48000u64, kbps: 320000u64 })
+        }
+        let last_levels: [f64; 20] = [3.0; 20]
+        let last_wave: [f64; 78] = [0.42; 78]
+        let _ = told.try_send(.Levels { levels: last_levels })
+        let _ = told.try_send(.Wave { wave: last_wave })
+        let _ = told.try_send(.Position { ms: 99999u64, rate: 0u64, kbps: 0u64 })
+
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        // Position from the last event wins and clamps to duration; zero rate/kbps do not clobber.
+        assert s.pos_ms == 10000u64
+        assert s.rate == 44100u64
+        // Levels pushed ONCE from latest [3.0] rather than max-latching the 400 earlier [19.0] blocks.
+        assert (s.sa_level[0] - 2.4).abs() < 0.05
+        assert s.visual_frame.levels[0] < 6.0
+        // Wave applied once from latest PCM array; visual_tick does not replace it with sine.
+        assert (s.sa_wave[0] - 0.42).abs() < 0.0001
+        assert (s.visual_frame.wave[0] - 0.42).abs() < 0.0001
+
+    }
+}
+
+test "VolumeReset Balance Mute and slider unmute interplay send exact worker orders" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { volume: 0.42, muted: false, headless: true }
+
+        macamp.rt_step(mut s, Msg.Balance { v: 0.25 }, orders, told)
+        assert (s.balance - 0.25).abs() < 0.0001
+        let b_ord = macamp.rt_find_order(orders, 1u64)
+        if b_ord is .Some(o) {
+            match move o { .Balance { v } => assert (v - 0.25).abs() < 0.0001, _ => assert false }
+        } else { assert false }
+
+        macamp.rt_step(mut s, Msg.Balance { v: 4.0 }, orders, told)
+        assert s.balance == 1.0
+
+        macamp.rt_step(mut s, Msg.Mute, orders, told)
+        assert s.muted && (s.volume - 0.42).abs() < 0.0001
+        match macamp.rt_find_order(orders, 0u64) {
+            .Some(o) => match move o { .Volume { v } => assert v == 0.0, _ => assert false },
+            .None => assert false,
+        }
+
+        macamp.rt_step(mut s, Msg.Mute, orders, told)
+        assert !s.muted
+        match macamp.rt_find_order(orders, 0u64) {
+            .Some(o) => match move o { .Volume { v } => assert (v - 0.42).abs() < 0.0001, _ => assert false },
+            .None => assert false,
+        }
+
+        // Moving volume slider while muted unmutes and sends non-zero volume.
+        s.muted = true
+        macamp.rt_step(mut s, Msg.Volume { v: 0.6 }, orders, told)
+        assert !s.muted && (s.volume - 0.6).abs() < 0.0001
+        match macamp.rt_find_order(orders, 0u64) {
+            .Some(o) => match move o { .Volume { v } => assert (v - 0.6).abs() < 0.0001, _ => assert false },
+            .None => assert false,
+        }
+
+        s.muted = true
+        s.volume = 0.3
+        macamp.rt_step(mut s, Msg.VolUp, orders, told)
+        assert !s.muted && (s.volume - 0.35).abs() < 0.0001
+        let _ = macamp.rt_find_order(orders, 0u64)
+
+        // VolumeReset always restores 0.7 unmuted regardless of prior mute/volume.
+        s.muted = true
+        s.volume = 0.1
+        macamp.rt_step(mut s, Msg.VolumeReset, orders, told)
+        assert !s.muted && (s.volume - 0.7).abs() < 0.00001
+        match macamp.rt_find_order(orders, 0u64) {
+            .Some(o) => match move o { .Volume { v } => assert (v - 0.7).abs() < 0.00001, _ => assert false },
+            .None => assert false,
+        }
+
+    }
+}
+
+test "PlMenu PlMiscMenu ClosePlMenu menu item closes and pure SavePlaylist writes nothing" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { headless: true }
+        s.playlist.add_many(["b.mp3", "a.mp3"])
+
+        macamp.rt_step(mut s, Msg.PlMenu, orders, told)
+        assert s.pl_menu && s.pl_menu_kind == 1u64
+        macamp.rt_step(mut s, Msg.PlMiscMenu, orders, told)
+        assert s.pl_menu && s.pl_menu_kind == 2u64
+        macamp.rt_step(mut s, Msg.ClosePlMenu, orders, told)
+        assert !s.pl_menu && s.pl_menu_kind == 0u64
+        macamp.rt_step(mut s, Msg.ClosePlMenu, orders, told)
+        assert !s.pl_menu && s.pl_menu_kind == 0u64
+
+        // Open MISC then LIST OPTS explicitly; PlMenu never toggles closed by accident.
+        macamp.rt_step(mut s, Msg.PlMiscMenu, orders, told)
+        macamp.rt_step(mut s, Msg.PlMenu, orders, told)
+        assert s.pl_menu && s.pl_menu_kind == 1u64
+
+        // SavePlaylist in pure on closes menu and writes nothing to disk (not even ~/Music/MacAMP.m3u).
+        macamp.rt_step(mut s, Msg.SavePlaylist, orders, told)
+        assert !s.pl_menu && s.pl_menu_kind == 0u64
+        assert !std.sys.Fs.exists("/tmp/Music/MacAMP.m3u")?
+        assert !std.sys.Fs.exists("${std.sys.home_dir() ?? "/nonexistent"}/Music/MacAMP.m3u")?
+
+        let menu_items: [Msg; 8] = [Msg.SortList, Msg.ReverseList, Msg.RandomList, Msg.SelectAll, Msg.SelectNone, Msg.InvertSelection, Msg.RemoveSelected, Msg.ClearList]
+        for m in menu_items {
+            macamp.rt_step(mut s, Msg.PlMenu, orders, told)
+            assert s.pl_menu
+            macamp.rt_step(mut s, m.clone(), orders, told)
+            assert !s.pl_menu && s.pl_menu_kind == 0u64
+        }
+
+        macamp.rt_step(mut s, Msg.PlMenu, orders, told)
+        macamp.rt_step(mut s, Msg.PickFiles, orders, told)
+        assert !s.pl_menu && s.pl_menu_kind == 0u64
+        macamp.rt_step(mut s, Msg.PlMiscMenu, orders, told)
+        macamp.rt_step(mut s, Msg.Add, orders, told)
+        assert !s.pl_menu && s.pl_menu_kind == 0u64 && s.entering && !s.shade
+
+        macamp.rt_step(mut s, Msg.PlMiscMenu, orders, told)
+        macamp.rt_step(mut s, Msg.PresetMenu { open: true }, orders, told)
+        assert s.preset_menu && !s.pl_menu && s.pl_menu_kind == 0u64
+        macamp.rt_step(mut s, Msg.PresetMenu { open: false }, orders, told)
+        assert !s.preset_menu
+
+        s.preset_menu = true
+        macamp.rt_step(mut s, Msg.Preset { ix: 2u64 }, orders, told)
+        assert !s.preset_menu && s.preset == 2u64
+
+    }
+}
+
+test "PlayTrack and PlaylistEnter never restart playing row resume paused and cursor moves preserve selection" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { loaded: true, playing: true, loaded_ix: 1u64, load_gen: 7u64, headless: true }
+        s.playlist.add_many(["a.mp3", "b.mp3", "c.mp3", "d.mp3"])
+        macamp.sync_playlist(mut s)
+        s.playlist.ix = 1u64
+
+        // Already playing row: do nothing, no Load, no load_gen bump, keep playing.
+        macamp.rt_step(mut s, Msg.PlayTrack { ix: 1u64 }, orders, told)
+        assert s.playing && s.load_gen == 7u64 && s.loaded_ix == 1u64
+        assert macamp.rt_load_count(orders) == 0u64
+
+        // Paused row on loaded_ix: resume via .Play without reloading.
+        s.paused = true
+        s.playing = false
+        macamp.rt_step(mut s, Msg.PlayTrack { ix: 1u64 }, orders, told)
+        assert !s.paused && s.playing && s.load_gen == 7u64
+        assert macamp.rt_load_count(orders) == 0u64
+
+        // ToggleSelect and SelectRange keep mirrors synced via sync_playlist.
+        s.playlist.ix = 0u64
+        macamp.rt_step(mut s, Msg.ToggleSelect { ix: 0u64 }, orders, told)
+        assert s.ix == s.playlist.ix && s.playlist.is_selected(0u64)
+        macamp.rt_step(mut s, Msg.Select { ix: 2u64 }, orders, told)
+        assert s.ix == 2u64 && s.playlist.selected.len() == 4u64
+        macamp.rt_step(mut s, Msg.ToggleSelect { ix: 0u64 }, orders, told)
+        assert s.ix == 0u64 && s.playlist.is_selected(0u64) && s.playlist.is_selected(2u64)
+
+        // PlaylistUp/Down and Next preserve multi-selection and keep mirror synced.
+        macamp.rt_step(mut s, Msg.PlaylistDown, orders, told)
+        assert s.ix == 1u64 && s.playlist.is_selected(0u64) && s.playlist.is_selected(2u64)
+        s.playing = true
+        s.paused = false
+        s.loaded = true
+        s.loaded_ix = 0u64
+        macamp.rt_step(mut s, Msg.Next, orders, told)
+        assert s.ix == s.playlist.ix
+        assert s.playlist.is_selected(0u64) && s.playlist.is_selected(2u64)
+
+        // PlaylistEnter on already-playing cursor row does not restart; on another row loads it.
+        let _ = macamp.rt_load_count(orders)
+        s.playing = true
+        s.loaded = true
+        s.loaded_ix = s.playlist.ix
+        macamp.rt_step(mut s, Msg.PlaylistEnter, orders, told)
+        assert macamp.rt_load_count(orders) == 0u64
+        macamp.rt_step(mut s, Msg.PlaylistDown, orders, told)
+        macamp.rt_step(mut s, Msg.PlaylistEnter, orders, told)
+        assert macamp.rt_load_count(orders) == 1u64
+
+    }
+}
+
+test "SortList remaps loaded_ix to playing track and keeps parallel arrays and selection" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { loaded: true, playing: true, loaded_ix: 0u64, headless: true }
+        s.playlist.add_many(["d.mp3", "b.mp3", "a.mp3", "c.mp3"])
+        s.playlist.selected[0] = true
+        s.playlist.selected[2] = true
+        s.playlist.ix = 0u64
+        macamp.sync_playlist(mut s)
+        macamp.rt_step(mut s, Msg.SortList, orders, told)
+        assert !s.pl_menu && s.pl_menu_kind == 0u64
+        // Tracks sorted a,b,c,d: d.mp3 moved from index 0 to index 3 and is still loaded and selected.
+        assert s.loaded_ix == 3u64
+        assert s.playlist.tracks[s.loaded_ix] == "d.mp3"
+        assert s.ix == s.playlist.ix
+        assert s.tracks.len() == s.playlist.tracks.len() && s.playlist.labels.len() == s.playlist.tracks.len()
+        assert s.playlist.is_selected(3u64) && s.playlist.is_selected(0u64)
+        assert !s.playlist.is_selected(1u64) && !s.playlist.is_selected(2u64)
+    }
+}
+
+test "error auto-skip on auto-advance skips broken tracks without modal and manual Play shows error" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { loaded: true, playing: true, auto_advancing: true, loaded_ix: 0u64, load_gen: 1u64, headless: true }
+        s.playlist.add_many(["/broken0.mp3", "/broken1.mp3", "/broken2.mp3"])
+        s.playlist.selected[2] = true
+        macamp.sync_playlist(mut s)
+
+        // (a) First broken file auto-skips to next without modal.
+        let _ = told.try_send(.Error { msg: "cannot open broken0" })
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.err == ""
+        assert s.loaded_ix == 1u64 && s.skip_attempts == 1u64
+        assert s.playlist.is_selected(2u64)
+        macamp.rt_expect_single_load(orders, "broken1.mp3", 2u64)
+
+        // Successful playback resets skip_attempts to 0.
+        let _ = told.try_send(.State { playing: true })
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.playing && s.skip_attempts == 0u64
+
+        // (b) All broken: each tried once, stops after trying all without looping forever and shows error.
+        s.auto_advancing = true
+        s.skip_attempts = 0u64
+        s.playing = true
+        s.loaded_ix = 0u64
+        macamp.rt_step(mut s, Msg.Stop, orders, told)
+        s.loaded = true
+        s.playing = false
+        s.auto_advancing = true
+        s.skip_attempts = 0u64
+        s.loaded_ix = 0u64
+        let _ = macamp.rt_load_count(orders)
+
+        let _ = told.try_send(.Error { msg: "err 0" })
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.err == ""
+        macamp.rt_expect_single_load(orders, "broken1.mp3", s.load_gen)
+
+        let _ = told.try_send(.Error { msg: "err 1" })
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.err == ""
+        macamp.rt_expect_single_load(orders, "broken2.mp3", s.load_gen)
+
+        let _ = told.try_send(.Error { msg: "err 2 final" })
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.err == "err 2 final" && !s.playing && !s.loaded && !s.paused
+        assert macamp.rt_load_count(orders) == 0u64
+
+        // (c) Manual Play on missing/broken file sets auto_advancing false -> immediate modal error, no skip Load.
+        let manual = State { headless: true }
+        manual.playlist.add_many(["/only_broken.mp3"])
+        macamp.sync_playlist(mut manual)
+        macamp.rt_step(mut manual, Msg.Play, orders, told)
+        assert !manual.auto_advancing && manual.loaded_ix == 0u64
+        assert macamp.rt_load_count(orders) == 1u64
+        let _ = told.try_send(.Error { msg: "cannot open /only_broken.mp3" })
+        macamp.rt_step(mut manual, Msg.Tick, orders, told)
+        assert manual.err == "cannot open /only_broken.mp3" && !manual.playing
+        assert macamp.rt_load_count(orders) == 0u64
+
+    }
+}
+
+test "modal opening unshades Main and Escape PlEscape EqEscape clean modals and entry_invalid" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { shade: true, headless: true }
+
+        macamp.rt_step(mut s, Msg.Help, orders, told)
+        assert s.help_on && !s.shade
+        s.shade = true
+        macamp.rt_step(mut s, Msg.JumpMode { mode: 1u64 }, orders, told)
+        assert s.jump_mode == 1u64 && !s.shade
+        s.shade = true
+        macamp.rt_step(mut s, Msg.Add, orders, told)
+        assert s.entering && !s.shade
+
+        s.shade = true
+        macamp.set_error(mut s, "decode failed")
+        assert !s.shade && s.err == "decode failed"
+
+        s.shade = true
+        macamp.rt_step(mut s, Msg.Path { text: "/definitely/missing/file.mp3" }, orders, told)
+        assert !s.shade && s.err == "" && s.entry_invalid && s.entering
+
+        s.shade = true
+        s.err = "some error"
+        s.pl_menu = true
+        s.pl_menu_kind = 2u64
+        s.preset_menu = true
+        s.help_on = true
+        s.jump_mode = 1u64
+        s.entering = true
+        s.entry = "leftover"
+        s.entry_invalid = true
+        s.entry_error = "bad"
+        macamp.rt_step(mut s, Msg.Escape, orders, told)
+        assert s.err == "" && s.jump_mode == 0u64 && !s.entering && s.entry == ""
+        assert !s.entry_invalid && s.entry_error == "" && !s.help_on && !s.preset_menu
+        assert !s.pl_menu && s.pl_menu_kind == 0u64
+
+        s.eq_on = true
+        s.pl_on = true
+        s.pl_menu = true
+        s.pl_menu_kind = 1u64
+        macamp.rt_step(mut s, Msg.PlEscape, orders, told)
+        assert !s.pl_menu && s.pl_menu_kind == 0u64 && s.pl_on && s.eq_on
+        s.err = "modal err"
+        macamp.rt_step(mut s, Msg.PlEscape, orders, told)
+        assert s.err == "" && s.pl_on && s.eq_on
+
+        s.preset_menu = true
+        macamp.rt_step(mut s, Msg.EqEscape, orders, told)
+        assert !s.preset_menu && s.eq_on
+        s.err = "eq modal err"
+        macamp.rt_step(mut s, Msg.EqEscape, orders, told)
+        assert s.err == "" && s.eq_on
+
+    }
+}
+
+test "Msg.Path appends to existing playlist and plays new track and skips missing in M3U" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        std.sys.Fs.make_dir_all("/music")?
+        std.sys.write_text("/music/new song.mp3", "bytes")?
+        std.sys.write_text("/music/extra.mp3", "bytes")?
+        std.sys.write_text("/music/list.m3u", "#EXTM3U\n#EXTINF:12,Extra Song\n/music/extra.mp3\n/music/missing.mp3\n")?
+
+        let s = State { entering: true, entry: "old", entry_invalid: true, shade: true, headless: true }
+        s.playlist.add_many(["/music/old.mp3"])
+        macamp.sync_playlist(mut s)
+
+        macamp.rt_step(mut s, Msg.Path { text: "/music/new song.mp3" }, orders, told)
+        assert s.playlist.tracks.len() == 2u64 && s.tracks.len() == 2u64
+        assert s.playlist.tracks[0] == "/music/old.mp3"
+        assert s.playlist.tracks[1] == "/music/new song.mp3"
+        assert s.playlist.ix == 1u64 && s.ix == 1u64 && s.loaded_ix == 1u64
+        assert !s.entering && s.entry == "" && !s.entry_invalid && !s.shade && s.err == ""
+        assert macamp.rt_load_count(orders) == 1u64
+
+        macamp.rt_step(mut s, Msg.Path { text: "/music/list.m3u" }, orders, told)
+        assert s.playlist.tracks.len() == 3u64
+        assert s.playlist.tracks[2] == "/music/extra.mp3"
+        assert s.playlist.labels[2] == "Extra Song" && s.playlist.duration_at(2u64) == 12000u64
+        assert s.playlist.ix == 2u64 && s.loaded_ix == 2u64
+        assert !s.entering && s.err == ""
+        assert macamp.rt_load_count(orders) == 1u64
+
+    }
+}
+
+test "EqAuto window-linked DSP engage restore and manual override plus WindowClose handling" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { eq_on: false, eq_auto: true, eq_enabled: false, headless: true }
+
+        // EQ opens with Auto on and DSP off -> records prev=false, engages DSP, sends EqEnabled(true).
+        macamp.rt_step(mut s, Msg.Eq, orders, told)
+        assert s.eq_on && s.eq_enabled && s.eq_auto_engaged && !s.eq_auto_prev_enabled
+        match macamp.rt_find_order(orders, 2u64) {
+            .Some(o) => match move o { .EqEnabled { on } => assert on, _ => assert false },
+            .None => assert false,
+        }
+
+        // EQ closes while engaged -> restores DSP false and clears engaged.
+        macamp.rt_step(mut s, Msg.Eq, orders, told)
+        assert !s.eq_on && !s.eq_enabled && !s.eq_auto_engaged
+        match macamp.rt_find_order(orders, 2u64) {
+            .Some(o) => match move o { .EqEnabled { on } => assert !on, _ => assert false },
+            .None => assert false,
+        }
+
+        // Manual EqEnabled override while engaged makes manual choice stick on close.
+        macamp.rt_step(mut s, Msg.Eq, orders, told)
+        assert s.eq_auto_engaged && s.eq_enabled
+        macamp.rt_step(mut s, Msg.EqEnabled, orders, told)
+        assert !s.eq_auto_engaged && !s.eq_enabled
+        let _ = macamp.rt_find_order(orders, 2u64)
+        macamp.rt_step(mut s, Msg.Eq, orders, told)
+        assert !s.eq_on && !s.eq_enabled
+        assert macamp.rt_find_order(orders, 2u64).is_none()
+
+        // Native window close messages update eq_on/pl_on cleanly and persist config via MemFs.
+        s.eq_on = true
+        s.pl_on = true
+        s.pl_menu = true
+        s.pl_menu_kind = 1u64
+        macamp.rt_step(mut s, Msg.WindowClose { id: WinId.Eq }, orders, told)
+        assert !s.eq_on
+        macamp.rt_step(mut s, Msg.WindowClose { id: WinId.Pl }, orders, told)
+        assert !s.pl_on && !s.pl_menu && s.pl_menu_kind == 0u64
+        assert s.last_saved_config != ""
+        assert std.sys.Fs.exists(macamp.config_path())?
+
+        let cmds = ui.Cmds.new<Msg>()
+        macamp.on(mut s, Msg.WindowClose { id: WinId.Main }, mut cmds, orders, told)
+        assert !s.visible && cmds.len() > 0u64
+        assert macamp.rt_find_order(orders, 5u64).is_some()
+
+    }
+}

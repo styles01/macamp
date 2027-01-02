@@ -70,3 +70,56 @@ test "sync playlist reveals the scroll window" {
     macamp.sync_playlist(mut s)
     assert s.playlist.scroll_offset == 0i64
 }
+
+test "main logical size shade height and pure dock helpers scale with view_scale" {
+    let s = State {}
+    let (w0, h0) = macamp.main_logical_size(s)
+    assert w0 == 275.0 && h0 == 116.0 && macamp.main_logical_height(s) == 116.0
+    s.shade = true
+    assert macamp.main_logical_height(s) == 14.0
+    let (w1, h1) = macamp.main_logical_size(s)
+    assert w1 == 275.0 && h1 == 14.0
+
+    s.shade = false
+    s.resize_scale = 1.5
+    assert (macamp.main_logical_width(s) - 412.5).abs() < 0.0001
+    assert (macamp.main_logical_height(s) - 174.0).abs() < 0.0001
+    s.shade = true
+    assert (macamp.main_logical_height(s) - 21.0).abs() < 0.0001
+    s.shade = false
+    s.double_size = true
+    assert (macamp.main_logical_height(s) - 232.0).abs() < 0.0001
+    s.double_size = false
+
+    s.origin_x = 120.0
+    s.origin_y = 400.0
+    let (ex, ey, px, py) = macamp.dock_positions(s, 1.0)
+    let (lw, lh) = macamp.main_logical_size(s)
+    assert ex == s.origin_x.to_f64() && ey == s.origin_y.to_f64() + lh
+    assert px == s.origin_x.to_f64() + lw && py == s.origin_y.to_f64()
+    assert (ey - (s.origin_y.to_f64() + macamp.main_logical_height(s))).abs() < 0.0001
+
+    s.shade = true
+    let (ex_s, ey_s, px_s, _) = macamp.dock_positions(s, 1.0)
+    assert (ey_s - ey) < 0.0 // shaded main is shorter so docked EQ offset shrinks dynamically
+    assert (px_s - ex) > 0.0 && ex_s == ex
+
+    // Shell declares native window close handlers cleanly for each visible window.
+    let sh = ui.app.Shell.new<WinId, Msg>()
+    s.eq_on = true
+    s.pl_on = true
+    macamp.shell(s, mut sh)
+    assert sh.len() == 3u64
+}
+
+test "cached label reads playlist labels and shell close messages have stable Msg variants" {
+    let s = State {}
+    s.playlist.add_many(["/tmp/track one.mp3"])
+    macamp.sync_playlist(mut s)
+    s.playlist.labels[0] = "Artist - Track One"
+    assert macamp.cached_label(s, "/tmp/track one.mp3") == "Artist - Track One"
+    assert macamp.cached_label(s, "/tmp/missing song.mp3") == "missing song"
+    let close_eq: Msg = .WindowClose { id: WinId.Eq }
+    assert close_eq == .WindowClose { id: WinId.Eq }
+    assert close_eq != .WindowClose { id: WinId.Pl }
+}
