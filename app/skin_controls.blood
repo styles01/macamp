@@ -615,106 +615,93 @@ pub fn draw_slider_thumb_native(key: str, mut v: ui.View<Msg>, tx: f32, enabled:
     }
 }
 
-/// Classic Winamp clutterbar glyphs in the 8x43 strip at global (10,22), left of the LCD/oscillator.
+/// Classic Winamp clutterbar: borderless vector icons etched directly onto the LCD dot matrix at global (10,22,8,43).
+/// Ground truth: Ui.cpp official band pitch is 8px (`inreg(11,24..31)` etc. — inclusive x=11..19 -> continuous w=9, h=8/8/8/8/7);
+/// authentic titlebar.bmp sprite inks #333C49 off / #70818F on. MacAMP vector inks #5A6A80 / #A8C0D8 tuned for crisp display.
+/// Background intentionally transparent — main.svg's dot grid, well bevels and blue axis draw around the glyphs (no backplates).
 pub fn paint_clutterbar(mut c: ui.canvas.Ctx, s: State) {
-    let off_c = ui.Color.srgb(104u8, 120u8, 138u8, 1.0)
-    let on_c = ui.Color.srgb(239u8, 255u8, 255u8, 1.0)
-    // Menu glyph (4x6) at strip x=4..7, y=3..8
-    macamp.vector_fill(mut c, 5.0, 2.0, 2.0, 1.0, off_c)
-    for yy in [3u64, 4u64, 5u64, 6u64] {
-        macamp.vector_fill(mut c, 4.0, yy.to_f32(), 1.0, 1.0, off_c)
-        macamp.vector_fill(mut c, 7.0, yy.to_f32(), 1.0, 1.0, off_c)
-    }
-    macamp.vector_fill(mut c, 5.0, 7.0, 2.0, 1.0, off_c)
-
-    // AOT glyph "A" at y=11..16
+    let off_c = ui.Color.srgb(90u8, 106u8, 128u8, 1.0)
+    let on_c = ui.Color.srgb(168u8, 192u8, 216u8, 1.0)
     let ac = if s.aot { on_c } else { off_c }
-    macamp.vector_fill(mut c, 5.0, 11.0, 2.0, 1.0, ac)
+    let ic = if s.info_on { on_c } else { off_c }
+    let dc = if s.double_size { on_c } else { off_c }
+
+    // 1. Options menu: clean 3-bar hamburger on odd (pure black) dot-grid rows -> global (13..17, y=25,27,29)
+    macamp.vector_fill(mut c, 3.0, 3.0, 5.0, 1.0, off_c)
+    macamp.vector_fill(mut c, 3.0, 5.0, 5.0, 1.0, off_c)
+    macamp.vector_fill(mut c, 3.0, 7.0, 5.0, 1.0, off_c)
+
+    // 2. AOT pointed capital A with open bottom between legs (never reads as 0) -> global y=33..38
+    macamp.vector_fill(mut c, 5.0, 11.0, 1.0, 1.0, ac)
     macamp.vector_fill(mut c, 4.0, 12.0, 1.0, 1.0, ac)
-    macamp.vector_fill(mut c, 7.0, 12.0, 1.0, 1.0, ac)
-    macamp.vector_fill(mut c, 4.0, 13.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 6.0, 12.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 3.0, 13.0, 1.0, 1.0, ac)
     macamp.vector_fill(mut c, 7.0, 13.0, 1.0, 1.0, ac)
-    macamp.vector_fill(mut c, 4.0, 14.0, 4.0, 1.0, ac)
-    macamp.vector_fill(mut c, 4.0, 15.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 3.0, 14.0, 5.0, 1.0, ac)
+    macamp.vector_fill(mut c, 3.0, 15.0, 1.0, 1.0, ac)
     macamp.vector_fill(mut c, 7.0, 15.0, 1.0, 1.0, ac)
-    macamp.vector_fill(mut c, 4.0, 16.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 3.0, 16.0, 1.0, 1.0, ac)
     macamp.vector_fill(mut c, 7.0, 16.0, 1.0, 1.0, ac)
 
-    // File info glyph "I" (3x6) at x=4..6, y=19..24
-    macamp.vector_fill(mut c, 4.0, 19.0, 3.0, 1.0, off_c)
-    for yy in [20u64, 21u64, 22u64, 23u64] {
-        macamp.vector_fill(mut c, 5.0, yy.to_f32(), 1.0, 1.0, off_c)
-    }
-    macamp.vector_fill(mut c, 4.0, 24.0, 3.0, 1.0, off_c)
+    // 3. File info lowercase i with separated dot and no top bar (never reads as T) -> global (15,41) + stem y=43..46
+    macamp.vector_fill(mut c, 5.0, 19.0, 1.0, 1.0, ic)
+    macamp.vector_fill(mut c, 5.0, 21.0, 1.0, 4.0, ic)
 
-    // Double-size square at y=27..32
-    let dc = if s.double_size { on_c } else { off_c }
-    macamp.vector_fill(mut c, 4.0, 27.0, 3.0, 1.0, dc)
-    for yy in [28u64, 29u64, 30u64, 31u64] {
-        macamp.vector_fill(mut c, 4.0, yy.to_f32(), 1.0, 1.0, dc)
-        macamp.vector_fill(mut c, 7.0, yy.to_f32(), 1.0, 1.0, dc)
-    }
-    macamp.vector_fill(mut c, 4.0, 32.0, 3.0, 1.0, dc)
+    // 4. Double-size closed 5x5 square -> global x=13..17, y=49..53
+    macamp.vector_fill(mut c, 3.0, 27.0, 5.0, 1.0, dc)
+    macamp.vector_fill(mut c, 3.0, 28.0, 1.0, 3.0, dc)
+    macamp.vector_fill(mut c, 7.0, 28.0, 1.0, 3.0, dc)
+    macamp.vector_fill(mut c, 3.0, 31.0, 5.0, 1.0, dc)
 
-    // Visualization glyph at y=34..39
-    for yy in [34u64, 35u64, 36u64, 37u64] {
-        macamp.vector_fill(mut c, 4.0, yy.to_f32(), 1.0, 1.0, off_c)
-        macamp.vector_fill(mut c, 7.0, yy.to_f32(), 1.0, 1.0, off_c)
-    }
-    macamp.vector_fill(mut c, 4.0, 38.0, 4.0, 1.0, off_c)
-    macamp.vector_fill(mut c, 5.0, 39.0, 2.0, 1.0, off_c)
+    // 5. Visualization: 3 bottom-aligned spectrum bars on odd x columns -> global (13,15,17), bottom y=61
+    macamp.vector_fill(mut c, 3.0, 37.0, 1.0, 3.0, off_c)
+    macamp.vector_fill(mut c, 5.0, 34.0, 1.0, 6.0, off_c)
+    macamp.vector_fill(mut c, 7.0, 36.0, 1.0, 4.0, off_c)
 }
 
-priv fn clutter_cell_row(key: str, w: f32, h: f32, move msg: Msg, mut v: ui.View<Msg>) {
-    let face = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
-    let cell_style = v.style(ui.Style { bg: .Some(face), border_w: 0.0, pad: ui.Insets.all(0.0) })
-    v.row(key, ui.Box.fixed(w, h).with_style(cell_style)) { mut v =>
-        v.spacer("${key}_l", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: h })
-        macamp.hit_button(mut v, "${key}_hit", 7.0, h, move msg)
-    }
-}
-
-priv fn clutter_backplate_box(key: str, w: f32, h: f32, mut v: ui.View<Msg>) {
-    let face = v.style(ui.Style {
-        bg: .Some(ui.Color.srgb(34u8, 40u8, 58u8, 1.0))
-        border_w: 1.0
-        border: .Some(ui.Color.srgb(84u8, 96u8, 118u8, 1.0))
+priv fn clutter_cell_row(key: str, h: f32, move msg: Msg, mut v: ui.View<Msg>) {
+    let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+    let row_st = v.style(ui.Style { bg: .Some(clear), border_w: 0.0, border: .Some(clear), pad: ui.Insets.all(0.0) })
+    // Fully transparent hit target (no hover/pressed wash boxes over the dot matrix)
+    let cb_hit_st = v.style(ui.Style {
+        bg: .Some(clear)
+        border_w: 0.0
+        border: .Some(clear)
+        hover_bg: .Some(clear)
+        pressed_bg: .Some(clear)
+        hover_border: .Some(clear)
+        pressed_border: .Some(clear)
+        corners: .Sharp
+        blocks_input: true
         pad: ui.Insets.all(0.0)
     })
-    v.row(key, ui.Box.fixed(w, h).with_style(face)) { mut _v => {} }
+    v.row(key, ui.Box.fixed(10.0, h).with_style(row_st)) { mut v =>
+        v.spacer("${key}_l", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: h })
+        v.stack("${key}_hit", ui.Box.fixed(9.0, h).with_style(cb_hit_st)) { mut v => v.on_click(move msg) }
+    }
 }
 
-/// Draws clutterbar hit targets over its glyph canvas at exact global position (10, 22, 8, 43).
+/// Draws clutterbar icons and transparent hit targets at exact global position (10, 22) over main.svg's LCD.
 pub fn draw_clutterbar(s: State, mut v: ui.View<Msg>) {
     let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
-    let pos_style = v.style(ui.Style { bg: .Some(clear), border_w: 0.0, border: .Some(clear), pad: ui.Insets.all(0.0) })
+    let pos_style = v.style(ui.Style { bg: .Some(clear), border_w: 0.0, border: .Some(clear), pad: ui.Insets.all(0.0), blocks_input: false })
     v.col("clutter_pos", ui.Box.fixed(275.0, 116.0).with_style(pos_style)) { mut v =>
         v.spacer("clutter_top_pad", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 22.0 })
-        v.row("clutter_x_row", ui.Box.fixed(275.0, 43.0)) { mut v =>
+        v.row("clutter_x_row", ui.Box.fixed(275.0, 43.0).with_style(pos_style)) { mut v =>
             v.spacer("clutter_left_pad", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 43.0 })
-            v.stack("clutter_box", ui.Box.fixed(8.0, 43.0).with_style(pos_style)) { mut v =>
-                v.col("clutter_backplates", ui.Box.fixed(8.0, 43.0).with_style(pos_style)) { mut v =>
-                    v.spacer("cb_bp_top", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 2.0 })
-                    for bp in 0..4u64 {
-                        macamp.clutter_backplate_box("cb_bp_${bp}", 8.0, 8.0, mut v)
-                    }
-                    macamp.clutter_backplate_box("cb_bp_4", 8.0, 6.0, mut v)
-                    v.spacer("cb_bp_bot", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 3.0 })
-                }
+            // Outer stack 11 wide (global x=10..20, clear of blue axis at x=22); canvas stays exact 8x43 at (10,22)
+            v.stack("clutter_box", ui.Box.fixed(11.0, 43.0).with_style(pos_style)) { mut v =>
                 v.canvas("clutter_gfx", ui.Size { w: 8.0, h: 43.0 }, |mut c, _t| {
                     macamp.paint_clutterbar(mut c, s)
                 })
-                v.col("clutter_cells", ui.Box.fixed(8.0, 43.0).with_style(pos_style)) { mut v =>
+                v.col("clutter_cells", ui.Box.fixed(10.0, 43.0).with_style(pos_style)) { mut v =>
                     v.spacer("cb_top", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 2.0 })
-                    macamp.clutter_cell_row("cb_menu", 8.0, 8.0, Msg.MainMenu { open: true }, mut v)
-                    macamp.clutter_cell_row("cb_aot", 8.0, 8.0, Msg.AotToggle, mut v)
-                    macamp.clutter_cell_row("cb_info", 8.0, 8.0, Msg.InfoToggle, mut v)
-                    macamp.clutter_cell_row("cb_dsize", 8.0, 8.0, Msg.DoubleSize, mut v)
-                    v.row("cb_vis", ui.Box.fixed(8.0, 6.0)) { mut v =>
-                        v.spacer("cb_vis_l", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 6.0 })
-                        macamp.hit_button(mut v, "cb_vis_hit", 7.0, 6.0, Msg.VisCycle)
-                    }
-                    v.spacer("cb_bot", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 3.0 })
+                    macamp.clutter_cell_row("cb_menu", 8.0, Msg.MainMenu { open: true }, mut v)
+                    macamp.clutter_cell_row("cb_aot", 8.0, Msg.AotToggle, mut v)
+                    macamp.clutter_cell_row("cb_info", 8.0, Msg.InfoToggle, mut v)
+                    macamp.clutter_cell_row("cb_dsize", 8.0, Msg.DoubleSize, mut v)
+                    macamp.clutter_cell_row("cb_vis", 7.0, Msg.VisCycle, mut v)
+                    v.spacer("cb_bot", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 2.0 })
                 }
             }
         }

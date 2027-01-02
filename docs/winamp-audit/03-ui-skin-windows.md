@@ -457,10 +457,10 @@ window. **Every animation in the UI is therefore a small dirty-rect blit**, neve
 - **Port plan:** MacAMP currently has no clutterbar at all (`app/skin_main.blood` draws caption + LCD +
   controls only). Add it — it is one of the most recognisable elements and it is 5 small vector cells.
 - **Verdict:** `PORT`.
-- **GD spec.** Column **8 px wide × 43 px tall** at `(10,22)`; five cells of 8 × 8 at 11 px pitch
-  (`y = 22, 33, 44, 55, 66` in art terms; hit cells 24-31/32-39/40-47/48-55/56-62). Latched state = bright
-  glyph `#EFFFFF`; unlatched = `#4A5A6B`. Background transparent to the caption strip. No motion; the
-  double-size and vis latches flip instantly.
+- **GD spec.** Column **8 px wide × 43 px tall** at `(10,22)` over the LCD dot-matrix well (not the titlebar strip);
+  hit bands from `Ui.cpp inreg` at **8 px pitch** `y = 24..31, 32..39, 40..47, 48..55, 56..62` (`inreg` inclusive x=11..19 -> continuous 9 px wide, heights 8/8/8/8/7).
+  Measured `titlebar.bmp` glyph inks: unlatched `#333C49` on `#000000`/`#181829` dot grid; latched AOT/dsize `#70818F`
+  (latch glyphs only AOT and dsize in `draw.cpp`; menu/info/vis are static). Official blit background is 75% dot-grid pixels so dots continue behind/between glyphs.
 
 ### F-MW-5 — Time display (elapsed / remaining / >99 min)
 

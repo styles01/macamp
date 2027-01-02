@@ -130,6 +130,17 @@ test "clutterbar sits at exact global (10,22,8,43) and all 5 buttons route click
         assert (c_menu.x - 11.0).abs() < 0.01 && (c_menu.y - 24.0).abs() < 0.01
         let c_dsize = w.rect_of(fix_key("${cb_base}/cb_dsize/cb_dsize_hit")).get()?
         assert (c_dsize.y - 48.0).abs() < 0.01
+        let c_aot = w.rect_of(fix_key("${cb_base}/cb_aot/cb_aot_hit")).get()?
+        let c_info = w.rect_of(fix_key("${cb_base}/cb_info/cb_info_hit")).get()?
+        let c_vis = w.rect_of(fix_key("${cb_base}/cb_vis/cb_vis_hit")).get()?
+        assert (c_menu.w - 9.0).abs() < 0.01
+        for r in [c_menu, c_aot, c_info, c_dsize] {
+            assert (r.w - 9.0).abs() < 0.01
+            assert (r.h - 8.0).abs() < 0.01
+            assert (r.x - 11.0).abs() < 0.01
+        }
+        assert (c_aot.y - 32.0).abs() < 0.01 && (c_info.y - 40.0).abs() < 0.01
+        assert (c_vis.w - 9.0).abs() < 0.01 && (c_vis.h - 7.0).abs() < 0.01 && (c_vis.y - 56.0).abs() < 0.01
     }
     click_path(State {}, "root/skin_root/clutter_pos/clutter_x_row/clutter_box/clutter_cells/cb_menu/cb_menu_hit", Msg.MainMenu { open: true })
     click_path(State {}, "root/skin_root/clutter_pos/clutter_x_row/clutter_box/clutter_cells/cb_aot/cb_aot_hit", Msg.AotToggle)
@@ -142,7 +153,7 @@ test "clutterbar painter fits budget without dropping triangles" {
     let c = ui.canvas.Ctx.new(ui.Rect { x: 0.0, y: 0.0, w: 8.0, h: 43.0 }, 0u64)
     macamp.paint_clutterbar(mut c, State {})
     assert c.dropped() == 0u64
-    assert c.tri_len() == 92u64
+    assert c.tri_len() == 44u64
 }
 
 test "AOT and InfoToggle reducers plus config persistence" {
@@ -237,4 +248,29 @@ test "deterministic 2-second 16ms-step timeline keeps bars continuously lit betw
     }
     // sa_push_levels applies 0.80 bass gain -> peak ~9.6px; smooth 22px/s falloff keeps trough above 8.5px (never collapses to black).
     assert min_level > 8.5
+}
+
+
+test "clutterbar real pointer Down+Up at official centers routes exact messages through transparent overlay" {
+    provide { std.sys.MemFs } {
+        let pts: Vec<(f32, f32, Msg)> = [
+            (15.5, 28.0, Msg.MainMenu { open: true }),
+            (15.5, 36.0, Msg.AotToggle),
+            (15.5, 44.0, Msg.InfoToggle),
+            (15.5, 52.0, Msg.DoubleSize),
+            (15.5, 59.5, Msg.VisCycle)
+        ]
+        for item in pts {
+            let sh = ui.Window.headless(.Dark)
+            let text = ui.TestText.default_fractional().as_outline()
+            let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+            w.prefer(.Instant)
+            let app = FixApp { s: State {} }
+            let _ = w.step_outline_with(app, mut sh, text, fix_draw)
+            w.input_with(mut app, ui.Input.Down { x: item.0, y: item.1 }, fix_draw, fix_on)
+            w.input_with(mut app, ui.Input.Up { x: item.0, y: item.1 }, fix_draw, fix_on)
+            assert app.got.len() == 1u64
+            assert app.got[0] == item.2
+        }
+    }
 }
