@@ -255,7 +255,6 @@ test "add_entries skips missing files and applies EXTINF labels durations withou
         assert p.tracks[0] == "/music/one.mp3" && p.tracks[1] == "/music/two.wav"
         assert p.labels[0] == "Artist - One" && p.duration_at(0) == 213000u64
         assert p.labels[1] == "Two Label" && p.duration_at(1) == 45000u64
-        p.enrich_labels()
         assert p.labels[0] == "Artist - One" && p.labels[1] == "Two Label"
     }
 }

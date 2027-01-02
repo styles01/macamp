@@ -43,20 +43,17 @@ pub fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channe
             .Duration { ms } => {
                 if s.loaded { s.duration_ms = ms }
             }
-            .State { playing } => {
-                if playing {
-                    if s.loaded {
+            .State { playing, gen } => {
+                if gen == s.load_gen && s.loaded {
+                    if playing {
                         s.playing = true
                         s.paused = false
                         s.loading = false
-                        s.skip_attempts = 0u64
-                        s.auto_advancing = true
+                        s.eof_pending = false
+                    } else {
+                        s.playing = false
                         s.eof_pending = false
                     }
-                } else {
-                    // Worker emits State{playing:false} immediately before natural EOF Ended.
-                    if s.loaded && s.playing && !s.paused { s.eof_pending = true }
-                    s.playing = false
                 }
             }
             .Levels { levels } => {
@@ -76,11 +73,13 @@ pub fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channe
                     s.eof_pending = false
                 }
             }
-            .Error { msg } => {
-                latest_pos = .None
-                latest_wave = .None
-                latest_levels = .None
-                macamp.handle_worker_error(mut s, orders, msg)
+            .Error { msg, gen } => {
+                if gen == s.load_gen && s.loaded {
+                    latest_pos = .None
+                    latest_wave = .None
+                    latest_levels = .None
+                    macamp.handle_worker_error(mut s, orders, msg)
+                }
             }
         }
     }
@@ -88,6 +87,8 @@ pub fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channe
         if latest_pos is .Some(pos) {
             let clamped_ms = if s.duration_ms > 0u64 { std.num.min(pos.0, s.duration_ms) } else { pos.0 }
             s.pos_ms = clamped_ms
+            s.loading = false
+            if s.playing && clamped_ms > 500u64 { s.skip_attempts = 0u64 }
             if pos.1 > 0u64 { s.rate = pos.1 }
             if pos.2 > 0u64 { s.kbps = pos.2 }
         }
@@ -100,7 +101,7 @@ pub fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channe
 }
 
 /// Load a track into the worker. The only sender of Order.Load, always bumping s.load_gen.
-pub fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) needs { sound.Mac } {
+pub fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) {
     s.err = ""
     macamp.clear_metadata(mut s)
     s.marquee_ms = 0u64
@@ -111,22 +112,6 @@ pub fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) needs { so
     macamp.sa_reset(mut s)
     s.playing = false
     s.eof_pending = false
-    let probe: std.Option<sound.File> = try { .Some(sound.File.open(path)?) } catch { e => .None }
-    match move probe {
-        .Some(f) => {
-            let rate = sound.File.rate(f).to_u64()
-            let channels = sound.File.channels(f)
-            let kbps = macamp.wav_bitrate_bps(rate, channels, sound.File.bits(f), sound.File.bit_rate(f))
-            let frames = sound.File.length(f)
-            if rate > 0u64 { s.rate = rate }
-            if kbps > 0u64 { s.kbps = kbps }
-            if channels > 0u64 { s.channels = channels }
-            s.duration_ms = macamp.frames_441_to_ms(frames)
-            sound.File.close(move f)
-        }
-        .None => {}
-    }
-    s.loading = false
     s.load_gen += 1u64
     let _ = orders.try_send(.Load { path: "${path}", gen: s.load_gen })
 }
@@ -140,6 +125,7 @@ priv fn ended_track(mut s: State, orders: std.sync.Channel<Order>) needs { sound
         s.eof_pending = false
         return
     }
+    s.skip_attempts = 0u64
     // Align cursor with the track that ended without disturbing multi-selection.
     if s.loaded_ix < s.playlist.tracks.len() { s.playlist.move_cursor(s.loaded_ix) }
     let next_track = if s.playlist.repeat_one { s.playlist.current() } else { s.playlist.next() }
@@ -163,7 +149,7 @@ priv fn ended_track(mut s: State, orders: std.sync.Channel<Order>) needs { sound
 priv fn handle_worker_error(mut s: State, orders: std.sync.Channel<Order>, msg: str) needs { sound.Mac } {
     let n = s.playlist.tracks.len()
     let max_skips = if n > 1u64 { n - 1u64 } else { 0u64 }
-    let can_skip = n > 1u64 && (s.auto_advancing || s.playing || s.skip_attempts > 0u64) && s.skip_attempts < max_skips
+    let can_skip = n > 1u64 && s.auto_advancing && s.skip_attempts < max_skips
     if can_skip {
         s.skip_attempts += 1u64
         s.auto_advancing = true
@@ -233,6 +219,8 @@ pub fn remove_selected_safe(mut s: State, orders: std.sync.Channel<Order>) needs
     if s.loaded {
         s.loaded_ix = std.num.min(s.playlist.map_old(old_loaded), s.playlist.tracks.len() - 1u64)
         if loaded_sel {
+            s.playlist.move_cursor(s.loaded_ix)
+            macamp.sync_playlist(mut s)
             if s.playlist.current() is .Some(p) { macamp.load(mut s, orders, "${p}") }
         }
     }
@@ -350,10 +338,12 @@ pub fn save_playlist_dialog(mut s: State) needs { std.sys.Fs, ui.desktop.Host } 
         default_name: .Some("Playlist.m3u"),
         allowed_extensions: ["m3u", "m3u8"]
     }
-    let result = try { ui.desktop.save_file(opts)? } catch { e => {
-        macamp.set_error(mut s, "SAVE DIALOG UNAVAILABLE")
-        .None
-    } }
+    let result = try { ui.desktop.save_file(opts)? } catch {
+        ui.desktop.Error.Unsupported => { macamp.set_error(mut s, "SAVE DIALOG UNAVAILABLE"); .None }
+        ui.desktop.Error.InvalidUrl { .. } => { macamp.set_error(mut s, "SAVE DIALOG UNAVAILABLE"); .None }
+        ui.desktop.Error.InvalidInput { .. } => { macamp.set_error(mut s, "SAVE DIALOG UNAVAILABLE"); .None }
+        ui.desktop.Error.Failed { .. } => { macamp.set_error(mut s, "SAVE DIALOG UNAVAILABLE"); .None }
+    }
     if result is .Some(path) {
         let body = s.playlist.m3u_text_for_dir(macamp.base_of(path))
         try { std.sys.write_text(path, body)? } catch { std.sys.IoError { .. } => {
@@ -361,7 +351,6 @@ pub fn save_playlist_dialog(mut s: State) needs { std.sys.Fs, ui.desktop.Host } 
         } }
     }
 }
-
 pub fn open_playlist(mut s: State, orders: std.sync.Channel<Order>) needs { std.sys.Fs, ui.desktop.Host, sound.Mac } {
     macamp.prepare_dialog(mut s)
     let opts = ui.desktop.OpenFileOptions {
@@ -380,10 +369,10 @@ pub fn open_playlist(mut s: State, orders: std.sync.Channel<Order>) needs { std.
     }
     if result is .Some(paths) {
         for path in paths {
-            let text = try { std.sys.Fs.read_text("${path}")? } catch { e => {
-                macamp.set_error(mut s, "COULD NOT READ PLAYLIST")
-                ""
-            } }
+            let text = try { std.sys.Fs.read_text("${path}")? } catch {
+                std.sys.IoError { .. } => { macamp.set_error(mut s, "COULD NOT READ PLAYLIST"); " " }
+                std.Malformed { .. } => { macamp.set_error(mut s, "PLAYLIST FILE MALFORMED"); " " }
+            }
             if !text.is_empty() {
                 let entries = macamp.parse_playlist_entries(text, macamp.base_of("${path}"))
                 let (valid, _skipped) = macamp.filter_local_entries(entries, true)
@@ -415,6 +404,73 @@ pub fn open_playlist(mut s: State, orders: std.sync.Channel<Order>) needs { std.
     }
 }
 
+priv fn milk_open_dialog(mut s: State, mut cmds: ui.Cmds<Msg>, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>, move msg: Msg) needs { std.sys.Env, std.sys.Fs, ui.desktop.Host, sound.Mac } {
+    let req = match move msg { .Milk { path } => path, _ => "" }
+    if !req.is_empty() {
+        macamp.on(mut s, .Milk { path: req }, mut cmds, orders, told)
+        return
+    }
+    macamp.prepare_dialog(mut s)
+    let opts = ui.desktop.OpenFileOptions {
+        title: .Some("Load MilkDrop preset"),
+        prompt: .Some("Load"),
+        can_choose_files: true,
+        can_choose_directories: false,
+        allows_multiple: false,
+        allowed_extensions: ["milk"]
+    }
+    let result = try { ui.desktop.open_files(opts)? } catch {
+        ui.desktop.Error.Unsupported => { macamp.set_error(mut s, "FILE PICKER UNAVAILABLE"); .None }
+        ui.desktop.Error.InvalidUrl { .. } => { macamp.set_error(mut s, "FILE PICKER UNAVAILABLE"); .None }
+        ui.desktop.Error.InvalidInput { .. } => { macamp.set_error(mut s, "FILE PICKER UNAVAILABLE"); .None }
+        ui.desktop.Error.Failed { .. } => { macamp.set_error(mut s, "FILE PICKER UNAVAILABLE"); .None }
+    }
+    if result is .Some(paths) {
+        if !paths.is_empty() {
+            macamp.on(mut s, .Milk { path: paths[0u64].clone() }, mut cmds, orders, told)
+        }
+    }
+}
+
+/// Handles paths delivered by macOS open-documents / open-URLs Apple Events (Finder, Open With, `open -a`).
+priv fn read_text_opt(path: str) -> std.Option<str> needs { std.sys.Fs } {
+    try { .Some(std.sys.Fs.read_text(path)?) } catch { std.sys.IoError { .. } => .None, std.Malformed { .. } => .None }
+}
+
+pub fn handle_external_paths(mut s: State, orders: std.sync.Channel<Order>, paths: Vec<str>) needs { std.sys.Fs, sound.Mac } {
+    if paths.is_empty() { return }
+    let audio: Vec<str> = Vec.new()
+    let list_paths: Vec<str> = Vec.new()
+    for p in paths {
+        let ext = (std.path.extension(p) ?? "").lower()
+        if sound.is_sound_name(p) { audio.push(p.clone()) }
+        else if ext == "m3u" || ext == "m3u8" || ext == "pls" { list_paths.push(p.clone()) }
+    }
+    for lp in list_paths {
+        let got = macamp.read_text_opt(lp)
+        if got is .Some(content) {
+            let entries = macamp.parse_playlist_entries(content, macamp.base_of(lp))
+            let (valid, _skipped) = macamp.filter_local_entries(entries, true)
+            if !valid.is_empty() {
+                macamp.append_and_play_new(mut s, orders, valid, true)
+            }
+        }
+    }
+    if !audio.is_empty() {
+        let before = s.playlist.tracks.len()
+        macamp.add_valid_paths(mut s, orders, audio)
+        let after = s.playlist.tracks.len()
+        if after > before {
+            let first_new = before
+            s.playlist.move_cursor(first_new)
+            macamp.sync_playlist(mut s)
+            s.auto_advancing = true
+            s.skip_attempts = 0u64
+            if s.playlist.current() is .Some(p) { macamp.load(mut s, orders, "${p}") }
+        }
+    }
+}
+
 pub fn on_with_picker(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, ui.desktop.Host, sound.Mac } {
     if msg is .PickFiles {
         macamp.pick_files(mut s, orders)
@@ -424,6 +480,8 @@ pub fn on_with_picker(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, order
         macamp.save_playlist_dialog(mut s)
     } else if msg is .Eject {
         macamp.eject_files(mut s, orders)
+    } else if msg is .Milk {
+        macamp.milk_open_dialog(mut s, mut cmds, orders, told, move msg)
     } else {
         macamp.on(mut s, move msg, mut cmds, orders, told)
     }
@@ -603,7 +661,7 @@ priv fn step_track(mut s: State, orders: std.sync.Channel<Order>, forward: bool)
     match move stepped {
         .Some(p) => {
             macamp.sync_playlist(mut s)
-            s.auto_advancing = true
+            s.auto_advancing = false
             s.skip_attempts = 0u64
             macamp.load(mut s, orders, "${p}")
         }
@@ -612,7 +670,7 @@ priv fn step_track(mut s: State, orders: std.sync.Channel<Order>, forward: bool)
             s.playlist.move_cursor(target)
             macamp.sync_playlist(mut s)
             if s.playlist.current() is .Some(p) {
-                s.auto_advancing = true
+                s.auto_advancing = false
                 s.skip_attempts = 0u64
                 macamp.load(mut s, orders, "${p}")
             }
@@ -633,7 +691,8 @@ priv fn play_at(mut s: State, orders: std.sync.Channel<Order>, i: u64) needs { s
             let _ = orders.try_send(.Play)
             s.paused = false
             s.playing = true
-            s.auto_advancing = true
+            s.auto_advancing = false
+            s.skip_attempts = 0u64
             return
         }
     }
@@ -707,6 +766,11 @@ priv fn handle_escape(mut s: State) {
 
 priv fn handle_boot(mut s: State, orders: std.sync.Channel<Order>) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
     macamp.load_config(mut s)
+    // CLI window flags override persisted window visibility (load_config must not clobber --eq/--pl).
+    for arg in std.os.args() {
+        if arg == "--eq" { s.eq_on = true }
+        if arg == "--pl" { s.pl_on = true }
+    }
     s.last_saved_config = macamp.config_to_text(s)
     s.playlist.set_modes(s.shuffle, s.repeat, s.repeat_one)
     macamp.sync_playlist(mut s)
@@ -717,6 +781,14 @@ priv fn handle_boot(mut s: State, orders: std.sync.Channel<Order>) needs { std.s
             s.auto_advancing = true
             s.skip_attempts = 0u64
             macamp.load(mut s, orders, "${p}")
+        }
+    }
+    // Reconcile persisted EQ Auto + open EQ window state before pushing DSP state to worker.
+    if s.eq_auto && s.eq_on {
+        s.eq_auto_prev_enabled = s.eq_enabled
+        if !s.eq_enabled {
+            s.eq_enabled = true
+            s.eq_auto_engaged = true
         }
     }
     // Sync persisted DSP, curve, preamp, volume and balance to the worker after Load.
@@ -807,6 +879,14 @@ priv fn permute_list(mut s: State, kind: u64, orders: std.sync.Channel<Order>) n
     macamp.sync_playlist(mut s)
 }
 
+/// Non-UI tick pump callable from the main loop even when host Tick timers pause (occluded/locked screen).
+/// Drains coalesced worker telemetry, loads any Apple Event open paths, and ticks visual decays.
+pub fn pump_ui(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
+    let ext_open = sound.take_open_paths()
+    if !ext_open.is_empty() { macamp.handle_external_paths(mut s, orders, ext_open) }
+    macamp.tick_step(mut s, orders, told, false)
+}
+
 priv fn tick_step(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>, is_tick: bool) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
     if is_tick { s.marquee_ms += macamp.TICK_MS }
     let fresh = macamp.drain(mut s, told, orders)
@@ -820,7 +900,7 @@ priv fn tick_step(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.
     s.visual_frame = macamp.visual_tick(mut s.visual, macamp.TICK_MS)
     if is_tick && !s.headless {
         s.config_check_ticks += 1u64
-        if s.config_check_ticks >= 24u64 {
+        if s.config_check_ticks >= macamp.config_autosave_interval(s.config_fail_streak) {
             s.config_check_ticks = 0u64
             let body = macamp.config_to_text(s)
             if body != s.last_saved_config { macamp.save_config(mut s) }
@@ -919,8 +999,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.VolumeReset => { s.muted = false; macamp.set_volume(mut s, orders, 0.7) },
         Msg.Drag { dx, dy, start } => { s.move_id = WinId.Main; s.move_dx = dx; s.move_dy = dy; if start { s.move_start_x = dx; s.move_start_y = dy }; s.move_start = start; s.move_rw = 275.0; s.move_pending = true },
         Msg.DragWindow { id, dx, dy, start, rw } => { s.move_id = id; s.move_dx = dx; s.move_dy = dy; if start { s.move_start_x = dx; s.move_start_y = dy }; s.move_start = start; s.move_rw = rw; s.move_pending = true },
-        Msg.Band { ix: i, db: d } => { if i < 10u64 { let c0 = std.num.clamp(d, -12.0, 12.0); let db = if c0 > -0.4 && c0 < 0.4 { 0.0 } else { c0 }; s.eq[i] = db; let _ = orders.try_send(.Band { ix: i, db: db }) } },
-        Msg.Preamp { db: d } => { let c0 = std.num.clamp(d, -12.0, 12.0); let db = if c0 > -0.4 && c0 < 0.4 { 0.0 } else { c0 }; s.preamp = db; let _ = orders.try_send(.Preamp { db: db }) },
+        Msg.Band { ix: i, db: d } => { if i < 10u64 { let c0 = std.num.clamp(d, -12.0, 12.0); let db = if c0 > -0.4 && c0 < 0.4 { 0.0 } else { c0 }; s.eq[i] = db; s.preset = 255u64; let _ = orders.try_send(.Band { ix: i, db: db }) } },
+        Msg.Preamp { db: d } => { let c0 = std.num.clamp(d, -12.0, 12.0); let db = if c0 > -0.4 && c0 < 0.4 { 0.0 } else { c0 }; s.preamp = db; s.preset = 255u64; let _ = orders.try_send(.Preamp { db: db }) },
         Msg.Preset { ix: i } => { s.preset_menu = false; if i < sound.PRESETS.len() { s.preset = i; let curve = sound.PRESETS[i].curve(); s.preamp = curve.preamp; for b in 0..10u64 { s.eq[b] = curve.bands[b] }; let _ = orders.try_send(.Preset { ix: i }) } },
         Msg.PresetMenu { open } => { s.preset_menu = open; s.pl_menu = false; s.pl_menu_kind = 0u64 },
         Msg.EqEnabled => macamp.handle_eq_enabled_toggle(mut s, orders),
@@ -937,8 +1017,13 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.VisCycle => macamp.sa_apply_cycle(mut s),
         Msg.VisOscStyleCycle => macamp.sa_apply_osc_style_cycle(mut s),
         Msg.Milk { path } => {
-            let text = try { std.sys.Fs.read_text(path)? } catch { e => { s.err = ""; macamp.set_error(mut s, "COULD NOT READ MILK PRESET: ${path}"); "" } }
-            if s.err == "" { let preset = macamp.parse_milk(text); macamp.visual_apply_preset(mut s.visual, preset); s.visual_frame = macamp.visual_tick(mut s.visual, 0u64) }
+            if !path.is_empty() {
+                let text = try { std.sys.Fs.read_text(path)? } catch {
+                    std.sys.IoError { .. } => { macamp.set_error(mut s, "COULD NOT READ MILK PRESET: ${path}"); "" }
+                    std.Malformed { .. } => { macamp.set_error(mut s, "COULD NOT READ MILK PRESET: ${path}"); "" }
+                }
+                if s.err == "" { let preset = macamp.parse_milk(text); macamp.visual_apply_preset(mut s.visual, preset); s.visual_frame = macamp.visual_tick(mut s.visual, 0u64) }
+            }
         },
         Msg.Poll => macamp.tick_step(mut s, orders, told, false),
         Msg.Tick => macamp.tick_step(mut s, orders, told, true),
@@ -955,7 +1040,7 @@ pub fn config_path() -> str needs { std.sys.Env } {
 }
 
 priv fn config_i64(v: str) -> std.Option<i64> {
-    try { .Some(std.num.parse_i64(v.trim())?) } catch { e => .None }
+    try { .Some(std.num.parse_i64(v.trim())?) } catch { std.Malformed { .. } => .None, std.Overflow => .None }
 }
 
 /// Pure serialization of persisted settings (13 classic keys + preamp, eq0..eq9, preset).
@@ -1011,7 +1096,7 @@ pub fn config_apply_text(mut s: State, text: str) {
             else if key == "vismode" { vmode = std.num.clamp(n, 0i64, 4i64) }
             else if key == "oscstyle" { ostyle = std.num.clamp(n, 0i64, 2i64) }
             else if key == "preamp" { s.preamp = std.num.clamp(n, -1200i64, 1200i64).to_f64() / 100.0 }
-            else if key == "preset" { s.preset = std.num.clamp(n, 0i64, 11i64).to_u64() }
+            else if key == "preset" { s.preset = if n == 255i64 { 255u64 } else { std.num.clamp(n, 0i64, 11i64).to_u64() } }
             else if key.starts_with("eq") && key.len() == 3u64 {
                 let digit = std.text.byte(key, 2u64)
                 if digit >= 48u8 && digit <= 57u8 {
@@ -1036,14 +1121,20 @@ pub fn config_apply_text(mut s: State, text: str) {
 
 pub fn load_config(mut s: State) needs { std.sys.Env, std.sys.Fs } {
     let path = macamp.config_path()
-    let text = try { std.sys.Fs.read_text(path)? } catch {
-        std.sys.IoError { .. } => "",
-        std.Malformed { .. } => ""
+    let text: std.Option<str> = try { .Some(std.sys.Fs.read_text(path)?) } catch { std.sys.IoError { .. } => .None, std.Malformed { .. } => .None }
+    match move text {
+        .Some(t) => macamp.config_apply_text(mut s, t)
+        .None => macamp.config_apply_text(mut s, macamp.config_to_text(State {}))
     }
-    macamp.config_apply_text(mut s, text)
 }
 
-/// Atomic-ish save via config.txt.tmp + rename; updates last_saved_config only on success.
+/// Ticks between config autosaves; backs off exponentially on write failures (24 ticks base, max 768).
+pub fn config_autosave_interval(fail_streak: u64) -> u64 {
+    let shift = std.num.min(fail_streak, 5u64).to_u32()
+    24u64 * (1u64 << shift)
+}
+
+/// Atomic save via config.txt.tmp + rename on the same volume; updates last_saved_config only on success.
 pub fn save_config(mut s: State) needs { std.sys.Env, std.sys.Fs } {
     let body = macamp.config_to_text(s)
     let dir = macamp.config_dir()
@@ -1072,9 +1163,14 @@ pub fn save_config(mut s: State) needs { std.sys.Env, std.sys.Fs } {
             if renamed {
                 true
             } else {
-                try { std.sys.write_text(path, body)?; true } catch { std.sys.IoError { .. } => false }
+                false
             }
         } else { false }
     } else { false }
-    if saved { s.last_saved_config = body }
+    if saved {
+        s.last_saved_config = body
+        s.config_fail_streak = 0u64
+    } else {
+        s.config_fail_streak = std.num.min(s.config_fail_streak + 1u64, 6u64)
+    }
 }

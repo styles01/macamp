@@ -91,7 +91,9 @@ test "toggle and range selection and jump matching and time parsing helpers" {
     assert parse_jump_time("90") is .Some(s) && s == 90000u64
     assert parse_jump_time("bad") is .None
 
-    let s = State { tracks: parse_m3u("alpha song.mp3\nbeta tune.mp3\n", "") }
+    let s = State {}
+    s.playlist.add_many(parse_m3u("alpha song.mp3\nbeta tune.mp3\n", ""))
+    macamp.sync_playlist(mut s)
     let m = jump_matches(s, "beta")
     assert m.len() == 1u64 && m[0u64] == 1u64
 }

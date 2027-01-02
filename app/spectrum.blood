@@ -233,7 +233,7 @@ pub fn Spectrum.decay(mut s: Spectrum, elapsed_ms: u64) -> [f64; 20] {
     s.level
 }
 
-pub fn Spectrum.at(s: Spectrum, band: u64) -> f64 { s.level[band] }
+fn Spectrum.at(s: Spectrum, band: u64) -> f64 { s.level[band] }
 
 priv fn spectrum_levels(s: Spectrum) -> [f64; 20] { s.level }
 

@@ -141,13 +141,21 @@ test "stale Ended gen and Ended after Stop never restart while valid Ended advan
         assert s.playlist.is_selected(0u64) && s.playlist.is_selected(2u64)
         macamp.rt_expect_single_load(orders, "b.mp3", 11u64)
 
-        // Real worker EOF order: State{playing:false} immediately followed by Ended{gen} advances too.
+        // Stop/unplug order State{playing:false} clears playing; a trailing stale Ended must NOT restart.
         s.playing = true
         s.loaded = true
         s.load_gen = 20u64
         s.loaded_ix = 1u64
         s.playlist.ix = 1u64
-        let _ = told.try_send(.State { playing: false })
+        let _ = told.try_send(.State { playing: false, gen: s.load_gen })
+        let _ = told.try_send(.Ended { gen: 20u64 })
+        macamp.rt_step(mut s, Msg.Poll, orders, told)
+        assert s.load_gen == 20u64 && s.loaded_ix == 1u64 && !s.playing
+        assert macamp.rt_load_count(orders) == 0u64
+
+        // Real worker natural EOF order: Position + Ended{gen} (no preceding State(false)) advances.
+        s.playing = true
+        s.loaded = true
         let _ = told.try_send(.Ended { gen: 20u64 })
         macamp.rt_step(mut s, Msg.Poll, orders, told)
         assert s.load_gen == 21u64 && s.loaded_ix == 2u64
@@ -402,15 +410,19 @@ test "error auto-skip on auto-advance skips broken tracks without modal and manu
         macamp.sync_playlist(mut s)
 
         // (a) First broken file auto-skips to next without modal.
-        let _ = told.try_send(.Error { msg: "cannot open broken0" })
+        let _ = told.try_send(.Error { msg: "cannot open broken0", gen: s.load_gen })
         macamp.rt_step(mut s, Msg.Tick, orders, told)
         assert s.err == ""
         assert s.loaded_ix == 1u64 && s.skip_attempts == 1u64
         assert s.playlist.is_selected(2u64)
         macamp.rt_expect_single_load(orders, "broken1.mp3", 2u64)
 
-        // Successful playback resets skip_attempts to 0.
-        let _ = told.try_send(.State { playing: true })
+        // Decoder-start State{playing:true} must NOT wipe skip budget (prevents infinite skip on failing files).
+        let _ = told.try_send(.State { playing: true, gen: s.load_gen })
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.playing && s.skip_attempts == 1u64
+        // Real playback progress past 0.5s proves the track healthy and resets skip_attempts.
+        let _ = told.try_send(.Position { ms: 1200u64, rate: 44100u64, kbps: 128u64 })
         macamp.rt_step(mut s, Msg.Tick, orders, told)
         assert s.playing && s.skip_attempts == 0u64
 
@@ -427,17 +439,17 @@ test "error auto-skip on auto-advance skips broken tracks without modal and manu
         s.loaded_ix = 0u64
         let _ = macamp.rt_load_count(orders)
 
-        let _ = told.try_send(.Error { msg: "err 0" })
+        let _ = told.try_send(.Error { msg: "err 0", gen: s.load_gen })
         macamp.rt_step(mut s, Msg.Tick, orders, told)
         assert s.err == ""
         macamp.rt_expect_single_load(orders, "broken1.mp3", s.load_gen)
 
-        let _ = told.try_send(.Error { msg: "err 1" })
+        let _ = told.try_send(.Error { msg: "err 1", gen: s.load_gen })
         macamp.rt_step(mut s, Msg.Tick, orders, told)
         assert s.err == ""
         macamp.rt_expect_single_load(orders, "broken2.mp3", s.load_gen)
 
-        let _ = told.try_send(.Error { msg: "err 2 final" })
+        let _ = told.try_send(.Error { msg: "err 2 final", gen: s.load_gen })
         macamp.rt_step(mut s, Msg.Tick, orders, told)
         assert s.err == "err 2 final" && !s.playing && !s.loaded && !s.paused
         assert macamp.rt_load_count(orders) == 0u64
@@ -449,7 +461,7 @@ test "error auto-skip on auto-advance skips broken tracks without modal and manu
         macamp.rt_step(mut manual, Msg.Play, orders, told)
         assert !manual.auto_advancing && manual.loaded_ix == 0u64
         assert macamp.rt_load_count(orders) == 1u64
-        let _ = told.try_send(.Error { msg: "cannot open /only_broken.mp3" })
+        let _ = told.try_send(.Error { msg: "cannot open /only_broken.mp3", gen: manual.load_gen })
         macamp.rt_step(mut manual, Msg.Tick, orders, told)
         assert manual.err == "cannot open /only_broken.mp3" && !manual.playing
         assert macamp.rt_load_count(orders) == 0u64
@@ -604,4 +616,68 @@ test "EqAuto window-linked DSP engage restore and manual override plus WindowClo
         assert macamp.rt_find_order(orders, 5u64).is_some()
 
     }
+}
+
+
+test "read-failure Error stream terminates after trying each track once without State(true) reset" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { loaded: true, playing: false, auto_advancing: true, loaded_ix: 0u64, load_gen: 1u64, headless: true }
+        s.playlist.add_many(["/r0.mp3", "/r1.mp3", "/r2.mp3"])
+        macamp.sync_playlist(mut s)
+        // Simulate worker pump error loop: Error then State(false) on each track, never reaching 0.5s progress.
+        for step in 0..12u64 {
+            let _ = told.try_send(.Error { msg: "decoder read failed", gen: s.load_gen })
+            let _ = told.try_send(.State { playing: false, gen: s.load_gen })
+            macamp.rt_step(mut s, Msg.Tick, orders, told)
+            if !s.err.is_empty() { break }
+        }
+        assert s.err == "decoder read failed"
+        assert !s.playing && !s.loaded
+    }
+}
+
+test "gen-mismatched State and Error from old load are ignored" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { loaded: true, playing: true, loaded_ix: 0u64, load_gen: 9u64, headless: true }
+        s.playlist.add_many(["/a.mp3", "/b.mp3"])
+        macamp.sync_playlist(mut s)
+        let _ = told.try_send(.State { playing: false, gen: 8u64 })
+        let _ = told.try_send(.Error { msg: "stale file error", gen: 8u64 })
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.playing && s.err == "" && s.loaded_ix == 0u64
+    }
+}
+
+test "remove playing selected track advances to surviving track next to it rather than old cursor" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { loaded: true, playing: true, loaded_ix: 2u64, load_gen: 1u64, headless: true }
+        s.playlist.add_many(["/0.mp3", "/1.mp3", "/2.mp3", "/3.mp3"])
+        s.playlist.move_cursor(0u64)
+        s.playlist.selected[2] = true
+        macamp.sync_playlist(mut s)
+        macamp.remove_selected_safe(mut s, orders)
+        assert s.playlist.ix == s.loaded_ix
+        if s.playlist.current() is .Some(cur) { assert cur == s.playlist.tracks[s.loaded_ix] } else { assert false }
+    }
+}
+
+test "config preset sentinel 255 round-trips while out-of-range values clamp" {
+    let s = State {}
+    s.preset = 255u64
+    let body = macamp.config_to_text(s)
+    let s2 = State {}
+    macamp.config_apply_text(mut s2, body)
+    assert s2.preset == 255u64
 }

@@ -87,7 +87,7 @@ test "worker coalesces seek flood to last seek position" {
                 let _ = told.drain(mut batch)
                 for t in move batch {
                     match t {
-                        .State { playing } => { if playing { playing_seen = true } }
+                        .State { playing, .. } => { if playing { playing_seen = true } }
                         _ => {}
                     }
                 }
@@ -168,7 +168,7 @@ test "worker Stop suppresses Ended while natural EOF emits tagged Ended and Play
                 let _ = told.drain(mut batch)
                 for t in move batch {
                     match t {
-                        .State { playing } => {
+                        .State { playing, .. } => {
                             if !playing { saw_stop_false = true }
                             if playing && saw_stop_false { state_true_after_stop = true }
                         }
@@ -203,7 +203,7 @@ test "worker Stop suppresses Ended while natural EOF emits tagged Ended and Play
                             ended_ms = (std.perf.now_ns() - t0) / 1_000_000u64
                             got_ended = true
                         }
-                        .State { playing } => {
+                        .State { playing, .. } => {
                             if playing { saw_load_playing = true }
                             if !playing && saw_load_playing { saw_pause_before_end = true }
                         }
@@ -236,7 +236,7 @@ test "worker Stop suppresses Ended while natural EOF emits tagged Ended and Play
                 let _ = told.drain(mut batch)
                 for t in move batch {
                     match t {
-                        .State { playing } => { if playing { restarted_playing = true } }
+                        .State { playing, .. } => { if playing { restarted_playing = true } }
                         .Position { ms, rate: _, kbps: _ } => { if ms < 100u64 { restarted_pos = true } }
                         _ => {}
                     }
@@ -281,7 +281,7 @@ test "worker Pause Balance Volume Play keep state and channel healthy" {
                 let _ = told.drain(mut batch)
                 for t in move batch {
                     match t {
-                        .State { playing } => { if playing { playing1 = true } }
+                        .State { playing, .. } => { if playing { playing1 = true } }
                         _ => {}
                     }
                 }
@@ -297,7 +297,7 @@ test "worker Pause Balance Volume Play keep state and channel healthy" {
                 let _ = told.drain(mut batch)
                 for t in move batch {
                     match t {
-                        .State { playing } => { if !playing { paused_seen = true } }
+                        .State { playing, .. } => { if !playing { paused_seen = true } }
                         _ => {}
                     }
                 }
@@ -317,7 +317,7 @@ test "worker Pause Balance Volume Play keep state and channel healthy" {
                 let _ = told.drain(mut batch)
                 for t in move batch {
                     match t {
-                        .State { playing } => { if playing { playing2 = true } }
+                        .State { playing, .. } => { if playing { playing2 = true } }
                         _ => {}
                     }
                 }
@@ -389,8 +389,8 @@ test "worker coalesces Loads so superseded paths are never opened" {
                 for t in move batch {
                     match t {
                         .Duration { ms } => { last_duration = ms }
-                        .Error { msg: _ } => { saw_error = true }
-                        .State { playing: p } => { if p { saw_playing = true } }
+                        .Error { msg: _, .. } => { saw_error = true }
+                        .State { playing: p, .. } => { if p { saw_playing = true } }
                         _ => {}
                     }
                 }
@@ -515,4 +515,29 @@ test "worker never blocks on full told queue and rate limits telemetry" {
         std.sync.Channel.release(move orders2)
         std.sync.Channel.release(move told2)
     }
+}
+
+
+test "fold_order Preset and Band apply last-write-wins in arrival order" {
+    let p1 = PendingOrders {}
+    macamp.fold_order(.Band { ix: 3u64, db: 9.0 }, mut p1)
+    macamp.fold_order(.Preset { ix: 1u64 }, mut p1)
+    let curve = sound.PRESETS[1u64].curve()
+    assert p1.band_set[3] && (p1.band_db[3] - curve.bands[3]).abs() < 0.0001
+    assert p1.preamp is .Some(v) && (v - curve.preamp).abs() < 0.0001
+
+    let p2 = PendingOrders {}
+    macamp.fold_order(.Preset { ix: 1u64 }, mut p2)
+    macamp.fold_order(.Band { ix: 3u64, db: 9.0 }, mut p2)
+    macamp.fold_order(.Preamp { db: 4.5 }, mut p2)
+    assert (p2.band_db[3] - 9.0).abs() < 0.0001
+    assert p2.preamp is .Some(v2) && (v2 - 4.5).abs() < 0.0001
+    assert (p2.band_db[0] - curve.bands[0]).abs() < 0.0001
+}
+
+test "config autosave interval backs off on failure streaks" {
+    assert macamp.config_autosave_interval(0u64) == 24u64
+    assert macamp.config_autosave_interval(1u64) == 48u64
+    assert macamp.config_autosave_interval(2u64) == 96u64
+    assert macamp.config_autosave_interval(20u64) == 768u64
 }

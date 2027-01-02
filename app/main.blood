@@ -115,28 +115,22 @@ pub fn text_contains_ci(hay: str, needle: str) -> bool {
     false
 }
 
-pub fn cached_label(s: State, path: str) -> str {
-    for i in 0..s.playlist.tracks.len() {
-        if s.playlist.tracks[i] == path {
-            if i < s.playlist.labels.len() && !s.playlist.labels[i].is_empty() {
-                return s.playlist.labels[i].clone()
-            }
-            return macamp.clean_track_label(path)
-        }
+pub fn label_at(s: State, ix: u64) -> str {
+    if ix >= s.playlist.tracks.len() { return "" }
+    if ix < s.playlist.labels.len() && !s.playlist.labels[ix].is_empty() {
+        return s.playlist.labels[ix].clone()
     }
-    macamp.clean_track_label(path)
-}
-
-pub fn cache_playlist_labels(mut s: State) needs { std.sys.Fs } {
-    s.playlist.enrich_labels()
+    macamp.clean_track_label(s.playlist.tracks[ix])
 }
 
 pub fn jump_matches(s: State, query: str) -> Vec<u64> {
     let out: Vec<u64> = Vec.new()
     let q = query.trim()
-    for i in 0..s.tracks.len() {
-        let lbl = macamp.cached_label(s, s.tracks[i])
-        if macamp.text_contains_ci(lbl, q) || macamp.text_contains_ci(s.tracks[i], q) { out.push(i) }
+    let n = s.playlist.tracks.len()
+    for i in 0..n {
+        let lbl = macamp.label_at(s, i)
+        let path = s.playlist.tracks[i]
+        if macamp.text_contains_ci(lbl, q) || macamp.text_contains_ci(path, q) { out.push(i) }
     }
     out
 }
@@ -149,22 +143,22 @@ pub fn parse_jump_time(text: str) -> Option<u64> {
     if t.is_empty() { return .None }
     let parts = std.text.splitn(t, ":", 3u64)
     if parts.len() == 1u64 {
-        let secs = try { std.text.parse_u64(std.text.trim(parts[0]))? } catch { e => return .None }
+        let secs = try { std.text.parse_u64(std.text.trim(parts[0]))? } catch { std.Malformed { .. } => return .None, std.Overflow => return .None }
         if secs > max_secs { return .None }
         return .Some(secs * 1000u64)
     }
     if parts.len() == 2u64 {
-        let m = try { std.text.parse_u64(std.text.trim(parts[0]))? } catch { e => return .None }
+        let m = try { std.text.parse_u64(std.text.trim(parts[0]))? } catch { std.Malformed { .. } => return .None, std.Overflow => return .None }
         let sec_part = std.text.trim(parts[1])
         let sp = std.text.splitn(sec_part, ".", 2u64)
-        let sec = try { std.text.parse_u64(std.text.trim(sp[0]))? } catch { e => return .None }
+        let sec = try { std.text.parse_u64(std.text.trim(sp[0]))? } catch { std.Malformed { .. } => return .None, std.Overflow => return .None }
         if m > 5999u64 || sec > 59u64 { return .None }
         return .Some((m * 60u64 + sec) * 1000u64)
     }
     .None
 }
 
-pub fn frames_441_to_ms(frames: u64) -> u64 {
+fn frames_441_to_ms(frames: u64) -> u64 {
     frames * 1000u64 / 44100u64
 }
 
@@ -172,8 +166,8 @@ pub fn view_scale(s: State) -> f32 {
     if s.double_size { 2.0 } else { s.resize_scale }
 }
 
-/// Native CG screen points per logical layout unit for panels (set_ui_scale(2500)).
-pub fn panel_ui_scale() -> f64 { 2.5 }
+/// Default panel ui_scale before first window query (host clamps FloatingPanel set_ui_scale to 1.6).
+pub fn panel_ui_scale() -> f64 { 1.6 }
 
 pub fn main_logical_width(s: State) -> f64 {
     275.0 * macamp.view_scale(s).to_f64()
@@ -189,16 +183,16 @@ pub fn main_logical_size(s: State) -> (f64, f64) {
 }
 
 /// Pure dock origins (eq_x, eq_y, pl_x, pl_y) in screen points using `unit` screen points per logical unit.
-/// With unit=1 the offsets are exactly main_logical_size (EQ at main_y+main_h, PL at main_x+main_w).
+/// AppKit bottom-up screen points: EQ directly below main (my - main_h), PL right of main (mx + main_w).
 pub fn dock_positions(s: State, unit: f64) -> (f64, f64, f64, f64) {
     let (lw, lh) = macamp.main_logical_size(s)
     let mx = s.origin_x.to_f64()
     let my = s.origin_y.to_f64()
-    (mx, my + lh * unit, mx + lw * unit, my)
+    (mx, my - lh * unit, mx + lw * unit, my)
 }
 
 pub fn dock_positions_now(s: State) -> (f64, f64, f64, f64) {
-    macamp.dock_positions(s, macamp.panel_ui_scale())
+    macamp.dock_positions(s, s.panel_ui_actual)
 }
 
 pub struct State {
@@ -263,6 +257,8 @@ pub struct State {
     pub last_saved_config: str = ""
     pub skip_attempts: u64 = 0u64
     pub config_check_ticks: u64 = 0u64
+    pub config_fail_streak: u64 = 0u64
+    pub panel_ui_actual: f64 = 1.6
     pub auto_advancing: bool = false
     pub eof_pending: bool = false
     pub pl_menu: bool = false
@@ -388,7 +384,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
         sh.window_with(WinId.Main, "MacAMP", ui.app.WindowSpec {
             kind: .FloatingPanel {
                 size: ui.app.Size { w: 275.0 * sc, h: if s.shade { 14.0 * sc } else { 116.0 * sc } }
-                origin: .None
+                origin: .Some(ui.app.Point { x: s.origin_x, y: s.origin_y })
                 focus: ui.PanelFocus.Activating
                 ignores_mouse: false
                 close: .Hide
@@ -401,7 +397,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
         sh.window_with(WinId.Eq, "MacAMP Equalizer", ui.app.WindowSpec {
             kind: .FloatingPanel {
                 size: ui.app.Size { w: 275.0 * sc, h: if s.eq_shade { 14.0 * sc } else { 116.0 * sc } }
-                origin: .None
+                origin: .Some(ui.app.Point { x: s.eq_x, y: s.eq_y })
                 focus: ui.PanelFocus.Activating
                 ignores_mouse: false
                 close: .Hide
@@ -414,7 +410,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
         sh.window_with(WinId.Pl, "MacAMP Playlist", ui.app.WindowSpec {
             kind: .FloatingPanel {
                 size: ui.app.Size { w: 275.0 * sc, h: if s.pl_shade { 14.0 * sc } else { 116.0 * sc } }
-                origin: .None
+                origin: .Some(ui.app.Point { x: s.pl_x, y: s.pl_y })
                 focus: ui.PanelFocus.Activating
                 ignores_mouse: false
                 close: .Hide
@@ -429,19 +425,42 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     sh.every("tick", std.time.Duration { ns: 83_000_000 }, Msg.Tick)
 }
 
+
+priv fn geom_windows_text(mut runner: ui.app.Runner<WinId, Msg>, acc: str) -> str needs { ui.WindowHost } {
+    let out: str = acc.clone()
+    let _ = runner.with_window(WinId.Main, |mut sh| {
+        if sh.panel_origin() is .Some(p) {
+            let sz = sh.pixel_size()
+            out = "${out}MAIN origin=(${p.0},${p.1}) scale=${sh.ui_scale()} px=(${sz.w},${sz.h})\n"
+        }
+    })
+    let _ = runner.with_window(WinId.Eq, |mut sh| {
+        if sh.panel_origin() is .Some(p) {
+            let sz = sh.pixel_size()
+            out = "${out}EQ origin=(${p.0},${p.1}) scale=${sh.ui_scale()} px=(${sz.w},${sz.h})\n"
+        }
+    })
+    let _ = runner.with_window(WinId.Pl, |mut sh| {
+        if sh.panel_origin() is .Some(p) {
+            let sz = sh.pixel_size()
+            out = "${out}PL origin=(${p.0},${p.1}) scale=${sh.ui_scale()} px=(${sz.w},${sz.h})\n"
+        }
+    })
+    out
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks, sound.Mac, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live } {
         let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
-        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.new(256)
         let quit = orders.sink()
         let s = State {}
+        let geom_dump = false
         macamp.load_config(mut s)
         s.last_saved_config = macamp.config_to_text(s)
-        let _ = sound.clear_menu_shortcut("w")
-        let _ = sound.clear_menu_shortcut("o")
-        let _ = sound.clear_menu_shortcut("s")
         for arg in std.os.args() {
             if arg == "--headless-render" { s.headless = true }
+            if arg == "--geom-dump" { geom_dump = true }
             if arg == "--eq" { s.eq_on = true }
             if arg == "--pl" { s.pl_on = true }
         }
@@ -464,84 +483,87 @@ pub fn main() -> u8 {
         }
         // CLI audio/playlist arguments are loaded once in Msg.Boot (never duplicated here).
         let runner = ui.app.Runner.open<WinId, Msg>()
+        runner.set_idle_wait_ms(50u64)
         defer runner.close()
         scope {
             let worker = fork { macamp.play_on(orders, told) }
+            // Pre-dock initial positions (bottom-up AppKit screen points) before first window open.
+            s.origin_x = 100.0
+            s.origin_y = 620.0
+            s.eq_x = s.origin_x
+            s.eq_y = s.origin_y - (macamp.main_logical_height(s) * s.panel_ui_actual).to_f32()
+            s.pl_x = s.origin_x + (macamp.main_logical_width(s) * s.panel_ui_actual).to_f32()
+            s.pl_y = s.origin_y
             let main_ready = false
             let eq_ready = false
             let pl_ready = false
-            let last_x = s.origin_x
-            let last_y = s.origin_y
-            let last_eq_x = s.eq_x
-            let last_eq_y = s.eq_y
-            let last_pl_x = s.pl_x
-            let last_pl_y = s.pl_y
-            let initial_docked = false
+            let initial_arranged = false
+            let loop_ticks = 0u64
             loop {
                 if !main_ready && runner.is_open(WinId.Main) {
-                    let lw = macamp.main_logical_width(s)
-                    let w_pt = lw.round().to_u64().to_u32()
-                    let h_pt = macamp.main_logical_height(s).round().to_u64().to_u32()
                     main_ready = runner.with_window(WinId.Main, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 1u32, "assets/skin/vector/main.svg");
                         let _ = sh.set_ui_scale(2500u64);
-                        sh.set_logical_size(w_pt, h_pt);
-                        let _ = sh.set_panel_origin(s.origin_x, s.origin_y);
-                        // Scale-agnostic pixel->screen calibration from current logical width.
-                        let sz = sh.pixel_size();
-                        let unit = sh.ui_scale().to_f64();
-                        let ratio = if lw > 0.0 { sz.w.to_f64() / lw } else { unit };
-                        let cg_per_px = if ratio > 0.0 { unit / ratio } else { 1.0 };
-                        s.dock_w = (sz.w.to_f64() * cg_per_px).to_f32();
-                        s.dock_h = (sz.h.to_f64() * cg_per_px).to_f32();
+                        let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
+                        let hu = macamp.main_logical_height(s).round().to_u64().to_u32()
+                        sh.set_logical_size(wu, hu)
+                        s.panel_ui_actual = sh.ui_scale().to_f64()
                     });
                 }
-                if !s.eq_on {
-                    eq_ready = false
-                    last_eq_x = -99999.0
-                    last_eq_y = -99999.0
-                }
-                if !s.pl_on {
-                    pl_ready = false
-                    last_pl_x = -99999.0
-                    last_pl_y = -99999.0
-                }
+                if !s.eq_on { eq_ready = false }
                 if s.eq_on && !eq_ready && runner.is_open(WinId.Eq) {
-                    let sc = macamp.view_scale(s).to_f64()
-                    let eq_w_pt = macamp.main_logical_width(s).round().to_u64().to_u32()
-                    let eq_h = if s.eq_shade { 14.0 * sc } else { 116.0 * sc }
-                    let eq_h_pt = eq_h.round().to_u64().to_u32()
                     eq_ready = runner.with_window(WinId.Eq, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 2u32, "assets/skin/vector/eq.svg");
                         let _ = sh.set_ui_scale(2500u64);
-                        sh.set_logical_size(eq_w_pt, eq_h_pt);
+                        let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
+                        let hu = (if s.eq_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                        sh.set_logical_size(wu, hu)
                     });
                 }
+                if !s.pl_on { pl_ready = false }
                 if s.pl_on && !pl_ready && runner.is_open(WinId.Pl) {
-                    let sc = macamp.view_scale(s).to_f64()
-                    let pl_w_pt = macamp.main_logical_width(s).round().to_u64().to_u32()
-                    let pl_h = if s.pl_shade { 14.0 * sc } else { 116.0 * sc }
-                    let pl_h_pt = pl_h.round().to_u64().to_u32()
                     pl_ready = runner.with_window(WinId.Pl, |mut sh| {
                         let _ = sh.set_ui_scale(2500u64);
-                        sh.set_logical_size(pl_w_pt, pl_h_pt);
+                        let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
+                        let hu = (if s.pl_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                        sh.set_logical_size(wu, hu)
                     });
                 }
-                // Arrange windows once at startup; never snap user drags on reopen or later frames.
-                let (eq_ex, eq_ey, pl_px, pl_py) = macamp.dock_positions_now(s)
-                let eq_boot_ok = if s.eq_on { eq_ready } else { true }
-                let pl_boot_ok = if s.pl_on { pl_ready } else { true }
-                if main_ready && eq_boot_ok && pl_boot_ok && !initial_docked {
-                    s.eq_x = eq_ex.to_f32()
-                    s.eq_y = eq_ey.to_f32()
-                    s.pl_x = pl_px.to_f32()
-                    s.pl_y = pl_py.to_f32()
-                    initial_docked = true
+                // Re-assert panel scale/size during the opening settle window (host reveal can reset initial frames).
+                loop_ticks += 1u64
+                if main_ready && loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64 {
+                    let _ = runner.with_window(WinId.Main, |mut sh| {
+                        let _ = sh.set_ui_scale(2500u64)
+                        sh.set_logical_size(macamp.main_logical_width(s).round().to_u64().to_u32(), macamp.main_logical_height(s).round().to_u64().to_u32())
+                        s.panel_ui_actual = sh.ui_scale().to_f64()
+                    });
                 }
-                // Keep legacy dock cache fields derived from current scale/shade, never stale.
-                let (cur_lw, cur_lh) = macamp.main_logical_size(s)
-                s.dock_w = (cur_lw * macamp.panel_ui_scale()).to_f32()
-                s.dock_h = (cur_lh * macamp.panel_ui_scale()).to_f32()
+                if eq_ready && s.eq_on && loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64 {
+                    let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
+                    let hu = (if s.eq_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                    let _ = runner.with_window(WinId.Eq, |mut sh| {
+                        let _ = sh.set_ui_scale(2500u64)
+                        sh.set_logical_size(wu, hu)
+                    });
+                }
+                if pl_ready && s.pl_on && loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64 {
+                    let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
+                    let hu = (if s.pl_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                    let _ = runner.with_window(WinId.Pl, |mut sh| {
+                        let _ = sh.set_ui_scale(2500u64)
+                        sh.set_logical_size(wu, hu)
+                    });
+                }
+                if main_ready {
+                    if loop_ticks % 24u64 == 1u64 {
+                        sound.install_open_handler()
+                        let _ = sound.clear_menu_shortcut("w")
+                        let _ = sound.clear_menu_shortcut("o")
+                        let _ = sound.clear_menu_shortcut("s")
+                    }
+                    s.dock_w = (macamp.main_logical_width(s) * s.panel_ui_actual).to_f32()
+                    s.dock_h = (macamp.main_logical_height(s) * s.panel_ui_actual).to_f32()
+                }
                 if !runner.next(
                     mut s,
                     macamp.shell,
@@ -550,7 +572,43 @@ pub fn main() -> u8 {
                         macamp.on_with_picker(mut s, move msg, mut cmds, orders, told)
                     } },
                 ) { break }
-                macamp.cache_playlist_labels(mut s)
+                // Pump telemetry and external open paths even when occluded/locked-screen Tick timers are paused.
+                macamp.pump_ui(mut s, orders, told)
+                // Sync actual native origins back into State so external OS placement/clamping never desyncs docks.
+                if !s.move_pending {
+                    let _ = runner.with_window(WinId.Main, |mut sh| {
+                        if sh.panel_origin() is .Some(pos) { s.origin_x = pos.0; s.origin_y = pos.1 }
+                    });
+                }
+                if !initial_arranged && main_ready && (!s.eq_on || eq_ready) && (!s.pl_on || pl_ready) {
+                    let (ex, ey, px, py) = macamp.dock_positions_now(s)
+                    s.eq_x = ex.to_f32()
+                    s.eq_y = ey.to_f32()
+                    s.pl_x = px.to_f32()
+                    s.pl_y = py.to_f32()
+                    initial_arranged = true
+                }
+                // Converge every panel's ui_scale to 1.6 and logical size to current view_scale (idempotent once matched).
+                if runner.is_open(WinId.Pl) && s.pl_on {
+                    let _ = runner.with_window(WinId.Pl, |mut sh| {
+                        if sh.ui_scale() < 1.5 {
+                            let _ = sh.set_ui_scale(2500u64)
+                            let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
+                            let hu = (if s.pl_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                            sh.set_logical_size(wu, hu)
+                        }
+                    });
+                }
+                if runner.is_open(WinId.Eq) && s.eq_on {
+                    let _ = runner.with_window(WinId.Eq, |mut sh| {
+                        if sh.ui_scale() < 1.5 {
+                            let _ = sh.set_ui_scale(2500u64)
+                            let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
+                            let hu = (if s.eq_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                            sh.set_logical_size(wu, hu)
+                        }
+                    });
+                }
                 if s.move_pending {
                     let move_id = s.move_id
                     let lx = s.move_dx
@@ -572,34 +630,14 @@ pub fn main() -> u8 {
                             }
                         }
                     });
-                    last_x = s.origin_x
-                    last_y = s.origin_y
-                    last_eq_x = s.eq_x
-                    last_eq_y = s.eq_y
-                    last_pl_x = s.pl_x
-                    last_pl_y = s.pl_y
                     s.move_pending = false
                 }
-                if s.origin_x != last_x || s.origin_y != last_y {
-                    let _ = runner.with_window(WinId.Main, |mut sh| {
-                        let _ = sh.set_panel_origin(s.origin_x, s.origin_y);
-                    });
-                    last_x = s.origin_x;
-                    last_y = s.origin_y;
-                }
-                if s.eq_x != last_eq_x || s.eq_y != last_eq_y {
-                    let _ = runner.with_window(WinId.Eq, |mut sh| {
-                        let _ = sh.set_panel_origin(s.eq_x, s.eq_y);
-                    });
-                    last_eq_x = s.eq_x;
-                    last_eq_y = s.eq_y;
-                }
-                if s.pl_x != last_pl_x || s.pl_y != last_pl_y {
-                    let _ = runner.with_window(WinId.Pl, |mut sh| {
-                        let _ = sh.set_panel_origin(s.pl_x, s.pl_y);
-                    });
-                    last_pl_x = s.pl_x;
-                    last_pl_y = s.pl_y;
+                runner.invalidate_all()
+                if geom_dump {
+                    let gs: str = "loop_ticks=${loop_ticks} pos=${s.pos_ms} playing=${s.playing} paused=${s.paused} loaded=${s.loaded} kbps=${s.kbps} rate=${s.rate} tracks=${s.playlist.tracks.len()} loadgen=${s.load_gen} err=${s.err}\n"
+                    let all_g = macamp.geom_windows_text(mut runner, gs)
+                    let w_ok = try { std.sys.write_text("/tmp/macamp-geom.txt", all_g)?; true } catch { std.sys.IoError { .. } => false }
+                    let _ = w_ok
                 }
             }
             let _ = quit.try_send(.Quit)

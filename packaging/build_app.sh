@@ -21,7 +21,9 @@ cp assets/skin/vector/main.svg assets/skin/vector/eq.svg "$APP/Contents/Resource
 cp LICENSE NOTICE "$APP/Contents/Resources/"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
 cp packaging/PkgInfo "$APP/Contents/PkgInfo"
-ICONSET="packaging/icon.iconset"
+ICON_TMP="$(mktemp -d)"
+trap 'rm -rf "$ICON_TMP"' EXIT
+ICONSET="$ICON_TMP/icon.iconset"
 mkdir -p "$ICONSET"
 while read -r name size; do
     sips -Z "$size" packaging/icon-1024.png --out "$ICONSET/$name" >/dev/null

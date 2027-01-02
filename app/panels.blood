@@ -373,6 +373,13 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                     v.key(ui.KeyIn.Down, ui.Mods {}, Msg.VolDown)
                     v.key(ui.KeyIn.Char { ch: 109u32 }, ui.Mods {}, Msg.Mute)
                     v.key(ui.KeyIn.Char { ch: 116u32 }, ui.Mods {}, Msg.ToggleTime)
+                    v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods {}, Msg.VisCycle)
+                    v.key(ui.KeyIn.Char { ch: 79u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
+                    v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
+                    v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
+                    v.key(ui.KeyIn.Char { ch: 50u32 }, ui.Mods {}, Msg.VisualMode { mode: .Scope })
+                    v.key(ui.KeyIn.Char { ch: 51u32 }, ui.Mods {}, Msg.VisualMode { mode: .Wave })
+                    v.key(ui.KeyIn.Char { ch: 52u32 }, ui.Mods {}, Msg.VisualMode { mode: .Plasma })
                     v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true }, Msg.Help)
                 }
             }
@@ -670,7 +677,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                                 let row_style = v.style(ui.Style { bg: .Some(row_bg), border_w: 0.0, pad: ui.Insets.all(0.0), clip_children: true })
                                 let name_style = v.style(ui.Style { color: .Some(row_ink), font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Left), text_trim: .Cap, pad: ui.Insets.all(0.0) })
                                 let dur_style = v.style(ui.Style { color: .Some(row_ink), font: ui.Font.aligned(6.0, ui.FACE_REGULAR, .Right), text_trim: .Cap, pad: ui.Insets.all(0.0) })
-                                let label = macamp.cached_label(s, "${p}")
+                                let label = macamp.label_at(s, ix)
                                 let dur = s.playlist.duration_at(ix)
                                 let row_name = "${ix + 1u64}. ${label}"
                                 let row_dur = if dur > 0u64 { macamp.mmss_unpadded(dur) } else { "" }
@@ -802,6 +809,13 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
                 v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods { cmd: true }, Msg.PickFiles)
                 v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods { ctrl: true }, Msg.PickFiles)
+                v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods {}, Msg.VisCycle)
+                v.key(ui.KeyIn.Char { ch: 79u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
+                v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
+                v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
+                v.key(ui.KeyIn.Char { ch: 50u32 }, ui.Mods {}, Msg.VisualMode { mode: .Scope })
+                v.key(ui.KeyIn.Char { ch: 51u32 }, ui.Mods {}, Msg.VisualMode { mode: .Wave })
+                v.key(ui.KeyIn.Char { ch: 52u32 }, ui.Mods {}, Msg.VisualMode { mode: .Plasma })
                 v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true }, Msg.Help)
                 v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
                 v.key(ui.KeyIn.Delete, ui.Mods {}, Msg.Remove)
@@ -839,18 +853,19 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 let menu_box_style = v.style(ui.Style { bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 1.0)), border_w: 1.0, border: .Some(ui.Color.srgb(74u8, 90u8, 107u8, 1.0)), pad: ui.Insets.all(0.0) })
                 if s.pl_menu_kind == 2u64 {
                     // MISC menu anchored above the MISC button (x101..123), sitting cleanly above the bottom buttons.
-                    v.spacer("pl_misc_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 26.0 })
-                    v.row("pl_opts_row", ui.Box.fixed(275.0, 60.0)) { mut v =>
-                        v.spacer("pl_misc_left", ui.Sizing.Fixed { pt: 108.0 }, ui.Sizing.Fixed { pt: 60.0 })
-                        v.col("pl_opts_items", ui.Box.fixed(134.0, 60.0).with_style(menu_box_style)) { mut v =>
-                            v.button_box("misc_add", "ADD FILES", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 10.0 }, menu_item_style, Msg.PickFiles)
-                            v.button_box("misc_open", "OPEN M3U", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 10.0 }, menu_item_style, Msg.OpenPlaylist)
-                            v.button_box("misc_save", "SAVE M3U", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 10.0 }, menu_item_style, Msg.SavePlaylist)
-                            v.button_box("misc_all", "SELECT ALL", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 10.0 }, menu_item_style, Msg.SelectAll)
-                            v.button_box("misc_invert", "INVERT", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 10.0 }, menu_item_style, Msg.InvertSelection)
-                            v.button_box("misc_none", "DESELECT", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 10.0 }, menu_item_style, Msg.SelectNone)
+                    v.spacer("pl_misc_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 23.0 })
+                    v.row("pl_opts_row", ui.Box.fixed(275.0, 63.0)) { mut v =>
+                        v.spacer("pl_misc_left", ui.Sizing.Fixed { pt: 108.0 }, ui.Sizing.Fixed { pt: 63.0 })
+                        v.col("pl_opts_items", ui.Box.fixed(134.0, 63.0).with_style(menu_box_style)) { mut v =>
+                            v.button_box("misc_add", "ADD FILES", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 9.0 }, menu_item_style, Msg.PickFiles)
+                            v.button_box("misc_open", "OPEN M3U", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 9.0 }, menu_item_style, Msg.OpenPlaylist)
+                            v.button_box("misc_save", "SAVE M3U", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 9.0 }, menu_item_style, Msg.SavePlaylist)
+                            v.button_box("misc_milk", "LOAD MILK", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 9.0 }, menu_item_style, Msg.Milk { path: "" })
+                            v.button_box("misc_all", "SELECT ALL", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 9.0 }, menu_item_style, Msg.SelectAll)
+                            v.button_box("misc_invert", "INVERT", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 9.0 }, menu_item_style, Msg.InvertSelection)
+                            v.button_box("misc_none", "DESELECT", ui.Sizing.Fixed { pt: 134.0 }, ui.Sizing.Fixed { pt: 9.0 }, menu_item_style, Msg.SelectNone)
                         }
-                        v.spacer("pl_misc_right", ui.Sizing.Fixed { pt: 33.0 }, ui.Sizing.Fixed { pt: 60.0 })
+                        v.spacer("pl_misc_right", ui.Sizing.Fixed { pt: 33.0 }, ui.Sizing.Fixed { pt: 63.0 })
                     }
                 } else {
                     // LIST OPTS menu anchored above the LIST OPTS button on the right (x231..253).
@@ -933,7 +948,7 @@ pub fn path_panel(s: State, mut v: ui.View<Msg>) {
     })
     v.col("path_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
-        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Escape)
         v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
         v.col("path_top", ui.Box.fixed(275.0, 28.0)) { mut v =>
             v.spacer("path_top_pad", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 4.0 })
@@ -995,11 +1010,18 @@ pub fn help_panel(s: State, mut v: ui.View<Msg>) {
             macamp.paint_chrome(mut c)
         })
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
-        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Escape)
         v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
         v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
         v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
         v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods { shift: true }, Msg.Help)
+        v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods {}, Msg.VisCycle)
+        v.key(ui.KeyIn.Char { ch: 79u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
+        v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
+        v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
+        v.key(ui.KeyIn.Char { ch: 50u32 }, ui.Mods {}, Msg.VisualMode { mode: .Scope })
+        v.key(ui.KeyIn.Char { ch: 51u32 }, ui.Mods {}, Msg.VisualMode { mode: .Wave })
+        v.key(ui.KeyIn.Char { ch: 52u32 }, ui.Mods {}, Msg.VisualMode { mode: .Plasma })
         v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods { cmd: true }, Msg.Add)
         v.col("help_layout", ui.Box.fixed(275.0, 116.0)) { mut v =>
             v.row("help_top_pad", ui.Box.fixed(275.0, 3.0)) { mut _v => {} }
@@ -1036,7 +1058,7 @@ pub fn help_panel(s: State, mut v: ui.View<Msg>) {
                                 v.text_box("help_text_3", "E = EQ WINDOW  L = PLAYLIST  O = SPEC/OSC/OFF", ui.Sizing.Fixed { pt: 269.0 }, ui.Sizing.Fixed { pt: 9.0 }, label)
                             }
                             v.row("help_line_4", ui.Box.fixed(269.0, 9.0)) { mut v =>
-                                v.text_box("help_text_4", "SHIFT+O = OSC STYLE  1-2 = SPEC/OSC  ? = HELP", ui.Sizing.Fixed { pt: 269.0 }, ui.Sizing.Fixed { pt: 9.0 }, label)
+                                v.text_box("help_text_4", "SHIFT+O = OSC STYLE  1-4 = BARS/SCOPE/WAVE/PLASMA  ? = HELP", ui.Sizing.Fixed { pt: 269.0 }, ui.Sizing.Fixed { pt: 9.0 }, label)
                             }
                             v.row("help_line_5", ui.Box.fixed(269.0, 9.0)) { mut v =>
                                 v.text_box("help_text_5", "CTRL+W = SHADE  ` = SHADE  ESC = CLOSE", ui.Sizing.Fixed { pt: 269.0 }, ui.Sizing.Fixed { pt: 9.0 }, muted)
@@ -1085,7 +1107,7 @@ pub fn error_panel(s: State, mut v: ui.View<Msg>) {
         .with_font(ui.Font.sized(8.0, ui.FACE_BOLD)))
     v.col("error_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.DismissError)
-        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+        v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Escape)
         v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
         v.row("error_top", ui.Box.fixed(275.0, 20.0)) { mut _v => {} }
         v.row("error_row", ui.Box.fixed(275.0, 80.0)) { mut v =>
@@ -1138,7 +1160,7 @@ pub fn jump_panel(s: State, mut v: ui.View<Msg>) {
                     let matches = macamp.jump_matches(s, s.entry)
                     if s.entry != "" && !matches.is_empty() {
                         let first_ix = matches[0u64]
-                        let lbl = macamp.cached_label(s, s.tracks[first_ix])
+                        let lbl = macamp.label_at(s, first_ix)
                         v.button_box("jump_match", "${matches.len()} MATCH: ${lbl}", ui.Sizing.Fixed { pt: 193.0 }, ui.Sizing.Fixed { pt: 11.0 }, btn, Msg.JumpSubmit)
                     } else if s.entry_invalid && s.entry_error != "" {
                         v.text_box("jump_err", s.entry_error, ui.Sizing.Fixed { pt: 193.0 }, ui.Sizing.Fixed { pt: 11.0 }, err_label)

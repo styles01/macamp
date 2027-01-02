@@ -72,6 +72,7 @@ pub fn paint_loop_icon(mut c: ui.canvas.Ctx, repeat_one: bool) {
 }
 
 /// Single-owner native metal button with its own opaque face, procedural LED and live vector label.
+@derive(Copy)
 pub struct LampSpec {
     pub w: f32
     pub h: f32
@@ -92,7 +93,7 @@ pub struct LampSpec {
 /// row0 (173,181,198), row1 (239,255,255), interior flat (189,206,214),
 /// rows bh-3 (173,181,198), bh-2 (123,132,148), bh-1 (74,90,107).
 /// 25 rects max -> 50 triangles (well under 128-tri canvas budget).
-pub fn paint_winamp_bevel_face(mut c: ui.canvas.Ctx, spec: LampSpec, active: bool, repeat_one: bool) {
+fn paint_winamp_bevel_face(mut c: ui.canvas.Ctx, spec: LampSpec, active: bool, repeat_one: bool) {
     let ox = spec.bx
     let oy = spec.by
     let bw = spec.bw

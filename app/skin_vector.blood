@@ -139,7 +139,7 @@ pub fn paint_visualizer(mut c: ui.canvas.Ctx, s: State) {
 }
 
 /// Mid-row fill colour for a slider bar: muted volume gets desaturated slate instead of warm orange.
-pub fn slider_fill_mid(enabled: bool, warm: bool) -> ui.Color {
+priv fn slider_fill_mid(enabled: bool, warm: bool) -> ui.Color {
     if !enabled { ui.Color.srgb(84u8, 90u8, 102u8, 1.0) }
     else if warm { ui.Color.srgb(217u8, 124u8, 31u8, 1.0) }
     else { ui.Color.srgb(24u8, 146u8, 11u8, 1.0) }

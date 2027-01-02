@@ -11,7 +11,7 @@ Package {
             c_sources: ["mac/files.c", "mac/speaker.c", "mac/tap.m", "mac/hostkeys.m"]
             include_dirs: ["mac"]
             c_flags: ["-std=c17", "-O2", "-Wall", "-Wextra"]
-            frameworks: ["AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "Foundation"]
+            frameworks: ["AppKit", "AudioToolbox", "Carbon", "CoreAudio", "CoreFoundation", "Foundation"]
         }
     }
 }

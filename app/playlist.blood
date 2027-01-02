@@ -47,7 +47,7 @@ priv fn is_digits(s: str) -> bool {
 }
 
 priv fn parse_i64_opt(v: str) -> std.Option<i64> {
-    try { .Some(std.num.parse_i64(v)?) } catch { e => .None }
+    try { .Some(std.num.parse_i64(v)?) } catch { std.Malformed { .. } => .None, std.Overflow => .None }
 }
 
 /// Replace line breaks so playlist labels can never inject M3U/row lines.
@@ -103,7 +103,7 @@ pub fn percent_decode(s: str) -> str {
             i += 1u64
         }
     }
-    let decoded: std.Option<str> = try { .Some(std.text.from_utf8(out)?) } catch { e => .None }
+    let decoded: std.Option<str> = try { .Some(std.text.from_utf8(out)?) } catch { std.Malformed { .. } => .None }
     match move decoded { .Some(d) => d, .None => s.clone() }
 }
 
@@ -163,7 +163,7 @@ pub fn base_of(path: str) -> str {
 }
 
 /// Legacy label helper: final filename including extension (kept for baseline callers).
-pub fn file_label(path: str) -> str {
+fn file_label(path: str) -> str {
     match std.path.file_name_view(path) { .Some(name) => "${name}", .None => path.clone() }
 }
 
@@ -230,7 +230,7 @@ pub fn parse_m3u_entries(text: str, base: str) -> Vec<PlaylistEntry> {
     out
 }
 
-pub fn parse_m3u(move text: str, base: str) -> Vec<str> {
+fn parse_m3u(move text: str, base: str) -> Vec<str> {
     let entries = macamp.parse_m3u_entries(text, base)
     let out: Vec<str> = Vec.new()
     for e in entries { out.push(e.path.clone()) }
@@ -343,7 +343,7 @@ pub fn parse_pls_entries(text: str, base: str) -> Vec<PlaylistEntry> {
 }
 
 /// Parse PLS ([playlist], FileN=path) in numeric FileN order, resolve relative paths.
-pub fn parse_pls(move text: str, base: str) -> Vec<str> {
+fn parse_pls(move text: str, base: str) -> Vec<str> {
     let entries = macamp.parse_pls_entries(text, base)
     let out: Vec<str> = Vec.new()
     for e in entries { out.push(e.path.clone()) }
@@ -387,7 +387,7 @@ pub fn filter_local_entries(entries: Vec<PlaylistEntry>, skip_missing: bool) -> 
         let p = e.path.trim()
         let mut_skip = p.is_empty() || macamp.is_remote_url(p)
         if skip_missing && !mut_skip {
-            let exists = try { std.sys.Fs.exists(p)? } catch { err => false }
+            let exists = try { std.sys.Fs.exists(p)? } catch { std.sys.IoError { .. } => false }
             if !exists { mut_skip = true }
         }
         if mut_skip {
@@ -405,7 +405,7 @@ pub fn filter_local_entries(entries: Vec<PlaylistEntry>, skip_missing: bool) -> 
 }
 
 priv fn probe_duration_ms(path: str) -> u64 needs { sound.Mac } {
-    let probe: std.Option<sound.File> = try { .Some(sound.File.open(path)?) } catch { e => .None }
+    let probe: std.Option<sound.File> = try { .Some(sound.File.open(path)?) } catch { sound.Error.Missing => .None, sound.Error.NotSound => .None, sound.Error.Damaged { .. } => .None, sound.Error.NoSpeaker { .. } => .None }
     match move probe {
         .Some(f) => {
             let frames = sound.File.length(f)
@@ -463,7 +463,7 @@ pub fn Playlist.m3u_text_for_dir(p: Playlist, dir: str) -> str {
 }
 
 /// Serialize the current list as an M3U playlist (original/absolute paths).
-pub fn Playlist.m3u_text(p: Playlist) -> str {
+fn Playlist.m3u_text(p: Playlist) -> str {
     p.m3u_text_for_dir("")
 }
 
@@ -478,12 +478,18 @@ priv fn Playlist.push_row(mut p: Playlist, path: str, label: str, checked: bool,
 
 priv fn Playlist.ensure_parallel(mut p: Playlist) {
     let n = p.tracks.len()
+    let e_dur = if n > p.durations.len() { n - p.durations.len() } else { 0u64 }
+    p.durations.reserve(e_dur)
     while p.durations.len() < n { p.durations.push(0u64) }
+    let e_sel = if n > p.selected.len() { n - p.selected.len() } else { 0u64 }
+    p.selected.reserve(e_sel)
     while p.selected.len() < n { p.selected.push(false) }
     while p.labels.len() < n {
         let i = p.labels.len()
         p.labels.push(macamp.clean_track_label(p.tracks[i]))
     }
+    let e_chk = if n > p.label_checked.len() { n - p.label_checked.len() } else { 0u64 }
+    p.label_checked.reserve(e_chk)
     while p.label_checked.len() < n { p.label_checked.push(false) }
 }
 
@@ -661,13 +667,13 @@ pub fn Playlist.first_visible(p: Playlist) -> u64 {
     }
 }
 
-pub fn Playlist.visible_end(p: Playlist) -> u64 {
+fn Playlist.visible_end(p: Playlist) -> u64 {
     let first = p.first_visible()
     std.num.min(first + PLAYLIST_VISIBLE_ROWS, p.tracks.len())
 }
 
 /// Pure single add: filename label now, tag enrichment once Fs is available.
-pub fn Playlist.add(mut p: Playlist, move path: str) {
+fn Playlist.add(mut p: Playlist, move path: str) {
     let t = path.trim()
     if !t.is_empty() {
         p.push_row(t, macamp.clean_track_label(t), false, 0u64)
@@ -676,7 +682,7 @@ pub fn Playlist.add(mut p: Playlist, move path: str) {
 }
 
 /// Pure batch add: shuffles/rebuilds order ONCE for the whole batch, never O(N^2).
-pub fn Playlist.add_many(mut p: Playlist, move paths: Vec<str>) {
+fn Playlist.add_many(mut p: Playlist, move paths: Vec<str>) {
     for path in move paths {
         let t = path.trim()
         if !t.is_empty() {
@@ -700,23 +706,11 @@ pub fn Playlist.add_entries(mut p: Playlist, entries: Vec<PlaylistEntry>, skip_m
     skipped
 }
 
-/// Enrich filename-fallback labels with tag metadata at most once per imported track.
-pub fn Playlist.enrich_labels(mut p: Playlist) needs { std.sys.Fs } {
-    p.ensure_parallel()
-    for i in 0..p.tracks.len() {
-        if !p.label_checked[i] {
-            let tag = macamp.sanitize_label(sound.brief_tag_label(p.tracks[i]))
-            if !tag.is_empty() { p.labels[i] = tag }
-            p.label_checked[i] = true
-        }
-    }
-}
-
 pub fn Playlist.duration_at(p: Playlist, i: u64) -> u64 {
     if i < p.durations.len() { p.durations[i] } else { 0u64 }
 }
 
-pub fn Playlist.set_duration(mut p: Playlist, i: u64, ms: u64) {
+fn Playlist.set_duration(mut p: Playlist, i: u64, ms: u64) {
     if i < p.durations.len() { p.durations[i] = ms }
 }
 
@@ -752,7 +746,7 @@ pub fn Playlist.toggle_shuffle(mut p: Playlist) {
     p.rebuild()
 }
 
-pub fn Playlist.set_modes(mut p: Playlist, sh: bool, rp: bool, ro: bool) {
+fn Playlist.set_modes(mut p: Playlist, sh: bool, rp: bool, ro: bool) {
     p.shuffle = sh
     p.repeat = rp
     p.repeat_one = ro
@@ -782,7 +776,7 @@ pub fn Playlist.map_old(p: Playlist, old: u64) -> u64 {
     if old < p.remap_to_new.len() { p.remap_to_new[old] } else { old }
 }
 
-pub fn Playlist.toggle_repeat(mut p: Playlist) { p.repeat = !p.repeat; if !p.repeat { p.repeat_one = false } }
+fn Playlist.toggle_repeat(mut p: Playlist) { p.repeat = !p.repeat; if !p.repeat { p.repeat_one = false } }
 
 pub fn Playlist.cycle_repeat(mut p: Playlist) {
     if !p.repeat { p.repeat = true; p.repeat_one = false }
@@ -862,13 +856,13 @@ pub fn Playlist.previous(mut p: Playlist) -> std.Option<str> {
     .None
 }
 
-pub fn Playlist.can_next(p: Playlist) -> bool {
+fn Playlist.can_next(p: Playlist) -> bool {
     if p.tracks.is_empty() { return false }
     if p.shuffle { return p.pos + 1u64 < p.order.len() || p.repeat }
     p.ix + 1u64 < p.tracks.len() || p.repeat
 }
 
-pub fn Playlist.can_previous(p: Playlist) -> bool {
+fn Playlist.can_previous(p: Playlist) -> bool {
     if p.tracks.is_empty() { return false }
     if p.shuffle { return p.pos > 0u64 || p.repeat }
     p.ix > 0u64 || p.repeat
@@ -888,41 +882,3 @@ pub fn Playlist.remove_selected(mut p: Playlist) {
     p.clamp_scroll()
 }
 
-/// Read ID3v2 title/artist for playlist display; falls back to filename.
-pub fn id3_label(path: str, move fallback: str) -> str needs { std.sys.Fs } {
-    let bytes = try { std.sys.Fs.read(path)? } catch { e => return fallback }
-    let b = std.bytes.Bytes.from_vec(move bytes)
-    if b.len() < 10u64 { return fallback }
-    if b.byte(0u64) != 0x49u8 || b.byte(1u64) != 0x44u8 || b.byte(2u64) != 0x33u8 { return fallback }
-    let ver = b.byte(3u64)
-    let tag_size = (b.byte(6u64).to_u64() << 21u64) | (b.byte(7u64).to_u64() << 14u64)
-        | (b.byte(8u64).to_u64() << 7u64) | b.byte(9u64).to_u64()
-    let tag_end = std.num.min(10u64 + tag_size, b.len())
-    let p = 10u64
-    let artist = ""
-    let title = ""
-    while p + 10u64 <= tag_end {
-        let id = [b.byte(p), b.byte(p + 1u64), b.byte(p + 2u64), b.byte(p + 3u64)]
-        let fsize = if ver == 4u8 {
-            (b.byte(p + 4u64).to_u64() << 21u64) | (b.byte(p + 5u64).to_u64() << 14u64)
-                | (b.byte(p + 6u64).to_u64() << 7u64) | b.byte(p + 7u64).to_u64()
-        } else {
-            (b.byte(p + 4u64).to_u64() << 24u64) | (b.byte(p + 5u64).to_u64() << 16u64)
-                | (b.byte(p + 6u64).to_u64() << 8u64) | b.byte(p + 7u64).to_u64()
-        }
-        if fsize == 0u64 { break }
-        let start = p + 10u64
-        let end = std.num.min(start + fsize, b.len())
-        if start + 1u64 < end {
-            let raw = std.text.from_utf8_lossy(std.bytes.Bytes.view_range(b, start + 1u64, end))
-            let text = std.text.trim(raw)
-            if id[0] == 0x54u8 && id[1] == 0x49u8 && id[2] == 0x54u8 && id[3] == 0x32u8 { title = "${text}" }
-            if id[0] == 0x54u8 && id[1] == 0x50u8 && id[2] == 0x45u8 && id[3] == 0x31u8 { artist = "${text}" }
-        }
-        p = start + fsize
-    }
-    if title.len() > 0u64 && artist.len() > 0u64 { return "${artist} - ${title}" }
-    if title.len() > 0u64 { return "${title}" }
-    if artist.len() > 0u64 { return "${artist}" }
-    return fallback
-}

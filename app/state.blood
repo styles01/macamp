@@ -19,11 +19,11 @@ pub enum Told {
     Position { ms: u64, rate: u64, kbps: u64 }
     Channels { channels: u64 }
     Duration { ms: u64 }
-    State { playing: bool }
+    State { playing: bool, gen: u64 }
     Levels { levels: [f64; 20] }
     Wave { wave: [f64; 78] }
     Ended { gen: u64 }
-    Error { msg: str }
+    Error { msg: str, gen: u64 }
 }
 
 priv struct Rig {
@@ -49,12 +49,13 @@ priv struct Rig {
     // In EOF drain: finish was sent and we are waiting for the ring to sound.
     ending: bool = false
     end_started_ns: u64 = 0u64
+    announce_playing: bool = false
 }
 
 // Coalesced commands drained from `orders` in one loop pass.
 // `transport` is the last transport intent in arrival order:
 // 0 = none, 1 = play, 2 = pause, 3 = stop.
-priv struct PendingOrders {
+pub struct PendingOrders {
     quit: bool = false
     load_path: std.Option<str> = .None
     load_gen: u64 = 0u64
@@ -69,7 +70,25 @@ priv struct PendingOrders {
     band_set: [bool; 10] = [false; 10]
     band_db: [f64; 10] = [0.0; 10]
     preamp: std.Option<f64> = .None
-    preset: std.Option<u64> = .None
+}
+
+// Telemetry drops silently when `told` is full so the audio thread never blocks.
+priv fn send_tel(told: std.sync.Channel<Told>, move t: Told) {
+    let _ = told.try_send(t)
+}
+
+// Control events retry briefly on a full bounded queue without ever blocking the audio thread for long.
+priv fn send_ctl(told: std.sync.Channel<Told>, move t: Told) needs { std.tasks.Tasks } {
+    let done = false
+    for _ in 0..200u64 {
+        if !done {
+            match told.try_send(t.clone()) {
+                .Ok(_) => { done = true }
+                .Err(.Full { .. }) => { std.tasks.sleep(std.time.Duration { ns: 5_000_000 }) ?? {} }
+                .Err(.Closed { .. }) => { done = true }
+            }
+        }
+    }
 }
 
 priv fn Rig.put_file(mut r: Rig, move f: sound.File) needs { sound.Mac } {
@@ -117,22 +136,22 @@ priv fn kbps_of(rate: u64, f: sound.File) -> u64 {
 
 // Opens `path` and a fresh speaker. Leaves the new file and speaker paused and
 // at frame 0; the coalesced transport intent starts or keeps it paused.
-priv fn Rig.do_load(mut r: Rig, path: str, gen: u64, told: std.sync.Channel<Told>) needs { sound.Mac } {
+priv fn Rig.do_load(mut r: Rig, path: str, gen: u64, told: std.sync.Channel<Told>) needs { std.tasks.Tasks, sound.Mac } {
     r.gen = gen
     r.clear()
     r.path = "${path}"
     // Do not leave the previous file's readouts on screen while opening.
-    let _ = told.try_send(.Position { ms: 0u64, rate: 0u64, kbps: 0u64 })
-    let _ = told.try_send(.Channels { channels: 0u64 })
-    let _ = told.try_send(.State { playing: false })
+    send_tel(told, .Position { ms: 0u64, rate: 0u64, kbps: 0u64 })
+    send_ctl(told, .Channels { channels: 0u64 })
+    send_ctl(told, .State { playing: false, gen: r.gen })
     let opened: std.Option<sound.File> = try { .Some(sound.File.open("${path}")?) } catch { e => {
-        let _ = told.try_send(.Error { msg: "cannot open file ${path}: $e" })
+        send_ctl(told, .Error { msg: "cannot open file ${path}: $e", gen: r.gen })
         .None
     } }
     match move opened {
         .Some(f) => {
             let sp_opened: std.Option<sound.Speaker> = try { .Some(sound.Speaker.open(sound.ROOM)?) } catch { e => {
-                let _ = told.try_send(.Error { msg: "cannot open speaker: $e" })
+                send_ctl(told, .Error { msg: "cannot open speaker: $e", gen: r.gen })
                 .None
             } }
             match move sp_opened {
@@ -149,9 +168,9 @@ priv fn Rig.do_load(mut r: Rig, path: str, gen: u64, told: std.sync.Channel<Told
                     r.origin = 0u64
                     r.reset_feed()
                     sound.Eq.settle(mut r.eq)
-                    let _ = told.try_send(.Duration { ms: duration_ms })
-                    let _ = told.try_send(.Channels { channels: channels })
-                    let _ = told.try_send(.Position { ms: 0u64, rate: rate, kbps: kbps })
+                    send_ctl(told, .Duration { ms: duration_ms })
+                    send_ctl(told, .Channels { channels: channels })
+                    send_tel(told, .Position { ms: 0u64, rate: rate, kbps: kbps })
                 }
                 .None => {
                     sound.File.close(move f)
@@ -162,7 +181,7 @@ priv fn Rig.do_load(mut r: Rig, path: str, gen: u64, told: std.sync.Channel<Told
     }
 }
 
-priv fn Rig.do_play(mut r: Rig, told: std.sync.Channel<Told>) needs { sound.Mac } {
+priv fn Rig.do_play(mut r: Rig, told: std.sync.Channel<Told>) needs { std.tasks.Tasks, sound.Mac } {
     let has_file = r.file is .Some(_)
     if has_file && r.speaker is .Some(sp) {
         if r.ended {
@@ -173,7 +192,7 @@ priv fn Rig.do_play(mut r: Rig, told: std.sync.Channel<Told>) needs { sound.Mac 
                 let rate = sound.File.rate(f).to_u64()
                 let kbps = kbps_of(rate, f)
                 r.put_file(move f)
-                let _ = told.try_send(.Position { ms: 0u64, rate: rate, kbps: kbps })
+                send_tel(told, .Position { ms: 0u64, rate: rate, kbps: kbps })
             }
             sound.Speaker.flush(sp)
             r.reset_feed()
@@ -182,22 +201,23 @@ priv fn Rig.do_play(mut r: Rig, told: std.sync.Channel<Told>) needs { sound.Mac 
         r.ending = false
         sound.Speaker.resume(sp)
         r.playing = true
-        let _ = told.try_send(.State { playing: true })
+        r.announce_playing = true
     } else {
         r.playing = false
         r.ending = false
-        let _ = told.try_send(.State { playing: false })
+        r.announce_playing = false
+        send_ctl(told, .State { playing: false, gen: r.gen })
     }
 }
 
-priv fn Rig.do_pause(mut r: Rig, told: std.sync.Channel<Told>) needs { sound.Mac } {
+priv fn Rig.do_pause(mut r: Rig, told: std.sync.Channel<Told>) needs { std.tasks.Tasks, sound.Mac } {
     if r.speaker is .Some(sp) { sound.Speaker.pause(sp) }
     r.playing = false
     r.ending = false
-    let _ = told.try_send(.State { playing: false })
+    send_ctl(told, .State { playing: false, gen: r.gen })
 }
 
-priv fn Rig.do_stop(mut r: Rig, told: std.sync.Channel<Told>) needs { sound.Mac } {
+priv fn Rig.do_stop(mut r: Rig, told: std.sync.Channel<Told>) needs { std.tasks.Tasks, sound.Mac } {
     if r.speaker is .Some(sp) { sound.Speaker.flush(sp) }
     let maybe = std.mem.replace(mut r.file, .None)
     if move maybe is .Some(f) {
@@ -207,12 +227,12 @@ priv fn Rig.do_stop(mut r: Rig, told: std.sync.Channel<Told>) needs { sound.Mac 
         let kbps = kbps_of(rate, f)
         let channels = sound.File.channels(f)
         r.put_file(move f)
-        let _ = told.try_send(.Position { ms: 0u64, rate: rate, kbps: kbps })
-        let _ = told.try_send(.Channels { channels: channels })
+        send_tel(told, .Position { ms: 0u64, rate: rate, kbps: kbps })
+        send_ctl(told, .Channels { channels: channels })
     } else {
         r.origin = 0u64
-        let _ = told.try_send(.Channels { channels: 0u64 })
-        let _ = told.try_send(.Position { ms: 0u64, rate: 0u64, kbps: 0u64 })
+        send_ctl(told, .Channels { channels: 0u64 })
+        send_tel(told, .Position { ms: 0u64, rate: 0u64, kbps: 0u64 })
     }
     if r.speaker is .Some(sp) { sound.Speaker.pause(sp) }
     r.origin = 0u64
@@ -220,20 +240,21 @@ priv fn Rig.do_stop(mut r: Rig, told: std.sync.Channel<Told>) needs { sound.Mac 
     sound.Eq.settle(mut r.eq)
     r.playing = false
     r.ending = false
-    let _ = told.try_send(.State { playing: false })
+    send_ctl(told, .State { playing: false, gen: r.gen })
 }
 
 priv fn Rig.do_seek(mut r: Rig, t: u64, told: std.sync.Channel<Told>) needs { sound.Mac } {
     if r.speaker is .Some(sp) { sound.Speaker.flush(sp) }
     let maybe = std.mem.replace(mut r.file, .None)
     if move maybe is .Some(f) {
-        sound.File.seek(mut f, frame_at(t)) ?? {}
+        let seek_ok: bool = try { sound.File.seek(mut f, frame_at(t))?; true } catch { sound.Error.Missing => false, sound.Error.NotSound => false, sound.Error.Damaged { .. } => false, sound.Error.NoSpeaker { .. } => false }
+        let _ = seek_ok
         r.origin = sound.File.position(f)
         let rate = sound.File.rate(f).to_u64()
         let kbps = kbps_of(rate, f)
         let ms = r.origin * 1000u64 / 44100u64
         r.put_file(move f)
-        let _ = told.try_send(.Position { ms: ms, rate: rate, kbps: kbps })
+        send_tel(told, .Position { ms: ms, rate: rate, kbps: kbps })
     } else {
         r.origin = 0u64
     }
@@ -248,7 +269,7 @@ priv fn Rig.do_seek(mut r: Rig, t: u64, told: std.sync.Channel<Told>) needs { so
 // Drains every ready order without blocking. Returns true when the channel
 // itself is closed. Folding happens in arrival order so Load/Stop drop older
 // seeks and the last transport intent wins.
-priv fn fold_order(move o: Order, mut p: PendingOrders) {
+pub fn fold_order(move o: Order, mut p: PendingOrders) {
     match move o {
         .Quit => { p.quit = true }
         .Load { path: pth, gen } => {
@@ -270,7 +291,16 @@ priv fn fold_order(move o: Order, mut p: PendingOrders) {
             }
         }
         .Preamp { db } => { p.preamp = .Some(db) }
-        .Preset { ix } => { p.preset = .Some(ix) }
+        .Preset { ix } => {
+            if ix < sound.PRESETS.len() {
+                let curve = sound.PRESETS[ix].curve()
+                p.preamp = .Some(curve.preamp)
+                for b in 0..10u64 {
+                    p.band_set[b] = true
+                    p.band_db[b] = curve.bands[b]
+                }
+            }
+        }
         .EqEnabled { on } => { p.eq_enabled = .Some(on) }
     }
 }
@@ -292,7 +322,7 @@ priv fn collect_orders(orders: std.sync.Channel<Order>, mut p: PendingOrders) ->
 // Executes one coalesced batch. Returns true when playback continuity was
 // interrupted (Load/Stop/Seek/transport), which cancels any EOF drain.
 // Volume/Balance/EQ changes do NOT interrupt an EOF drain.
-priv fn apply_orders(mut r: Rig, move p: PendingOrders, told: std.sync.Channel<Told>) -> bool needs { sound.Mac } {
+priv fn apply_orders(mut r: Rig, move p: PendingOrders, told: std.sync.Channel<Told>) -> bool needs { std.tasks.Tasks, sound.Mac } {
     let interrupted = p.load_path is .Some(_) || p.has_seek || p.transport != 0u64
     if interrupted { r.ending = false }
     match move p.load_path {
@@ -311,12 +341,6 @@ priv fn apply_orders(mut r: Rig, move p: PendingOrders, told: std.sync.Channel<T
         let pan = std.num.clamp(p.balance, 0.0, 1.0)
         r.balance = pan
         if r.speaker is .Some(sp) { sound.Speaker.balance(sp, pan) }
-    }
-    match move p.preset {
-        .Some(i) => {
-            if i < sound.PRESETS.len() { sound.Eq.set_preset(mut r.eq, sound.PRESETS[i]) }
-        }
-        .None => {}
     }
     match move p.preamp {
         .Some(db) => sound.Eq.set_preamp(mut r.eq, db)
@@ -341,14 +365,15 @@ priv fn apply_orders(mut r: Rig, move p: PendingOrders, told: std.sync.Channel<T
 // Decodes one block when the previous block is fully handed over and writes
 // into the speaker ring. On end of file calls `Speaker.finish` and switches to
 // EOF drain (`r.ending`) instead of cutting the tail.
-priv fn Rig.pump(mut r: Rig, mut block: Vec<f32>, viz_due: bool, told: std.sync.Channel<Told>) needs { sound.Mac } {
+priv fn Rig.pump(mut r: Rig, mut block: Vec<f32>, viz_due: bool, told: std.sync.Channel<Told>) needs { std.tasks.Tasks, sound.Mac } {
     if r.sent == r.have {
         let maybe = std.mem.replace(mut r.file, .None)
         if move maybe is .Some(f) {
             let got: std.Option<u64> = try {
                 .Some(sound.File.read(mut f, mut block.items.slice_mut(0, 4096))?)
             } catch { e => {
-                let _ = told.try_send(.Error { msg: "cannot read file ${r.path}: $e" })
+                r.announce_playing = false
+                send_ctl(told, .Error { msg: "cannot read file ${r.path}: $e", gen: r.gen })
                 .None
             } }
             match move got {
@@ -363,14 +388,18 @@ priv fn Rig.pump(mut r: Rig, mut block: Vec<f32>, viz_due: bool, told: std.sync.
                     } else {
                         r.have = n
                         r.sent = 0u64
+                        if r.announce_playing {
+                            r.announce_playing = false
+                            send_ctl(told, .State { playing: true, gen: r.gen })
+                        }
                         if r.eq_enabled {
                             sound.Eq.process(mut r.eq, mut block.items.slice_mut(0, n * 2u64))
                         }
                         if viz_due {
                             let levels = macamp.band_levels(block[..n * 2u64], 44100u64, 0u64)
-                            let _ = told.try_send(.Levels { levels: levels })
+                            send_tel(told, .Levels { levels: levels })
                             let wave = macamp.scope_waveform(block[..n * 2u64], 0u64)
-                            let _ = told.try_send(.Wave { wave: wave })
+                            send_tel(told, .Wave { wave: wave })
                         }
                     }
                 }
@@ -380,7 +409,7 @@ priv fn Rig.pump(mut r: Rig, mut block: Vec<f32>, viz_due: bool, told: std.sync.
                     r.ending = false
                     r.have = 0u64
                     r.sent = 0u64
-                    let _ = told.try_send(.State { playing: false })
+                    send_ctl(told, .State { playing: false, gen: r.gen })
                 }
             }
         }
@@ -422,7 +451,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     if st.unplugged || st.error != 0 {
                         rig.ending = false
                         rig.playing = false
-                        let _ = told.try_send(.State { playing: false })
+                        send_ctl(told, .State { playing: false, gen: rig.gen })
                     } else if (st.queued == 0u64 && st.heard >= rig.written) || elapsed >= 4_000_000_000u64 {
                         rig.ending = false
                         rig.playing = false
@@ -433,11 +462,11 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                             let rate = sound.File.rate(f).to_u64()
                             let kbps = kbps_of(rate, f)
                             let duration_ms = duration_ms_of(sound.File.length(f))
-                            let _ = told.try_send(.Position { ms: duration_ms, rate: rate, kbps: kbps })
+                            send_tel(told, .Position { ms: duration_ms, rate: rate, kbps: kbps })
                         }
                         // Emit Ended last and without a preceding State(false):
                         // on.blood advances on Ended while s.playing is still true.
-                        let _ = told.try_send(.Ended { gen: rig.gen })
+                        send_ctl(told, .Ended { gen: rig.gen })
                     }
                 } else {
                     rig.ending = false
@@ -457,7 +486,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     // orders; Play resumes/reconnects the speaker. No modal Error.
                     rig.playing = false
                     rig.ending = false
-                    let _ = told.try_send(.State { playing: false })
+                    send_ctl(told, .State { playing: false, gen: rig.gen })
                 } else {
                     let viz_due = now >= next_viz_ns
                     if viz_due { next_viz_ns = now + 40_000_000u64 }
@@ -470,7 +499,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                                 let kbps = kbps_of(rate, f)
                                 let duration_ms = duration_ms_of(sound.File.length(f))
                                 let ms = std.num.min<u64>((rig.origin + sound.Speaker.heard(sp)) * 1000u64 / 44100u64, duration_ms)
-                                let _ = told.try_send(.Position { ms: ms, rate: rate, kbps: kbps })
+                                send_tel(told, .Position { ms: ms, rate: rate, kbps: kbps })
                             }
                         }
                     }
