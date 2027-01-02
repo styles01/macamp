@@ -23,6 +23,7 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
                 v.spacer("main_ctrl_gap_2", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 9.0 })
                 macamp.hit_button(mut v, "main_close_hit", 9.0, 9.0, Msg.Close)
             }
+            v.on_input({ move ev => macamp.titlebar_shade_reply(ev, .Some(Msg.Shade), 0.06, 0.87) })
             macamp.draw_display(s, mut v)
             v.row("position_row", ui.Box.fixed(275.0, 10.0)) { mut v =>
                 v.spacer("position_left", ui.Sizing.Fixed { pt: 16.0 }, ui.Sizing.Fixed { pt: 10.0 })

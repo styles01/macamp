@@ -827,17 +827,23 @@ priv fn classic_transport(s: State, mut v: ui.View<Msg>) {
 
 pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
     let chrome = ui.Color.srgb(57u8, 57u8, 90u8, 1.0)
+    let sc = macamp.view_scale(s)
     let root_style = v.style(ui.Style {
         bg: .Some(chrome)
         anchor_x: 0.0
         anchor_y: 0.0
+        pad: ui.Insets.all(0.0)
     })
-    let root_h = if s.shade { 14.0 } else { 116.0 }
-    v.stack("root", ui.Box.fixed(275.0, root_h).with_style(root_style)) { mut v =>
+    let root_w = if s.shade { 275.0 * sc } else { 275.0 }
+    let root_h = if s.shade { 14.0 * sc } else { 116.0 }
+    v.stack("root", ui.Box.fixed(root_w, root_h).with_style(root_style)) { mut v =>
         if s.shade {
             let shade_bg = v.style(ui.Style {
                 bg: .Some(ui.Color.srgb(60u8, 58u8, 40u8, 1.0))
                 gradient: .Some(ui.Gradient { from: ui.Color.srgb(85u8, 82u8, 60u8, 1.0), to: ui.Color.srgb(48u8, 46u8, 32u8, 1.0), vertical: true })
+                scale: sc
+                anchor_x: 0.0
+                anchor_y: 0.0
                 pad: ui.Insets.all(0.0)
             })
             v.row("shade_strip", ui.Box.fixed(275.0, 14.0).with_style(shade_bg)) { mut v =>
@@ -864,7 +870,22 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             macamp.jump_panel(s, mut v)
             macamp.error_panel(s, mut v)
         }
-        if !s.entering && s.err == "" && !s.help_on && s.jump_mode == 0u64 && !s.shade {
+        if s.shade {
+            // Shaded Main: any of Escape, Space, backtick, Shift+~, or Ctrl+W unshades cleanly.
+            v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Shade)
+            v.key(ui.KeyIn.Space, ui.Mods {}, Msg.Shade)
+            v.key(ui.KeyIn.Char { ch: 96u32 }, ui.Mods {}, Msg.Shade)
+            v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods { shift: true }, Msg.Shade)
+            v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { ctrl: true }, Msg.Shade)
+            v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { cmd: true }, Msg.Close)
+            v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        } else if s.pl_menu {
+            v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.ClosePlMenu)
+            v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        } else if s.preset_menu {
+            v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.PresetMenu { open: false })
+            v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
+        } else if !s.entering && s.err == "" && !s.help_on && s.jump_mode == 0u64 && !s.pl_menu && !s.preset_menu {
             v.key(ui.KeyIn.Space, ui.Mods {}, Msg.PlayPause)
             v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Seek { delta_ms: -5000i64 })
             v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Seek { delta_ms: 5000i64 })
@@ -887,12 +908,14 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             v.key(ui.KeyIn.Char { ch: 105u32 }, ui.Mods { cmd: true }, Msg.InvertSelection)
             v.key(ui.KeyIn.Delete, ui.Mods { cmd: true }, Msg.RemoveSelected)
             v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods {}, Msg.Eq)
-            v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods {}, Msg.Shade)
+            v.key(ui.KeyIn.Char { ch: 96u32 }, ui.Mods {}, Msg.Shade)
             v.key(ui.KeyIn.Char { ch: 100u32 }, ui.Mods {}, Msg.Dock)
             v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.Pl)
-            v.key(ui.KeyIn.Char { ch: 63u32 }, ui.Mods {}, Msg.Help)
+            v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods { cmd: true }, Msg.PickFiles)
+            v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods { ctrl: true }, Msg.PickFiles)
             v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods {}, Msg.VisCycle)
             v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
+            v.key(ui.KeyIn.Char { ch: 79u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
             v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
             v.key(ui.KeyIn.Char { ch: 50u32 }, ui.Mods {}, Msg.VisualMode { mode: .Scope })
             v.key(ui.KeyIn.Char { ch: 51u32 }, ui.Mods {}, Msg.VisualMode { mode: .Wave })

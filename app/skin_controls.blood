@@ -395,6 +395,28 @@ pub fn draw_readouts(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+/// Volume pointer input reply: double-click resets volume to default; everything else passes to drag.
+pub fn volume_input_reply(ev: ui.InputEvent) -> ui.Reply<Msg> {
+    match ev.kind {
+        .Down { clicks, .. } => {
+            if clicks >= 2u32 { .Send(Msg.VolumeReset) } else { .Pass }
+        }
+        _ => .Pass
+    }
+}
+
+/// Seek bar wheel reply: scroll steps seek +/-5 seconds (and passes zero-delta wheel events on).
+pub fn seek_wheel_reply(ev: ui.InputEvent) -> ui.Reply<Msg> {
+    match ev.kind {
+        .Wheel { dy, .. } => {
+            if dy > 0.0 { .Send(Msg.Seek { delta_ms: 5000i64 }) }
+            else if dy < 0.0 { .Send(Msg.Seek { delta_ms: -5000i64 }) }
+            else { .Pass }
+        }
+        _ => .Pass
+    }
+}
+
 pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
     let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
     let slider_style = v.style(ui.Style {
@@ -415,9 +437,10 @@ pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
             })
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
-                else { .Some(Msg.Volume { v: macamp.thumb_ratio(ev, 14.0).to_f64() }) }
+                else { .Some(Msg.Volume { v: macamp.thumb_ratio(ev, 68.0, 14.0).to_f64() }) }
             })
         }
+        v.on_input({ move ev => macamp.volume_input_reply(ev) })
         v.spacer("slider_gap_1", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 13.0 })
         v.stack("balance", ui.Box.fixed(38.0, 13.0).with_style(slider_style)) { mut v =>
             v.canvas("balance_track", ui.Size { w: 38.0, h: 13.0 }, |mut c, _t| {
@@ -425,7 +448,7 @@ pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
             })
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
-                else { .Some(Msg.Balance { v: macamp.thumb_ratio(ev, 14.0).to_f64() }) }
+                else { .Some(Msg.Balance { v: macamp.thumb_ratio(ev, 38.0, 14.0).to_f64() }) }
             })
         }
         v.spacer("slider_gap_2", ui.Sizing.Fixed { pt: 4.0 }, ui.Sizing.Fixed { pt: 13.0 })
@@ -459,9 +482,10 @@ pub fn draw_position(s: State, mut v: ui.View<Msg>) {
         })
         v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
             if ev.kind is .Cancel { .None }
-            else { .Some(Msg.SeekRatio { ratio: macamp.thumb_ratio(ev, 29.0) }) }
+            else { .Some(Msg.SeekRatio { ratio: macamp.thumb_ratio(ev, 248.0, 29.0) }) }
         })
     }
+    v.on_input({ move ev => macamp.seek_wheel_reply(ev) })
 }
 
 pub fn draw_transport_hits(s: State, mut v: ui.View<Msg>) {

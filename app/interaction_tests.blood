@@ -211,7 +211,7 @@ test "playlist ADD REM SEL MISC buttons route exact messages at centre" {
     check_button_at(WinId.Pl, s, "${base}/pl_add", 25.0, 95.0, Msg.PickFiles)
     check_button_at(WinId.Pl, s, "${base}/pl_rem", 54.0, 95.0, Msg.Remove)
     check_button_at(WinId.Pl, s, "${base}/pl_sel", 83.0, 95.0, Msg.SelectAll)
-    check_button_at(WinId.Pl, s, "${base}/pl_misc", 112.0, 95.0, Msg.PlMenu)
+    check_button_at(WinId.Pl, s, "${base}/pl_misc", 112.0, 95.0, Msg.PlMiscMenu)
 }
 
 test "playlist LIST OPTS and mini time button route messages and info LCD is passive" {
@@ -245,24 +245,28 @@ test "playlist six transport icon buttons route clicks at centre" {
 
 test "playlist menu items route exact messages and backdrop closes menu" {
     provide { std.sys.MemFs } {
+        // LIST OPTS menu (kind 0/1) is anchored above LIST OPTS: left spacer 133, items w134 -> centre x=200.
+        // Top spacer 38 -> 12px buttons with centres y=44, 56, 68, 80.
         let s = populated_pl_state(true)
+        let s_opts = s
+        s_opts.pl_menu_kind = 1u64
         let base = "pl_shell/pl_opts_overlay/pl_opts_row/pl_opts_items"
-        check_button_at(WinId.Pl, s, "${base}/opts_sort", 183.0, 44.0, Msg.SortList)
-        check_button_at(WinId.Pl, s, "${base}/opts_shuffle", 183.0, 56.0, Msg.RandomList)
-        check_button_at(WinId.Pl, s, "${base}/opts_reverse", 183.0, 68.0, Msg.ReverseList)
-        check_button_at(WinId.Pl, s, "${base}/opts_clear", 183.0, 80.0, Msg.ClearList)
-        // Clicking backdrop outside the menu emits PlMenu toggle to close, not row/button messages underneath.
+        check_button_at(WinId.Pl, s_opts, "${base}/opts_sort", 200.0, 44.0, Msg.SortList)
+        check_button_at(WinId.Pl, s_opts, "${base}/opts_shuffle", 200.0, 56.0, Msg.RandomList)
+        check_button_at(WinId.Pl, s_opts, "${base}/opts_reverse", 200.0, 68.0, Msg.ReverseList)
+        check_button_at(WinId.Pl, s_opts, "${base}/opts_clear", 200.0, 80.0, Msg.ClearList)
+        // Clicking backdrop outside the menu emits ClosePlMenu (never reopens), not row/button messages underneath.
         // Note backdrop sits under menu items in menu box, so click an uncovered spot (x20,y20).
         let sh = ui.Window.headless(.Dark)
         let text = ui.TestText.default_fractional().as_outline()
         let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
         w.prefer(.Instant)
-        let app = ClickApp { s: s.clone(), win: WinId.Pl }
+        let app = ClickApp { s: s_opts.clone(), win: WinId.Pl }
         let _ = w.step_outline_with(app, mut sh, text, click_draw)
         w.input_with(mut app, ui.Input.Down { x: 20.0, y: 20.0 }, click_draw, click_on)
         w.input_with(mut app, ui.Input.Up { x: 20.0, y: 20.0 }, click_draw, click_on)
         assert app.got.len() == 1u64
-        if app.got.len() == 1u64 { assert app.got[0u64] == Msg.PlMenu }
+        if app.got.len() == 1u64 { assert app.got[0u64] == Msg.ClosePlMenu }
     }
 }
 
@@ -331,43 +335,61 @@ test "passive_hit produces no message and fails button expectations by design" {
 }
 
 test "thumb_ratio drag origin math uses pointer offset from rect origin and clamps" {
-    // thumb_ratio is the pure drag-origin helper used by volume/balance (thumb_w=14)
-    // and seek (thumb_w=15): (ev.x - ev.rect.x - (2 + thumb_w/2)) / (ev.rect.w - 2 - thumb_w).
-    // Window-level drag origin math (nx/ny from move_base_* and panel_origin/pixel_size in
-    // main.blood:375-399) is inline inside main()'s runner loop, not a pure function, so it
-    // cannot be unit-tested directly without source changes.
+    // thumb_ratio(ev, logical_w, thumb_w) inverts painted thumb-center travel (logical_w - thumb_w)
+    // in logical coordinates, using scale = ev.rect.w / logical_w to unscale presented pointer coords.
     let base_ev = ui.DragEvent {
         kind: .Start
         x: 60.0
         y: 26.0
-        start_x: 19.0
+        start_x: 17.0
         start_y: 20.0
-        dx: 42.0
+        dx: 43.0
         dy: 6.0
         rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 }
     }
-    // travel = 100 - 2 - 14 = 84; thumb-centre min x = rect.x + 2 + 7 = 19.
-    assert (macamp.thumb_ratio(base_ev, 14.0) - 0.5).abs() < 0.0001
+    // travel = 100 - 14 = 86; thumb-centre min x = rect.x + 7 = 17, mid = 10 + 7 + 43 = 60.
+    assert (macamp.thumb_ratio(base_ev, 100.0, 14.0) - 0.5).abs() < 0.0001
 
-    let left_ev = ui.DragEvent { kind: .Start, x: 17.0, y: 20.0, start_x: 19.0, start_y: 20.0, dx: 0.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
-    assert (macamp.thumb_ratio(left_ev, 14.0) - 0.0).abs() < 0.0001
+    let left_ev = ui.DragEvent { kind: .Start, x: 17.0, y: 20.0, start_x: 17.0, start_y: 20.0, dx: 0.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
+    assert (macamp.thumb_ratio(left_ev, 100.0, 14.0) - 0.0).abs() < 0.0001
 
-    let right_ev = ui.DragEvent { kind: .Move, x: 103.0, y: 20.0, start_x: 19.0, start_y: 20.0, dx: 84.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
-    assert (macamp.thumb_ratio(right_ev, 14.0) - 1.0).abs() < 0.0001
+    let right_ev = ui.DragEvent { kind: .Move, x: 103.0, y: 20.0, start_x: 17.0, start_y: 20.0, dx: 86.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
+    assert (macamp.thumb_ratio(right_ev, 100.0, 14.0) - 1.0).abs() < 0.0001
 
     // Clamps outside the thumb travel range.
-    let below_ev = ui.DragEvent { kind: .Move, x: -50.0, y: 20.0, start_x: 19.0, start_y: 20.0, dx: -69.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
-    assert macamp.thumb_ratio(below_ev, 14.0) == 0.0
-    let above_ev = ui.DragEvent { kind: .Move, x: 200.0, y: 20.0, start_x: 19.0, start_y: 20.0, dx: 181.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
-    assert macamp.thumb_ratio(above_ev, 14.0) == 1.0
+    let below_ev = ui.DragEvent { kind: .Move, x: -50.0, y: 20.0, start_x: 17.0, start_y: 20.0, dx: -67.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
+    assert macamp.thumb_ratio(below_ev, 100.0, 14.0) == 0.0
+    let above_ev = ui.DragEvent { kind: .Move, x: 200.0, y: 20.0, start_x: 17.0, start_y: 20.0, dx: 183.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 100.0, h: 13.0 } }
+    assert macamp.thumb_ratio(above_ev, 100.0, 14.0) == 1.0
 
-    // Seek geometry from draw_position: rect x=109, w=61, thumb_w=15 -> travel 44, min centre 118.5.
+    // Seek geometry: logical_w=248, thumb_w=29 -> travel 219, min centre 14.5, mid centre 124 -> x = 16 + 124 = 140.
     let seek_mid = ui.DragEvent { kind: .Move, x: 140.0, y: 77.0, start_x: 30.5, start_y: 77.0, dx: 109.5, dy: 0.0, rect: ui.Rect { x: 16.0, y: 72.0, w: 248.0, h: 10.0 } }
-    assert (macamp.thumb_ratio(seek_mid, 29.0) - 0.5).abs() < 0.0001
+    assert (macamp.thumb_ratio(seek_mid, 248.0, 29.0) - 0.5).abs() < 0.0001
 
     // Degenerate travel (<= 0) returns 0 instead of dividing by zero.
-    let narrow = ui.DragEvent { kind: .Start, x: 15.0, y: 20.0, start_x: 15.0, start_y: 20.0, dx: 0.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 16.0, h: 13.0 } }
-    assert macamp.thumb_ratio(narrow, 14.0) == 0.0
+    let narrow = ui.DragEvent { kind: .Start, x: 15.0, y: 20.0, start_x: 15.0, start_y: 20.0, dx: 0.0, dy: 0.0, rect: ui.Rect { x: 10.0, y: 20.0, w: 12.0, h: 13.0 } }
+    assert macamp.thumb_ratio(narrow, 12.0, 14.0) == 0.0
+}
+
+test "thumb_ratio is scale invariant at 1x 1.5x and 2x and inverts painted thumbs" {
+    // Volume logical_w=68, thumb_w=14: travel=54, midpoint thumb centre = 7 + 27 = 34 logical.
+    for scale_i in 0..3u64 {
+        let scale = if scale_i == 0u64 { 1.0 } else if scale_i == 1u64 { 1.5 } else { 2.0 }
+        let w = 68.0 * scale
+        let mid_x = 34.0 * scale
+        let ev = ui.DragEvent { kind: .Move, x: mid_x, y: 6.5 * scale, start_x: mid_x, start_y: 6.5 * scale, dx: 0.0, dy: 0.0, rect: ui.Rect { x: 0.0, y: 0.0, w: w, h: 13.0 * scale } }
+        assert (macamp.thumb_ratio(ev, 68.0, 14.0) - 0.5).abs() < 0.0001
+        // Exact painted thumb formula: thumb_x = val * (logical_w - thumb_w) -> centre = thumb_x + thumb_w/2.
+        for val_i in 1..10u64 {
+            let val = val_i.to_f32() * 0.1
+            let thumb_c_log = val * 54.0 + 7.0
+            let ev2 = ui.DragEvent { kind: .Move, x: thumb_c_log * scale, y: 6.0, start_x: thumb_c_log * scale, start_y: 6.0, dx: 0.0, dy: 0.0, rect: ui.Rect { x: 0.0, y: 0.0, w: w, h: 13.0 * scale } }
+            assert (macamp.thumb_ratio(ev2, 68.0, 14.0) - val).abs() < 0.001
+            let seek_c_log = val * (248.0 - 29.0) + 14.5
+            let ev3 = ui.DragEvent { kind: .Move, x: (16.0 + seek_c_log) * scale, y: 5.0, start_x: (16.0 + seek_c_log) * scale, start_y: 5.0, dx: 0.0, dy: 0.0, rect: ui.Rect { x: 16.0 * scale, y: 0.0, w: 248.0 * scale, h: 10.0 * scale } }
+            assert (macamp.thumb_ratio(ev3, 248.0, 29.0) - val).abs() < 0.001
+        }
+    }
 }
 
 
