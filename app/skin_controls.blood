@@ -620,12 +620,12 @@ pub fn paint_clutterbar(mut c: ui.canvas.Ctx, s: State) {
     let off_c = ui.Color.srgb(104u8, 120u8, 138u8, 1.0)
     let on_c = ui.Color.srgb(239u8, 255u8, 255u8, 1.0)
     // Menu glyph (4x6) at strip x=4..7, y=3..8
-    macamp.vector_fill(mut c, 5.0, 3.0, 2.0, 1.0, off_c)
-    for yy in [4u64, 5u64, 6u64, 7u64] {
+    macamp.vector_fill(mut c, 5.0, 2.0, 2.0, 1.0, off_c)
+    for yy in [3u64, 4u64, 5u64, 6u64] {
         macamp.vector_fill(mut c, 4.0, yy.to_f32(), 1.0, 1.0, off_c)
         macamp.vector_fill(mut c, 7.0, yy.to_f32(), 1.0, 1.0, off_c)
     }
-    macamp.vector_fill(mut c, 5.0, 8.0, 2.0, 1.0, off_c)
+    macamp.vector_fill(mut c, 5.0, 7.0, 2.0, 1.0, off_c)
 
     // AOT glyph "A" at y=11..16
     let ac = if s.aot { on_c } else { off_c }
@@ -674,6 +674,16 @@ priv fn clutter_cell_row(key: str, w: f32, h: f32, move msg: Msg, mut v: ui.View
     }
 }
 
+priv fn clutter_backplate_box(key: str, w: f32, h: f32, mut v: ui.View<Msg>) {
+    let face = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(34u8, 40u8, 58u8, 1.0))
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(84u8, 96u8, 118u8, 1.0))
+        pad: ui.Insets.all(0.0)
+    })
+    v.row(key, ui.Box.fixed(w, h).with_style(face)) { mut _v => {} }
+}
+
 /// Draws clutterbar hit targets over its glyph canvas at exact global position (10, 22, 8, 43).
 pub fn draw_clutterbar(s: State, mut v: ui.View<Msg>) {
     let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
@@ -683,6 +693,14 @@ pub fn draw_clutterbar(s: State, mut v: ui.View<Msg>) {
         v.row("clutter_x_row", ui.Box.fixed(275.0, 43.0)) { mut v =>
             v.spacer("clutter_left_pad", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 43.0 })
             v.stack("clutter_box", ui.Box.fixed(8.0, 43.0).with_style(pos_style)) { mut v =>
+                v.col("clutter_backplates", ui.Box.fixed(8.0, 43.0).with_style(pos_style)) { mut v =>
+                    v.spacer("cb_bp_top", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 2.0 })
+                    for bp in 0..4u64 {
+                        macamp.clutter_backplate_box("cb_bp_${bp}", 8.0, 8.0, mut v)
+                    }
+                    macamp.clutter_backplate_box("cb_bp_4", 8.0, 6.0, mut v)
+                    v.spacer("cb_bp_bot", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 3.0 })
+                }
                 v.canvas("clutter_gfx", ui.Size { w: 8.0, h: 43.0 }, |mut c, _t| {
                     macamp.paint_clutterbar(mut c, s)
                 })

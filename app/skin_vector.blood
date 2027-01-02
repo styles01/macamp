@@ -155,9 +155,7 @@ pub fn slider_thumb_face(enabled: bool) -> ui.Color {
 /// Metal slider with a 14x11 thumb, matching the classic volume/balance zones.
 /// When `enabled` is false (muted volume) the bar and thumb desaturate and a red strike + LED dot draw on top.
 pub fn paint_slider_track(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, enabled: bool, warm: bool) {
-
-    let clamped = std.num.clamp(level, 0.0, 1.0).to_f32()
-    let travel = w - 14.0
+    let _ = level
     let groove = ui.Color.srgb(18u8, 17u8, 33u8, 1.0)
     macamp.vector_fill(mut c, 0.0, 2.0, w, 9.0, groove)
     macamp.vector_fill(mut c, 0.0, 2.0, w, 1.0, ui.Color.srgb(6u8, 6u8, 12u8, 1.0))

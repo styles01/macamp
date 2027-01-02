@@ -290,7 +290,7 @@ pub fn apply_demo_visuals(mut s: State, osc: bool) {
     }
     for i in 0..75u64 {
         let t = i.to_f64() * 0.22
-        let a = std.f64.sin(t) * 0.58 + std.f64.sin(t * 2.7) * 0.28 + std.f64.sin(t * 5.1) * 0.12
+        let a = std.f64.sin(t) * 0.22 + std.f64.sin(t * 2.7) * 0.08 + std.f64.sin(t * 5.1) * 0.03
         s.sa_wave[i] = a
     }
     s.sa_off = false
