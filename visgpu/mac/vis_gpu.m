@@ -1374,7 +1374,7 @@ int mvg_render_custom_msl_frame(void* eng, const char* msl_source, double time_s
 
 /* ---------------- Blood extern service bridge (slice ABI: ptr + len) ---------------- */
 
-static int mvg_scan_dir_into(MVGEngine* e, NSString* dirPath) {
+static int mvg_scan_dir_into(MVGEngine* e, NSString* dirPath, NSMutableSet<NSString*>* seenBases) {
     NSFileManager* fm = [NSFileManager defaultManager];
     NSArray<NSString*>* items = [fm contentsOfDirectoryAtPath:dirPath error:nil];
     if (!items) return 0;
@@ -1388,6 +1388,9 @@ static int mvg_scan_dir_into(MVGEngine* e, NSString* dirPath) {
     int count = 0;
     for (NSString* f in metalFiles) {
         NSString* base = [f stringByDeletingPathExtension];
+        NSString* key = base.lowercaseString;
+        if (seenBases && [seenBases containsObject:key]) continue;
+        if (seenBases) [seenBases addObject:key];
         [e.presetPaths addObject:[dirPath stringByAppendingPathComponent:f]];
         [e.presetNames addObject:base];
         count++;
@@ -1415,20 +1418,27 @@ uint64_t mvg_c_texture(uint64_t eng) {
 int64_t mvg_c_scan(uint64_t eng, const uint8_t* dir_ptr, size_t dir_len) {
     if (!eng) return -1;
     MVGEngine* e = (__bridge MVGEngine*)(void*)(uintptr_t)eng;
+    // Free previously compiled preset pipelines before dropping the cache on rescan.
+    NSArray<NSNumber*>* oldHandles = [e.shaders.allKeys copy];
+    for (NSNumber* hk in oldHandles) {
+        mvg_shader_destroy((void*)(uintptr_t)eng, hk.unsignedLongLongValue);
+    }
     [e.presetPaths removeAllObjects];
     [e.presetNames removeAllObjects];
     [e.handleByIx removeAllObjects];
+    NSMutableSet<NSString*>* seen = [NSMutableSet set];
     NSString* dir = (dir_ptr && dir_len > 0) ? [[NSString alloc] initWithBytes:dir_ptr length:dir_len encoding:NSUTF8StringEncoding] : @"";
-    int count = 0;
-    if (dir.length > 0) count = mvg_scan_dir_into(e, dir);
-    if (count == 0) {
-        NSString* local = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/MacAMP/Presets/FactoryFragMetal"];
-        count = mvg_scan_dir_into(e, local);
+    if (dir.length > 0) {
+        int count = mvg_scan_dir_into(e, dir, nil);
+        return (int64_t)count;
     }
-    if (count == 0) {
-        count = mvg_scan_dir_into(e, @"assets/presets");
-    }
-    return (int64_t)count;
+    // Default merge order: user-imported presets first, then any local converted folder, then bundled originals.
+    int total = 0;
+    NSString* baseAppSupport = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/MacAMP/Presets"];
+    total += mvg_scan_dir_into(e, [baseAppSupport stringByAppendingPathComponent:@"Metal"], seen);
+    total += mvg_scan_dir_into(e, [baseAppSupport stringByAppendingPathComponent:@"FactoryFragMetal"], seen);
+    total += mvg_scan_dir_into(e, @"assets/presets", seen);
+    return (int64_t)total;
 }
 
 uint64_t mvg_c_count(uint64_t eng) {

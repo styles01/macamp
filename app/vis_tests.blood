@@ -50,6 +50,18 @@ test "Visualization window toggle, preset cycling, fullscreen and close messages
         assert !s.vis_on && s.visible
         assert std.sys.Fs.exists(macamp.config_path())?
 
+        // Library rescan flag only fires while window is open and jumps to first preset.
+        s.vis_ix = 12u64
+        macamp.rt_step(mut s, Msg.VisRescan, orders, told)
+        assert !s.vis_rescan_req && s.vis_ix == 12u64
+        macamp.rt_step(mut s, Msg.VisToggle, orders, told)
+        assert s.vis_on
+        s.vis_ix = 12u64
+        macamp.rt_step(mut s, Msg.VisRescan, orders, told)
+        assert s.vis_rescan_req && s.vis_ix == 0u64
+        s.vis_rescan_req = false
+        s.vis_ix = 137u64
+
         // Persist vis preset index across config round-trip.
         s.vis_ix = 137u64
         let txt = macamp.config_to_text(s)

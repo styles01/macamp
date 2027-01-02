@@ -33,7 +33,8 @@ pub fn vis_panel(s: State, mut v: ui.View<Msg>) {
     } }
     // Keyboard controls inside the visualization window:
     // F / Enter / double-click = fullscreen, Esc = leave fullscreen (never closes window),
-    // Space / Right / N = next preset, P / Left = previous preset, R = random preset, Alt+V = close window.
+    // Space / Right / N = next preset, P / Left = previous preset, R = random preset,
+    // L = rescan preset library, Alt+V = close window.
     v.key(ui.KeyIn.Char { ch: 102u32 }, ui.Mods {}, Msg.VisFullscreen)
     v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.VisFullscreen)
     v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.VisEscape)
@@ -44,4 +45,5 @@ pub fn vis_panel(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods {}, Msg.VisPrev)
     v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods {}, Msg.VisRandom)
     v.key(ui.KeyIn.Char { ch: 118u32 }, ui.Mods { opt: true }, Msg.VisToggle)
+    v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.VisRescan)
 }

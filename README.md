@@ -143,7 +143,7 @@ titlebar `X` button or toggling it off keeps the main window running; `Cmd+Q` sa
 
 ## Visualization
 
-MacAMP's built-in visualizers are written directly in Blood vector canvas drawing — no external MilkDrop or AVS engine.
+MacAMP has two visualization layers: the classic in-window Blood spectrum/oscilloscope analyzer below, and a **native Metal MilkDrop-style GPU visualizer** in its own separate, resizable, fullscreenable window (`VISUALIZER` menu item or `Alt+V`).
 
 ### Spectrum analyzer (`1` or `O`)
 
@@ -172,12 +172,30 @@ MacAMP's built-in visualizers are written directly in Blood vector canvas drawin
   issue in v0.1, select Dots or Solid by setting `oscstyle=0` or `oscstyle=2` with `vismode=1` in `config.txt` before
   launching.
 
-### Experimental / prototype modes
+### Separate Metal visualization window (`Alt+V` or menu → `VISUALIZER`)
 
-Keys `3` (Wave) and `4` (Plasma) exist in the current build but are **non-reactive placeholders** (they ignore live
-FFT levels and overwrite the PCM trace); prefer Spectrum (`1`) or Oscilloscope (`2`). Passing a `.milk` file on the
-command line parses only its INI-style settings text — `per_frame`, `warp` and `comp` EEL/HLSL scripts are retained as
-text and never executed. There is no bundled MilkDrop, projectM, GOOM or AVS runtime.
+- **Own native window:** opens as a standard titled macOS window (default 640×480 pt, minimum 320×240 pt) that you can
+  resize by its corners or take fullscreen. It renders native Metal shaders from `visgpu` with ping-pong feedback
+  buffers, blur passes, wave overlays, CPU EEL per-frame scripting and audio-driven attack ratios.
+- **Controls (when the Visualization window is focused):** `Space` / `N` / `→` next preset, `P` / `←` previous,
+  `R` random, `L` rescan preset library, `F` / `Enter` / **double-click** fullscreen, `Esc` exit fullscreen without
+  closing the window, `Alt+V` close the visualization window. Open/closed state and preset index persist in `config.txt`.
+- **Converted MilkDrop presets stay local — convert your own:** MacAMP does **not** distribute Winamp factory `.milk`
+  presets or converted copies. If you have a MilkDrop preset library locally, run the bundled converter on it and
+  import hundreds of presets locally:
+  ```bash
+  python3 tools/import_milkdrop.py "/path/to/your/milk/presets"
+  ```
+  Or double-click `tools/import-milkdrop.command` (also inside `MacAMP.app/Contents/Resources/tools/milkdrop/` for app-only users).
+  Full recipe, flags and licensing notes: **[docs/milkdrop-import.md](docs/milkdrop-import.md)**.
+- Six original, redistributable presets written for MacAMP ship in `assets/presets/` inside the `.app` bundle so the
+  visualization window works out of the box without any external files.
+
+### Experimental / prototype LCD modes
+
+Keys `3` (Wave) and `4` (Plasma) are LCD canvas modes; prefer Spectrum (`1`) or Oscilloscope (`2`) for the classic
+in-window analyzer. For full MilkDrop shader visuals, open the separate Visualization window with `Alt+V` and use
+`import_milkdrop.py` to convert your local `.milk` presets into native Metal presets.
 
 ---
 
@@ -229,7 +247,7 @@ Planned for upcoming `0.x` releases, in no fixed order (driven by the open items
 - Use the existing chunked `sound` tag reader for playlist labels off the main thread instead of reading whole MP3s;
   add reducer/config/worker integration tests and clean up legacy dead UI code.
 
-Not currently planned: Winamp 3/5 "Modern" skins, a Linux or Windows port, or bundled MilkDrop/projectM/AVS runtimes.
+Not currently planned: Winamp 3/5 "Modern" skins, a Linux or Windows port, or redistributing converted Winamp factory presets (use the local converter recipe above).
 Other features depend on maintainer priorities and explicit opt-in.
 
 ---
@@ -249,6 +267,7 @@ Transport and window shortcuts are bound on **Main, EQ and Playlist** unless not
 | `M` | Mute toggle |
 | `T` | Toggle elapsed / remaining time on LCD |
 | `E` | Toggle Equalizer window |
+| `Alt+V` or menu → `VISUALIZER` | Open / close the separate native Metal Visualization window (when focused inside it: `Space`/`N` next preset, `P` prev, `R` random, `L` rescan, `F`/`Enter`/double-click fullscreen, `Esc` exit fullscreen) |
 | `L` | Toggle Playlist window |
 | `D` | Open (if needed) and dock EQ and Playlist flush against the main window |
 | `Cmd+D` (or `Ctrl+D`) | Toggle Double Size |

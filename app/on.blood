@@ -1123,6 +1123,12 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         },
         Msg.VisFullscreen => { if s.vis_on { s.vis_pending_fs = true } },
         Msg.VisEscape => { if s.vis_on && s.vis_fs { s.vis_pending_fs = true } },
+        Msg.VisRescan => {
+            if s.vis_on {
+                s.vis_ix = 0u64
+                s.vis_rescan_req = true
+            }
+        },
     }
 }
 

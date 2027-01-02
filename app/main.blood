@@ -57,6 +57,7 @@ namespace macamp
     VisSelect { ix: u64 }
     VisFullscreen
     VisEscape
+    VisRescan
     Add
     PickFiles
     Entry { text: str }
@@ -336,6 +337,7 @@ pub struct State {
     pub vis_ph: u64 = 540u64
     pub vis_status_log: bool = false
     pub vis_bind_ok: bool = false
+    pub vis_rescan_req: bool = false
     pub marquee_ms: u64 = 0
 }
 
@@ -643,7 +645,20 @@ pub fn main() -> u8 {
                 }
                 // Visualization window lifecycle, GPU resize, preset selection, texture binding and 60fps render.
                 runner.set_idle_wait_ms(if s.vis_on { 16u64 } else { 50u64 })
-                if !s.vis_on { vis_ready = false; vis_eng_w = 0u64; vis_eng_h = 0u64 }
+                if !s.vis_on {
+                    vis_ready = false
+                    vis_eng_w = 0u64
+                    vis_eng_h = 0u64
+                    vis_scanned = false
+                    vis_handle = 0u64
+                    vis_loaded_ix = 99999999u64
+                }
+                if s.vis_rescan_req {
+                    s.vis_rescan_req = false
+                    vis_scanned = false
+                    vis_handle = 0u64
+                    vis_loaded_ix = 99999999u64
+                }
                 if s.vis_on {
                     if !vis_scanned {
                         let _ = visgpu.scan(vis_eng, "")
