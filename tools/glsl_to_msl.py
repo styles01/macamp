@@ -8,6 +8,7 @@ MSL_TYPES = {
     "float": "float", "int": "int", "bool": "bool",
     "vec2": "float2", "vec3": "float3", "vec4": "float4",
     "mat2": "float2x2", "mat3": "float3x3", "mat4": "float4x4",
+    "mat3x2": "float3x2", "mat2x3": "float2x3", "mat4x2": "float4x2", "mat2x4": "float2x4", "mat4x3": "float4x3", "mat3x4": "float3x4",
     "ivec2": "int2", "ivec3": "int3", "ivec4": "int4",
 }
 
@@ -206,7 +207,7 @@ def translate(frag_src):
     src = replace_words(src, MSL_TYPES)
 
     # Param qualifiers
-    src = re.sub(r"\b(out|inout)\s+(float[234]?|int[234]?|float2x2|float3x3|float4x4)\s+([A-Za-z_]\w*)",
+    src = re.sub(r"\b(out|inout)\s+(float(?:[1-4](?:x[1-4])?)?|int(?:[1-4])?)\s+([A-Za-z_]\w*)",
                  r"thread \2& \3", src)
     src = re.sub(r"\bin\s+(float[234]?|int[234]?)\s+([A-Za-z_]\w*)", r"\1 \2", src)
 

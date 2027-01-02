@@ -14,7 +14,8 @@ GLSL_TYPE = {
     "float2": "vec2", "half2": "vec2",
     "float3": "vec3", "half3": "vec3",
     "float4": "vec4", "half4": "vec4",
-    "float2x2": "mat2", "float3x3": "mat3", "float4x4": "mat4", "float2x3": "mat3", "float3x2": "mat2", "float3x4": "mat4", "float4x3": "mat3",
+    "float2x2": "mat2", "float3x3": "mat3", "float4x4": "mat4",
+    "float2x3": "mat3x2", "float3x2": "mat2x3", "float2x4": "mat4x2", "float4x2": "mat2x4", "float3x4": "mat4x3", "float4x3": "mat3x4",
     "int": "int", "uint": "int", "dword": "int",
     "bool": "bool", "void": "void", "sampler2D": "int", "sampler": "int",
 }
@@ -24,9 +25,25 @@ TYPE_OF_HLSL = {
     "float2": "f2", "half2": "f2",
     "float3": "f3", "half3": "f3",
     "float4": "f4", "half4": "f4",
-    "float2x2": "m2", "float3x3": "m3", "float4x4": "m4", "float2x3": "m3", "float3x2": "m2", "float3x4": "m4", "float4x3": "m3",
+    "float2x2": "m2", "float3x3": "m3", "float4x4": "m4",
+    "float2x3": "m2x3", "float3x2": "m3x2", "float2x4": "m2x4", "float4x2": "m4x2", "float3x4": "m3x4", "float4x3": "m4x3",
     "int": "i", "uint": "i", "dword": "i", "bool": "b",
 }
+
+# Matrix tags encode HLSL dims as R rows x C cols: m2/m3/m4 square, mRxC rectangular.
+MAT_DIMS = {"m2": (2, 2), "m3": (3, 3), "m4": (4, 4), "m2x3": (2, 3), "m3x2": (3, 2), "m2x4": (2, 4), "m4x2": (4, 2), "m3x4": (3, 4), "m4x3": (4, 3)}
+TAG_FOR_RC = {rc: tag for tag, rc in MAT_DIMS.items()}
+
+def mat_glsl_ctor(ttag):
+    R, C = MAT_DIMS[ttag]
+    return f"mat{R}" if R == C else f"mat{C}x{R}"
+
+def fvec_tag(n):
+    return "f" if n == 1 else f"f{n}"
+
+def fvec_type(n):
+    return "float" if n == 1 else f"vec{n}"
+
 
 SAMP_IDS = {
     "sampler_main": 0, "sampler_fw_main": 0, "sampler_FW_main": 0,
@@ -516,7 +533,7 @@ def hoist_decls_for_body(body_nodes, params, extra_known, em):
             continue
         ttag = TYPE_OF_HLSL.get(typ)
         gt = GLSL_TYPE.get(typ, "float")
-        zt = {"f": "0.0", "f2": "vec2(0.0)", "f3": "vec3(0.0)", "f4": "vec4(0.0)", "m2": "mat2(vec2(1.0,0.0), vec2(0.0,1.0))", "m3": "mat3(1.0)", "i": "0"}.get(ttag, "0.0")
+        zt = coerce("0.0", "f", ttag) if ttag in MAT_DIMS else {"f": "0.0", "f2": "vec2(0.0)", "f3": "vec3(0.0)", "f4": "vec4(0.0)", "m2": "mat2(vec2(1.0,0.0), vec2(0.0,1.0))", "m3": "mat3(1.0)", "i": "0"}.get(ttag, "0.0")
         out.append(f"    {gt} {nm} = {zt};")
         em.func_var_types[nm] = ttag
         em.set_var(nm, ttag)
@@ -557,22 +574,28 @@ def collect_decl_names(node, out):
 # ---------------- Type-aware GLSL emitter ----------------
 
 DIM = {"f": 1, "i": 1, "b": 1, "f2": 2, "f3": 3, "f4": 4}
+for _mt, (_mr, _mc) in MAT_DIMS.items():
+    DIM[_mt] = _mr
 
 
 def coerce(s, ft, tt):
     """Coerce GLSL expression string from HLSL type ft to target HLSL type tt."""
     if ft is None or tt is None or ft == tt:
         return s
-    if tt in ("m2", "m3", "m4") and ft not in ("m2", "m3", "m4"):
-        # Convert scalar/vector into a matrix safely via diag or columns
-        if tt == "m2":
-            if ft == "f" or ft is None:
-                return f"mat2(vec2({s}, 0.0), vec2(0.0, {s}))"
-            return f"mat2(({s}), vec2(0.0, 1.0))"
-        if tt == "m3":
-            return f"mat3(1.0)"
-        return f"mat4(1.0)"
-    if ft in ("m2", "m3", "m4") and tt not in ("m2", "m3", "m4"):
+    if tt in MAT_DIMS and ft in MAT_DIMS:
+        return f"{mat_glsl_ctor(tt)}({s})"
+    if tt in MAT_DIMS and ft not in MAT_DIMS:
+        R, C = MAT_DIMS[tt]
+        ctor = mat_glsl_ctor(tt)
+        if ft in ("f", "i", "b", None):
+            sc = s if ft != "i" and ft != "b" else f"float({s})"
+            cols = []
+            for c in range(C):
+                elems = [sc if r == c else "0.0" for r in range(R)]
+                cols.append(f"{fvec_type(R)}({', '.join(elems)})")
+            return f"{ctor}({', '.join(cols)})"
+        return f"{ctor}({s})"
+    if ft in MAT_DIMS and tt not in MAT_DIMS:
         if tt == "f" or tt is None:
             return f"(({s})[0][0])"
         # Matrix assigned to vector: take first column
@@ -624,6 +647,7 @@ class Emitter:
         self.func_var_types = {}
         self.unknown_calls = set()
         self.prelude_globals_emitted = set()
+        self.func_extra_globals = {}
 
     def push(self):
         self.scopes.append({})
@@ -706,14 +730,14 @@ class Emitter:
             obj_s, ot = self.expr(node[1])
             idx_s, _ = self.expr(node[2])
             rt = "f"
-            if ot in ("m2", "m3", "m4"):
-                rt = { "m2": "f2", "m3": "f3", "m4": "f4" }[ot]
+            if ot in MAT_DIMS:
+                rt = fvec_tag(MAT_DIMS[ot][0])
             return f"({obj_s})[int({idx_s})]", rt
         if tag == "unary":
             es, et = self.expr(node[2])
             op = node[1]
             if op == "-":
-                if et in ("m2", "m3", "m4"):
+                if et in MAT_DIMS:
                     return f"((-1.0) * {es})", et
                 return f"(-{es})", et
             if op == "+":
@@ -792,19 +816,26 @@ class Emitter:
             a = coerce(ls, lt, ct); b = coerce(rs, rt, ct)
             return f"md_mod({a}, {b})", ct
         if op == "*":
-            if lt in ("m2", "m3", "m4") or rt in ("m2", "m3", "m4"):
-                # Result type: matrix if both matrix, else vector operand's type (or column vector size if scalar*matrix -> scalar)
-                if lt in ("m2", "m3", "m4") and rt in ("m2", "m3", "m4"):
-                    mres = lt
-                elif lt in ("m2", "m3", "m4") and rt in ("f2", "f3", "f4"):
-                    mres = rt
-                elif rt in ("m2", "m3", "m4") and lt in ("f2", "f3", "f4"):
-                    mres = lt
-                elif lt in ("m2", "m3", "m4"):
-                    mres = {"m2": "f2", "m3": "f3", "m4": "f4"}[lt]
+            lm, rm = lt in MAT_DIMS, rt in MAT_DIMS
+            if lm or rm:
+                if lm and rm:
+                    R1, C1 = MAT_DIMS[lt]
+                    R2, C2 = MAT_DIMS[rt]
+                    return f"({ls} * {rs})", TAG_FOR_RC.get((R1, C2), lt)
+                elif lm:
+                    R, C = MAT_DIMS[lt]
+                    if rt in ("f2", "f3", "f4"):
+                        rc_v = int(rt[1])
+                        b = coerce(rs, rt, fvec_tag(C)) if rc_v != C else rs
+                        return f"({ls} * {b})", fvec_tag(R)
+                    return f"({ls} * {rs})", lt
                 else:
-                    mres = {"m2": "f2", "m3": "f3", "m4": "f4"}[rt]
-                return f"({ls} * {rs})", mres
+                    R, C = MAT_DIMS[rt]
+                    if lt in ("f2", "f3", "f4"):
+                        rc_v = int(lt[1])
+                        a = coerce(ls, lt, fvec_tag(R)) if rc_v != R else ls
+                        return f"({a} * {rs})", fvec_tag(C)
+                    return f"({ls} * {rs})", rt
         ct = common_type(lt, rt)
         a = coerce(ls, lt, ct)
         b = coerce(rs, rt, ct)
@@ -812,42 +843,43 @@ class Emitter:
 
     def call(self, name, argnodes):
         # Matrix constructors row-major -> GLSL column-major helpers
-        if name in ("float2x2", "float3x3", "float4x4", "float2x3", "float3x2", "float3x4", "float4x3"):
-            # Matrix constructors: build explicit column vectors in GLSL (MSL requires column vectors or full scalars)
+        if re.fullmatch(r"float[2-4]x[2-4]", name):
+            # HLSL floatRxC = R rows x C columns; GLSL/MSL matCxR = C columns x R rows.
+            # Flatten arguments row-major, then emit transposed column vectors.
+            R, C = map(int, name[5:].split('x'))
+            tag = TAG_FOR_RC.get((R, C))
+            ctor = mat_glsl_ctor(tag) if tag else f"mat{C}x{R}"
+            if len(argnodes) == 1:
+                _, t_single = self.expr(argnodes[0])
+                if t_single in ("f", "i", None) or argnodes[0][0] == "num":
+                    sc, _ = self.expr(argnodes[0])
+                    sc = f"float({sc})" if t_single in ("i",) else sc
+                    cols = []
+                    for c in range(C):
+                        elems = [sc if r == c else "0.0" for r in range(R)]
+                        cols.append(f"{fvec_type(R)}({', '.join(elems)})")
+                    return f"{ctor}({', '.join(cols)})", tag
             flat = []
             for a in argnodes:
                 es, et = self.expr(a)
                 d = DIM.get(et, 1)
-                for k in range(d):
-                    if d == 1:
-                        flat.append(es)
-                    elif k == 0:
-                        flat.append(f"({es}).x")
-                    elif k == 1:
-                        flat.append(f"({es}).y")
-                    elif k == 2:
-                        flat.append(f"({es}).z")
-                    else:
-                        flat.append(f"({es}).w")
-            need = 4 if name == "float2x2" else (9 if name == "float3x3" else 16)
+                if et in MAT_DIMS:
+                    d = DIM.get(et, 1)
+                if d <= 1:
+                    flat.append(es)
+                else:
+                    for k in range(min(d, 4)):
+                        comp = ("x", "y", "z", "w")[k]
+                        flat.append(f"({es}).{comp}")
+            need = R * C
             while len(flat) < need:
                 flat.append("0.0")
-            # Pad scalars to exact dim*dim or use identity if single scalar
-            if len(argnodes) == 1 and len(flat) <= 4 and name == "float2x2" and len(argnodes[0].__str__()) >= 0:
-                # Single scalar diagonal if arg is scalar type
-                _, t_single = self.expr(argnodes[0])
-                if t_single in ("f", "i", None):
-                    c = flat[0]
-                    return f"mat2(vec2({c}, 0.0), vec2(0.0, {c}))", "m2"
-            if len(flat) >= need:
-                fl = flat[:need]
-                if name == "float2x2":
-                    return f"mat2(vec2({fl[0]}, {fl[1]}), vec2({fl[2]}, {fl[3]}))", "m2"
-                elif name == "float3x3":
-                    return f"mat3(vec3({fl[0]},{fl[1]},{fl[2]}), vec3({fl[3]},{fl[4]},{fl[5]}), vec3({fl[6]},{fl[7]},{fl[8]}))", "m3"
-                else:
-                    return f"mat4(vec4({fl[0]},{fl[1]},{fl[2]},{fl[3]}), vec4({fl[4]},{fl[5]},{fl[6]},{fl[7]}), vec4({fl[8]},{fl[9]},{fl[10]},{fl[11]}), vec4({fl[12]},{fl[13]},{fl[14]},{fl[15]}))", "m4"
-            return ("mat2(vec2(1.0,0.0), vec2(0.0,1.0))" if name == "float2x2" else f"{GLSL_TYPE[name]}(vec2(1.0,0.0), vec2(0.0,1.0))"), TYPE_OF_HLSL[name]
+            fl = flat[:need]
+            cols = []
+            for c in range(C):
+                elems = [fl[r * C + c] for r in range(R)]
+                cols.append(f"{fvec_type(R)}({', '.join(elems)})")
+            return f"{ctor}({', '.join(cols)})", tag
 
         if name in GLSL_TYPE and GLSL_TYPE[name] != "void":
             gt = GLSL_TYPE[name]
@@ -934,21 +966,7 @@ class Emitter:
         if name == "cross":
             return f"cross({coerce(s0, t0, 'f3')}, {coerce(s1, t1, 'f3')})", "f3"
         if name == "mul":
-            is_m0 = t0 in ("m2", "m3", "m4")
-            is_m1 = t1 in ("m2", "m3", "m4")
-            if is_m0 and is_m1:
-                mr = t0
-            elif is_m0 and t1 in ("f2", "f3", "f4"):
-                mr = t1
-            elif is_m1 and t0 in ("f2", "f3", "f4"):
-                mr = t0
-            elif is_m0:
-                mr = {"m2": "f2", "m3": "f3", "m4": "f4"}[t0]
-            elif is_m1:
-                mr = {"m2": "f2", "m3": "f3", "m4": "f4"}[t1]
-            else:
-                mr = t0
-            return f"({s0} * {s1})", mr
+            return self.arith("*", s0, t0, s1, t1)
         if name == "int":
             return f"int({s0})", "i"
         if name == "mad":
@@ -963,6 +981,8 @@ class Emitter:
             for i, (as_, at) in enumerate(args):
                 pt = ptypes[i] if i < len(ptypes) else at
                 out_args.append(coerce(as_, at, pt))
+            for gnm in self.func_extra_globals.get(name, []):
+                out_args.append(self.var_ref(gnm))
             return f"{name}({', '.join(out_args)})", rt
         self.unknown_calls.add(name)
         return f"{name}({', '.join(a[0] for a in args)})", self.func_rets.get(name, ("f", []))[0]
@@ -1104,21 +1124,96 @@ def translate_hlsl_snippet(hlsl_src):
         p_items = []
 
     global_types = {}
+    global_gtyp = {}
+    global_ginit = {}
+    global_order = []
     func_sigs = {}
     for it in p_items:
         if it[0] == "gdecl":
             for typ, nm, arr, init in it[1]:
                 if not arr:
                     global_types[nm] = TYPE_OF_HLSL.get(typ)
+                    global_gtyp[nm] = typ
+                    global_ginit[nm] = init
+                    if nm not in global_order:
+                        global_order.append(nm)
         elif it[0] == "func":
             _, rtyp, fname, params, _ = it
             func_sigs[fname] = (TYPE_OF_HLSL.get(rtyp), [TYPE_OF_HLSL.get(pt) for pt, _ in params])
 
-    # Emit prelude functions with body blocks; note: prelude global variables are injected as local variables into each function that uses them
+    # Determine global variables used by each prelude function (and transitively by callees) so we pass them as parameters
+    # with real sequential initializers in the shader_body scope instead of zero-initialized local shadows.
+    RESERVED_G = ("ret", "uv", "uv_orig", "rad", "ang")
+    g_order_clean = [g for g in global_order if g not in RESERVED_G]
+
+    def _ast_iter(node):
+        if isinstance(node, tuple) and node and isinstance(node[0], str):
+            yield node
+            for ch in node[1:]:
+                if isinstance(ch, (list, tuple)):
+                    for sub in _ast_iter(ch):
+                        yield sub
+        elif isinstance(node, list):
+            for ch in node:
+                if isinstance(ch, (list, tuple)):
+                    for sub in _ast_iter(ch):
+                        yield sub
+
+    fn_locals = {}
+    fn_direct = {}
+    fn_assigned = {}
+    fn_callees = {}
+    for it in p_items:
+        if it[0] == "func":
+            _, rtyp, fname, params, body = it
+            pnames = [pn for _, pn in params]
+            loc = set(pnames)
+            try:
+                collect_decl_names(("block", body[1]), loc)
+            except Exception:
+                pass
+            em_loc = Emitter(global_types, func_sigs)
+            em_loc.push()
+            for pt, pn in params:
+                em_loc.set_var(pn, TYPE_OF_HLSL.get(pt))
+            try:
+                hd = hoist_decls_for_body(body[1], pnames, set(global_types.keys()) | set(RESERVED_G), em_loc)
+                for ln_d in hd:
+                    mm = re.search(r"\b(\w+)\s*=", ln_d)
+                    if mm:
+                        loc.add(mm.group(1))
+            except Exception:
+                pass
+            fn_locals[fname] = loc
+            ids_u = {n[1] for n in _ast_iter(body) if n[0] == "id"}
+            asg_u = {n[2][1] for n in _ast_iter(body) if n[0] == "assign" and len(n) > 2 and isinstance(n[2], tuple) and n[2][0] == "id"}
+            fn_direct[fname] = {g for g in g_order_clean if g in ids_u and g not in loc}
+            fn_assigned[fname] = {g for g in g_order_clean if g in asg_u and g not in loc}
+            fn_callees[fname] = {n[1] for n in _ast_iter(body) if n[0] == "call" and n[1] in func_sigs}
+
+    needed_sets = {fn: set(fn_direct[fn]) for fn in fn_direct}
+    for _ in range(12):
+        changed = False
+        for fn in needed_sets:
+            add = set()
+            for callee in fn_callees.get(fn, ()):
+                if callee in needed_sets:
+                    add |= (needed_sets[callee] - fn_locals.get(fn, set()))
+            new_set = needed_sets[fn] | add
+            if new_set != needed_sets[fn]:
+                needed_sets[fn] = new_set
+                changed = True
+        if not changed:
+            break
+
+    func_extra_map = {fn: [g for g in g_order_clean if g in needed_sets[fn]] for fn in needed_sets}
+    func_extra_inout = {fn: fn_assigned.get(fn, set()) for fn in needed_sets}
+
     prelude_lines = []
     body_out = ""
     try:
         em = Emitter(global_types, func_sigs)
+        em.func_extra_globals = func_extra_map
         # Group global declarations to inject at top of functions (local copies initialized from global_types default or init)
         emitted_fns = set()
         for it in p_items:
@@ -1135,6 +1230,12 @@ def translate_hlsl_snippet(hlsl_src):
                     for pt, pn in params:
                         em.set_var(pn, TYPE_OF_HLSL.get(pt))
                         p_strs.append(f"{GLSL_TYPE.get(pt, 'float')} {pn}")
+                    for gnm in func_extra_map.get(fname, []):
+                        ggt_p = GLSL_TYPE.get(global_gtyp.get(gnm, "float"), "float")
+                        gtt_p = TYPE_OF_HLSL.get(global_gtyp.get(gnm, "float"), "f")
+                        qual_p = "inout " if gnm in func_extra_inout.get(fname, set()) else ""
+                        p_strs.append(f"{qual_p}{ggt_p} {gnm}")
+                        em.set_var(gnm, gtt_p)
                     auto_decls = hoist_decls_for_body(body[1], [pn for _, pn in params], set(em.global_types.keys()), em)
                     em.auto_vars.clear()
                     body_g = "\n".join(r for r in (em.stmt(x, 4) for x in body[1]) if r and r.strip())
@@ -1152,7 +1253,7 @@ def translate_hlsl_snippet(hlsl_src):
                             for gtyp, gnm, garr, ginit in git[1]:
                                 if garr or gnm in body or False:
                                     pass
-                                if garr or gnm not in body_g:
+                                if garr or gnm not in body_g or gnm in func_extra_map.get(fname, []):
                                     continue
                                 # Skip if declared locally/param in this function
                                 if re.search(r"\b(?:float|vec2|vec3|vec4|mat2|int)\s+[^;]*\b" + re.escape(gnm) + r"\b", "\n".join(auto_decls)):
@@ -1190,6 +1291,7 @@ def translate_hlsl_snippet(hlsl_src):
         body_out = f"    // body parse err: {e}\n"
 
     em2 = Emitter(global_types, func_sigs)
+    em2.func_extra_globals = func_extra_map
     # Seed body locals with ret/uv/uv_orig
     em2.set_var("ret", "f3")
     em2.set_var("uv", "f2")
@@ -1197,16 +1299,23 @@ def translate_hlsl_snippet(hlsl_src):
     body_declared_names = set()
     collect_decl_names(b_ast, body_declared_names)
     glob_decls_body = []
-    for git in p_items:
-        if git[0] == "gdecl":
-            for gtyp, gnm, garr, ginit in git[1]:
-                if garr or gnm in ("ret", "uv", "uv_orig", "rad", "ang") or gnm in body_declared_names:
-                    continue
-                gtt = TYPE_OF_HLSL.get(gtyp)
-                ggt = GLSL_TYPE.get(gtyp, "float")
-                zt = {"f": "0.0", "f2": "vec2(0.0)", "f3": "vec3(0.0)", "f4": "vec4(0.0)", "m2": "mat2(vec2(1.0, 0.0), vec2(0.0, 1.0))", "i": "0"}.get(gtt, "0.0")
-                glob_decls_body.append(f"    {ggt} {gnm} = {zt};")
-                em2.set_var(gnm, gtt)
+    for gnm in g_order_clean:
+        if gnm in body_declared_names:
+            continue
+        gtyp = global_gtyp.get(gnm, "float")
+        ginit = global_ginit.get(gnm)
+        gtt = TYPE_OF_HLSL.get(gtyp, "f")
+        ggt = GLSL_TYPE.get(gtyp, "float")
+        init_s = None
+        if ginit is not None:
+            try:
+                init_s = em2.expr(ginit)[0]
+            except Exception:
+                init_s = None
+        if init_s is None:
+            init_s = {"f": "0.0", "f2": "vec2(0.0)", "f3": "vec3(0.0)", "f4": "vec4(0.0)", "i": "0"}.get(gtt, f"{mat_glsl_ctor(gtt)}(1.0)" if gtt in MAT_DIMS else "0.0")
+        glob_decls_body.append(f"    {ggt} {gnm} = {init_s};")
+        em2.set_var(gnm, gtt)
     auto_body_decls = hoist_decls_for_body(b_ast[1], ["ret", "uv", "uv_orig", "rad", "ang"], {"ret", "uv", "uv_orig", "rad", "ang"} | set(global_types.keys()), em2)
     em2.auto_vars.clear()
     lines = []

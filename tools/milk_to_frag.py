@@ -379,8 +379,7 @@ class PPEmitter:
             return f"u_p[{FIXED_SLOTS[name]}]"
         if name in READ_SLOT_NAMES:
             return f"u_p[{READ_SLOT_NAMES[name]}]"
-        if name in self.user_slots:
-            return f"u_p[{self.user_slots[name]}]"
+        # Custom vars not assigned in per-vertex are uninitialized scratch (0.0); per-frame vars bridge only via q1..q32 (FIXED_SLOTS).
         return "0.0"
 
     def collect_assigned(self, node, out):
@@ -911,10 +910,10 @@ def convert_preset_file(src_path, dst_path):
             continue
         if n in FIXED_SLOTS:
             init_decl_lines.append(f"    float v_{n} = u_p[{FIXED_SLOTS[n]}];")
-        elif n in user_slots:
-            init_decl_lines.append(f"    float v_{n} = u_p[{user_slots[n]}];")
         elif n in READ_SLOT_NAMES:
             init_decl_lines.append(f"    float v_{n} = u_p[{READ_SLOT_NAMES[n]}];")
+        else:
+            init_decl_lines.append(f"    float v_{n} = 0.0;")
     # Run per-pixel emission
     _emit_stmt_tree(tree, em, body_lines) if pp_src.strip() else None
 
@@ -928,7 +927,7 @@ def convert_preset_file(src_path, dst_path):
         "    float mx = (uv_top.x - 0.5) * 2.0;",
         "    float my = -(uv_top.y - 0.5) * 2.0;",
         "    float pv_rad = sqrt(mx * mx * ax * ax + my * my * ay * ay);",
-        "    float pv_ang = (pv_rad < 1e-7) ? 0.0 : atan(my * ay, mx * ax);",
+        "    float pv_ang = (mx * mx + my * my < 1e-14) ? 0.0 : atan(my * ay, mx * ax);",
         "    float pv_x = mx * 0.5 * ax + 0.5;",
         "    float pv_y = my * -0.5 * ay + 0.5;",
         "    float zoom = u_p[60], zoomexp = u_p[61], rot = u_p[62], warp = u_p[63], cx = u_p[64], cy = u_p[65], dx = u_p[66], dy = u_p[67], sx = u_p[68], sy = u_p[69];",
@@ -988,10 +987,11 @@ def convert_preset_file(src_path, dst_path):
 vec3 milk_warp_custom(vec2 uv_warped, vec2 uv_orig_top) {{
     vec2 uv = uv_warped;
     vec2 uv_orig = uv_orig_top;
-    float dx_c = (uv_orig_top.x - 0.5) * u_aspect.x;
-    float my_c = (0.5 - uv_orig_top.y) * u_aspect.y;
-    float rad = sqrt(dx_c * dx_c + my_c * my_c) * 1.41421356;
-    float ang = atan(my_c, dx_c); if (ang < 0.0) ang += 6.2831853;
+    float ax_c = u_p[16]; float ay_c = u_p[17];
+    float dx_c = (uv_orig_top.x - 0.5) * 2.0;
+    float my_c = (0.5 - uv_orig_top.y) * 2.0;
+    float rad = sqrt(dx_c * dx_c * ax_c * ax_c + my_c * my_c * ay_c * ay_c);
+    float ang = (abs(dx_c) + abs(my_c) < 1e-7) ? 0.0 : atan(my_c * ay_c, dx_c * ax_c);
     float u_m[176];
     for (int mi = 0; mi < 176; mi++) u_m[mi] = u_p[mi];
     vec3 hue_c = 0.5 + 0.5 * cos(vec3((uv_orig_top.x - 0.5) * 2.5, (uv_orig_top.y - 0.5) * 2.5, 0.0) + vec3(0.0, 2.094, 4.189) + u_p[0] * 0.4);
@@ -1017,6 +1017,7 @@ vec3 milk_warp_custom(vec2 uv_warped, vec2 uv_orig_top) {{
         "    if (u_p[79] > 0.5) col = col * col;",
         "    if (u_p[80] > 0.5) col = col * (1.0 - col) * 4.0;",
         "    if (u_p[81] > 0.5) col = vec3(1.0) - col;",
+        "    if (u_p[82] > 0.5) { float cdx = (uv_top.x - 0.5) * 2.0 * u_aspect.x; float cdy = (uv_top.y - 0.5) * 2.0 * u_aspect.y; float crd = sqrt(cdx*cdx + cdy*cdy); col *= (1.0 - 0.09375 * max(0.0, 1.0 - crd / 0.10)); }",
         "    return clamp(col, 0.0, 1.0);",
     ]
 
@@ -1033,10 +1034,11 @@ vec3 milk_warp_custom(vec2 uv_warped, vec2 uv_orig_top) {{
 vec3 milk_comp_custom(vec2 uv_top) {{
     vec2 uv = uv_top;
     vec2 uv_orig = uv_top;
-    float dx_c = (uv_top.x - 0.5) * u_aspect.x;
-    float my_c = (0.5 - uv_top.y) * u_aspect.y;
-    float rad = sqrt(dx_c * dx_c + my_c * my_c) * 1.41421356;
-    float ang = atan(my_c, dx_c); if (ang < 0.0) ang += 6.2831853;
+    float ax_c = u_p[16]; float ay_c = u_p[17];
+    float dx_c = (uv_top.x - 0.5) * 2.0;
+    float my_c = (0.5 - uv_top.y) * 2.0;
+    float rad = sqrt(dx_c * dx_c * ax_c * ax_c + my_c * my_c * ay_c * ay_c);
+    float ang = (abs(dx_c) + abs(my_c) < 1e-7) ? 0.0 : atan(my_c * ay_c, dx_c * ax_c);
     float u_m[176];
     for (int mi = 0; mi < 176; mi++) u_m[mi] = u_p[mi];
     vec3 hue_c = 0.5 + 0.5 * cos(vec3((uv_top.x - 0.5) * 2.5, (uv_top.y - 0.5) * 2.5, 0.0) + vec3(0.0, 2.094, 4.189) + u_p[0] * 0.4);
@@ -1074,8 +1076,8 @@ vec3 milk_comp_custom(vec2 uv_top) {{
             "wave_dots": get_scalar(s, ["bwavedots"], 0.0),
             "wave_thick": get_scalar(s, ["bwavethick"], 0.0),
             "wave_additive": get_scalar(s, ["badditivewaves"], 0.0),
-            "wave_brighten": get_scalar(s, ["bmaximizewavecolor"], 0.0),
-            "wave_alpha": get_scalar(s, ["fwavealpha"], 0.25),
+            "wave_brighten": get_scalar(s, ["bmaximizewavecolor"], 1.0),
+            "wave_alpha": get_scalar(s, ["fwavealpha"], 0.8),
             "wave_scale": get_scalar(s, ["fwavescale"], 1.0),
             "wave_r": get_scalar(s, ["wave_r"], 1.0),
             "wave_g": get_scalar(s, ["wave_g"], 1.0),

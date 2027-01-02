@@ -115,6 +115,8 @@ typedef struct CustomProgSet {
 @property (nonatomic, strong) id<MTLTexture> noiseHQ;
 @property (nonatomic, strong) id<MTLTexture> audioTex;
 @property (nonatomic, strong) id<MTLRenderPipelineState> blurPSO;
+@property (nonatomic, strong) id<MTLRenderPipelineState> blurVPSO;
+@property (nonatomic, strong) id<MTLTexture> blurTmpH;
 @property (nonatomic, strong) id<MTLRenderPipelineState> wavePSO;
 @property (nonatomic, strong) id<MTLRenderPipelineState> geoPSOAlpha;
 @property (nonatomic, strong) id<MTLRenderPipelineState> geoPSOAdd;
@@ -148,17 +150,43 @@ static NSString* const kBlurMSL = @""
 "    o.uv = float2(p.x, 1.0 - p.y);\n"
 "    return o;\n"
 "}\n"
-"fragment float4 b_fs(VOut in [[stage_in]], texture2d<float> src [[texture(0)]]) {\n"
+"struct BlurParams {\n"
+"    float w1, w2, w3, w4;\n"
+"    float d1, d2, d3, d4;\n"
+"    float w_div;\n"
+"    float scale;\n"
+"    float bias;\n"
+"    float edge_amt;\n"
+"    float pad0, pad1, pad2, pad3;\n"
+"};\n"
+"fragment float4 b_fs_h(VOut in [[stage_in]], constant BlurParams& B [[buffer(0)]], texture2d<float> src [[texture(0)]]) {\n"
 "    constexpr sampler s(address::clamp_to_edge, filter::linear);\n"
-"    float2 t = 1.0 / float2(src.get_width(), src.get_height());\n"
-"    float4 c = src.sample(s, in.uv) * 0.25;\n"
-"    c += src.sample(s, in.uv + float2(t.x * 1.5, 0)) * 0.125;\n"
-"    c += src.sample(s, in.uv - float2(t.x * 1.5, 0)) * 0.125;\n"
-"    c += src.sample(s, in.uv + float2(0, t.y * 1.5)) * 0.125;\n"
-"    c += src.sample(s, in.uv - float2(0, t.y * 1.5)) * 0.125;\n"
-"    return c;\n"
+"    float t = 1.0 / float(src.get_width());\n"
+"    float2 uv = in.uv;\n"
+"    float3 c = (src.sample(s, float2(uv.x + B.d1*t, uv.y)).rgb + src.sample(s, float2(uv.x - B.d1*t, uv.y)).rgb) * B.w1\n"
+"             + (src.sample(s, float2(uv.x + B.d2*t, uv.y)).rgb + src.sample(s, float2(uv.x - B.d2*t, uv.y)).rgb) * B.w2\n"
+"             + (src.sample(s, float2(uv.x + B.d3*t, uv.y)).rgb + src.sample(s, float2(uv.x - B.d3*t, uv.y)).rgb) * B.w3\n"
+"             + (src.sample(s, float2(uv.x + B.d4*t, uv.y)).rgb + src.sample(s, float2(uv.x - B.d4*t, uv.y)).rgb) * B.w4;\n"
+"    c *= B.w_div;\n"
+"    c = c * B.scale + B.bias;\n"
+"    return float4(c, 1.0);\n"
 "}\n"
-"\n"
+"fragment float4 b_fs_v(VOut in [[stage_in]], constant BlurParams& B [[buffer(0)]], texture2d<float> src [[texture(0)]]) {\n"
+"    constexpr sampler s(address::clamp_to_edge, filter::linear);\n"
+"    float t = 1.0 / float(src.get_height());\n"
+"    float2 uv = in.uv;\n"
+"    float3 c = (src.sample(s, float2(uv.x, uv.y + B.d1*t)).rgb + src.sample(s, float2(uv.x, uv.y - B.d1*t)).rgb) * B.w1\n"
+"             + (src.sample(s, float2(uv.x, uv.y + B.d2*t)).rgb + src.sample(s, float2(uv.x, uv.y - B.d2*t)).rgb) * B.w2;\n"
+"    c *= B.w_div;\n"
+"    if (B.edge_amt > 0.0001) {\n"
+"        float ed = min(min(uv.x, uv.y), 1.0 - max(uv.x, uv.y));\n"
+"        float ef = (1.0 - B.edge_amt) + B.edge_amt * clamp(sqrt(max(ed, 0.0)) * 5.0, 0.0, 1.0);\n"
+"        c *= ef;\n"
+"    }\n"
+"    c = c * B.scale + B.bias;\n"
+"    return float4(c, 1.0);\n"
+"}\n"
+
 "// Wave overlay: draws MilkDrop waveform polyline from uniform array of 128 float4 (x, y, r, unused) in top-left UV space.\n"
 "struct WaveU {\n"
 "    float4 pts[128];\n"
@@ -307,6 +335,7 @@ static NSString* const kCrossMSL =
     self.blur1 = [self makeTexW:MAX(1u, self.width/2u) h:MAX(1u, self.height/2u) fmt:MTLPixelFormatRGBA16Float storage:MTLStorageModePrivate];
     self.blur2 = [self makeTexW:MAX(1u, self.width/4u) h:MAX(1u, self.height/4u) fmt:MTLPixelFormatRGBA16Float storage:MTLStorageModePrivate];
     self.blur3 = [self makeTexW:MAX(1u, self.width/8u) h:MAX(1u, self.height/8u) fmt:MTLPixelFormatRGBA16Float storage:MTLStorageModePrivate];
+    self.blurTmpH = [self makeTexW:MAX(1u, self.width/2u) h:MAX(1u, self.height/2u) fmt:MTLPixelFormatRGBA16Float storage:MTLStorageModePrivate];
     self.outputTex = [self makeTexW:self.width h:self.height fmt:MTLPixelFormatBGRA8Unorm storage:MTLStorageModeShared];
     self.transTex = [self makeTexW:self.width h:self.height fmt:MTLPixelFormatBGRA8Unorm storage:MTLStorageModeShared];
 }
@@ -347,7 +376,7 @@ static NSString* const kCrossMSL =
         return NO;
     }
     id<MTLFunction> bvs = [lib newFunctionWithName:@"b_vs"];
-    id<MTLFunction> bfs = [lib newFunctionWithName:@"b_fs"];
+    id<MTLFunction> bfs = [lib newFunctionWithName:@"b_fs_h"];
     id<MTLFunction> wfs = [lib newFunctionWithName:@"w_fs"];
     if (!bvs || !bfs || !wfs) { NSLog(@"vis_gpu blur/wave functions missing: bvs=%p bfs=%p wfs=%p", bvs, bfs, wfs); return NO; }
 
@@ -356,6 +385,16 @@ static NSString* const kCrossMSL =
     bd.fragmentFunction = bfs;
     bd.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
     self.blurPSO = [self.device newRenderPipelineStateWithDescriptor:bd error:&err];
+    {
+        id<MTLFunction> bfsv = [lib newFunctionWithName:@"b_fs_v"];
+        if (bfsv) {
+            MTLRenderPipelineDescriptor* bvd = [[MTLRenderPipelineDescriptor alloc] init];
+            bvd.vertexFunction = [lib newFunctionWithName:@"b_vs"]; bvd.fragmentFunction = bfsv;
+            bvd.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
+            self.blurVPSO = [self.device newRenderPipelineStateWithDescriptor:bvd error:&err];
+            if (!self.blurVPSO) { NSLog(@"blurVPSO err %@", err); return NO; }
+        }
+    }
     if (!self.blurPSO) { NSLog(@"blurPSO err %@", err); return NO; }
 
     MTLRenderPipelineDescriptor* wd = [[MTLRenderPipelineDescriptor alloc] init];
@@ -644,25 +683,108 @@ static void set_tex_inputs(uint64_t outHandles[32], id<MTLTexture> mainTex, MVGE
     for (int i = 16; i < 32; i++) outHandles[i] = (uint64_t)(__bridge void*)e.noiseHQ;
 }
 
-static void render_simple_blur(MVGEngine* e, id<MTLCommandBuffer> cmd, id<MTLTexture> src, id<MTLTexture> dst) {
+static void render_blur_pass(id<MTLCommandBuffer> cmd, MVGEngine* e, id<MTLTexture> src, id<MTLTexture> dst, BOOL vertical, const float* params) {
     MTLRenderPassDescriptor* rpd = [MTLRenderPassDescriptor renderPassDescriptor];
     rpd.colorAttachments[0].texture = dst;
     rpd.colorAttachments[0].loadAction = MTLLoadActionClear;
     rpd.colorAttachments[0].storeAction = MTLStoreActionStore;
     rpd.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
     id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:rpd];
-    [enc setRenderPipelineState:e.blurPSO];
+    [enc setRenderPipelineState:vertical ? e.blurVPSO : e.blurPSO];
+    [enc setFragmentBytes:params length:64 atIndex:0];
     [enc setFragmentTexture:src atIndex:0];
     [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [enc endEncoding];
 }
 
+static void get_safe_blur_minmax(MVGEngine* e, MVGShaderPair* sh, float bmin[3], float bmax[3]) {
+    (void)e;
+    bmin[0] = (float)eel_vm_get_var(sh.vm, "blur1_min");
+    bmin[1] = (float)eel_vm_get_var(sh.vm, "blur2_min");
+    bmin[2] = (float)eel_vm_get_var(sh.vm, "blur3_min");
+    bmax[0] = (float)eel_vm_get_var(sh.vm, "blur1_max");
+    bmax[1] = (float)eel_vm_get_var(sh.vm, "blur2_max");
+    bmax[2] = (float)eel_vm_get_var(sh.vm, "blur3_max");
+    const float fMinDist = 0.1f;
+    for (int k = 0; k < 3; k++) {
+        if (bmax[k] - bmin[k] < fMinDist) {
+            float avg = (bmin[k] + bmax[k]) * 0.5f;
+            bmin[k] = avg - fMinDist * 0.5f;
+            bmax[k] = avg + fMinDist * 0.5f;
+        }
+    }
+    if (bmax[1] > bmax[0]) bmax[1] = bmax[0];
+    if (bmin[1] < bmin[0]) bmin[1] = bmin[0];
+    if (bmax[1] - bmin[1] < fMinDist) { float avg = (bmin[1]+bmax[1])*0.5f; bmin[1] = avg - fMinDist*0.5f; bmax[1] = avg + fMinDist*0.5f; }
+    if (bmax[2] > bmax[1]) bmax[2] = bmax[1];
+    if (bmin[2] < bmin[1]) bmin[2] = bmin[1];
+    if (bmax[2] - bmin[2] < fMinDist) { float avg = (bmin[2]+bmax[2])*0.5f; bmin[2] = avg - fMinDist*0.5f; bmax[2] = avg + fMinDist*0.5f; }
+}
+
+static void render_blur_chain(MVGEngine* e, id<MTLCommandBuffer> cmd, id<MTLTexture> srcTex, MVGShaderPair* sh) {
+    if (!e.blurVPSO || !e.blurTmpH) return;
+    float bmin[3], bmax[3];
+    get_safe_blur_minmax(e, sh, bmin, bmax);
+    float edge_darken = (float)eel_vm_get_var(sh.vm, "blur1_edge_darken");
+
+    const float w[8] = { 4.0f, 3.8f, 3.5f, 2.9f, 1.9f, 1.2f, 0.7f, 0.3f };
+    float fscale[3], fbias[3];
+    fscale[0] = 1.0f / (bmax[0] - bmin[0]);
+    fbias[0] = -bmin[0] * fscale[0];
+    float tmin1 = (bmin[1] - bmin[0]) / (bmax[0] - bmin[0]);
+    float tmax1 = (bmax[1] - bmin[0]) / (bmax[0] - bmin[0]);
+    fscale[1] = 1.0f / (tmax1 - tmin1);
+    fbias[1] = -tmin1 * fscale[1];
+    float tmin2 = (bmin[2] - bmin[1]) / (bmax[1] - bmin[1]);
+    float tmax2 = (bmax[2] - bmin[1]) / (bmax[1] - bmin[1]);
+    fscale[2] = 1.0f / (tmax2 - tmin2);
+    fbias[2] = -tmin2 * fscale[2];
+
+    // Horizontal weights & offsets (normalized: 2*(w1+w2+w3+w4)*w_div == 1)
+    float hw1 = w[0] + w[1], hw2 = w[2] + w[3], hw3 = w[4] + w[5], hw4 = w[6] + w[7];
+    float hd1 = 2*w[1]/hw1, hd2 = 2 + 2*w[3]/hw2, hd3 = 4 + 2*w[5]/hw3, hd4 = 6 + 2*w[7]/hw4;
+    float hwdiv = 0.5f / (hw1 + hw2 + hw3 + hw4);
+
+    // Vertical weights & offsets (normalized: 2*(vw1+vw2)*vwdiv == 1)
+    float vw1 = hw1 + hw2, vw2 = hw3 + hw4;
+    float vd1 = 2*(w[2] + w[3]) / vw1, vd2 = 2 + 2*(w[6] + w[7]) / vw2;
+    float vwdiv = 1.0f / ((vw1 + vw2) * 2.0f);
+
+    float sp[16];
+    // Level 0 horizontal: srcTex raw -> normalized [0,1] in blurTmpH
+    float hp0[16] = {hw1, hw2, hw3, hw4, hd1, hd2, hd3, hd4, hwdiv, fscale[0], fbias[0], 0.0f, 0,0,0,0};
+    (void)sp;
+    render_blur_pass(cmd, e, srcTex, e.blurTmpH, NO, hp0);
+    // Level 0 vertical: blurTmpH -> blur1 stored in final GetBlur1 range [bmin0..bmax0] with edge_darken
+    float vp0[16] = {vw1, vw2, 0, 0, vd1, vd2, 0, 0, vwdiv, (bmax[0]-bmin[0]), bmin[0], edge_darken, 0,0,0,0};
+    render_blur_pass(cmd, e, e.blurTmpH, e.blur1, YES, vp0);
+
+    // Level 1 horizontal: blur1 (stored in [bmin0..bmax0]) -> normalize to [0,1] then apply official fscale[1]/fbias[1]
+    float denom0 = bmax[0] - bmin[0];
+    float hp1[16] = {hw1, hw2, hw3, hw4, hd1, hd2, hd3, hd4, hwdiv, fscale[1]/denom0, fbias[1] - bmin[0]*fscale[1]/denom0, 0.0f, 0,0,0,0};
+    render_blur_pass(cmd, e, e.blur1, e.blurTmpH, NO, hp1);
+    float vp1[16] = {vw1, vw2, 0, 0, vd1, vd2, 0, 0, vwdiv, (bmax[1]-bmin[1]), bmin[1], 0.0f, 0,0,0,0};
+    render_blur_pass(cmd, e, e.blurTmpH, e.blur2, YES, vp1);
+
+    // Level 2 horizontal: blur2 (stored in [bmin1..bmax1]) -> normalize to [0,1] then apply fscale[2]/fbias[2]
+    float denom1 = bmax[1] - bmin[1];
+    float hp2[16] = {hw1, hw2, hw3, hw4, hd1, hd2, hd3, hd4, hwdiv, fscale[2]/denom1, fbias[2] - bmin[1]*fscale[2]/denom1, 0.0f, 0,0,0,0};
+    render_blur_pass(cmd, e, e.blur2, e.blurTmpH, NO, hp2);
+    float vp2[16] = {vw1, vw2, 0, 0, vd1, vd2, 0, 0, vwdiv, (bmax[2]-bmin[2]), bmin[2], 0.0f, 0,0,0,0};
+    render_blur_pass(cmd, e, e.blurTmpH, e.blur3, YES, vp2);
+}
+
 typedef struct GVert {
-    float px, py;
-    float r, g, b, a;
-    float u, v;
-    float useTex;
+    float px, py;       // 0..8   (MSL float2 pos @ 0)
+    float pad0, pad1;   // 8..16  (alignment padding to 16B for float4 col)
+    float r, g, b, a;   // 16..32 (MSL float4 col @ 16)
+    float u, v;         // 32..40 (MSL float2 uv @ 32)
+    float useTex;       // 40..44 (MSL float useTex @ 40)
+    float pad2;         // 44..48 (tail pad to 16B struct alignment in MSL)
 } GVert;
+_Static_assert(sizeof(GVert) == 48, "GVert must be 48 bytes to match MSL struct layout");
+#define GEO_CHUNK_VERTS 84
+_Static_assert(GEO_CHUNK_VERTS * sizeof(GVert) <= 4096 && (GEO_CHUNK_VERTS % 3) == 0, "Geo chunk must fit 4KB and be whole triangles");
 
 typedef struct GeoBatch {
     GVert* v;
@@ -671,19 +793,25 @@ typedef struct GeoBatch {
 } GeoBatch;
 
 static void gb_init(GeoBatch* b) {
-    b->cap = 65536;
-    b->v = (GVert*)malloc(b->cap * sizeof(GVert));
+    b->cap = 4096;
     b->count = 0;
+    b->v = (GVert*)malloc(b->cap * sizeof(GVert));
 }
-static void gb_free(GeoBatch* b) { free(b->v); b->v = NULL; b->count = 0; }
-
+static void gb_free(GeoBatch* b) { free(b->v); b->v = NULL; b->count = 0; b->cap = 0; }
 static void gb_push(GeoBatch* b, float px, float py, float r, float g, float bl, float a, float u, float v, float useTex) {
-    if (b->count >= b->cap) return;
-    GVert* p = &b->v[b->count++];
-    p->px = px; p->py = py; p->r = r; p->g = g; p->b = bl; p->a = a; p->u = u; p->v = v; p->useTex = useTex;
+    if (b->count >= b->cap) {
+        size_t ncap = b->cap ? b->cap * 2 : 4096;
+        GVert* nv = (GVert*)realloc(b->v, ncap * sizeof(GVert));
+        if (!nv) return;
+        b->v = nv;
+        b->cap = ncap;
+    }
+    GVert* q = &b->v[b->count++];
+    q->px = px; q->py = py; q->pad0 = 0.0f; q->pad1 = 0.0f;
+    q->r = r; q->g = g; q->b = bl; q->a = a;
+    q->u = u; q->v = v; q->useTex = useTex; q->pad2 = 0.0f;
 }
 
-// Add a thick 2D line segment (quads) in NDC space
 static void gb_line(GeoBatch* b, float x0, float y0, float x1, float y1, float halfW,
                     float r0, float g0, float b0, float a0, float r1, float g1, float b1, float a1) {
     float dx = x1 - x0, dy = y1 - y0;
@@ -733,6 +861,7 @@ static void set_common_eel_vars(EelVM* vm, MVGEngine* e, double time_s, uint64_t
 }
 
 // Build all MilkDrop built-in wave, custom shapes, and custom waves into geometry batches (NDC, y up).
+
 static void build_all_overlays(MVGEngine* e, MVGShaderPair* sh, GeoBatch* alphaB, GeoBatch* addB) {
     NSDictionary* fl = sh.meta[@"flags"] ?: @{};
     EelVM* vm = sh.vm;
@@ -761,7 +890,13 @@ static void build_all_overlays(MVGEngine* e, MVGShaderPair* sh, GeoBatch* alphaB
             if (inst == 0 || cs->pfUsesInstance) {
                 for (int ki = 0; shapeKeys[ki]; ki++) {
                     NSString* k = [NSString stringWithUTF8String:shapeKeys[ki]];
-                    double def = [cfg[k] doubleValue];
+                    double def = cfg[k] ? [cfg[k] doubleValue] : 0.0;
+                    if (!cfg[k]) {
+                        if (shapeKeys[ki][0] == 'r' && shapeKeys[ki][1] == '2') def = [cfg[@"r"] doubleValue];
+                        if (strcmp(shapeKeys[ki], "g2") == 0) def = [cfg[@"g"] doubleValue];
+                        if (strcmp(shapeKeys[ki], "b2") == 0) def = [cfg[@"b"] doubleValue];
+                        if (strcmp(shapeKeys[ki], "a2") == 0) def = [cfg[@"a"] doubleValue];
+                    }
                     eel_vm_set_var(svm, shapeKeys[ki], def);
                 }
                 eel_vm_set_var(svm, "instance", (double)inst);
@@ -776,68 +911,43 @@ static void build_all_overlays(MVGEngine* e, MVGShaderPair* sh, GeoBatch* alphaB
 
             int sides = (int)eel_vm_get_var(svm, "sides");
             if (sides < 3) sides = 3;
-            if (sides > 96) sides = 96;
+            if (sides > 100) sides = 100;
             double cx = eel_vm_get_var(svm, "x");
             double cy = eel_vm_get_var(svm, "y");
             double rad = eel_vm_get_var(svm, "rad");
             double ang0 = eel_vm_get_var(svm, "ang");
             double cr = eel_vm_get_var(svm, "r"), cg = eel_vm_get_var(svm, "g"), cb = eel_vm_get_var(svm, "b"), ca = eel_vm_get_var(svm, "a");
+            double r2 = eel_vm_get_var(svm, "r2"), g2 = eel_vm_get_var(svm, "g2"), b2 = eel_vm_get_var(svm, "b2"), a2 = eel_vm_get_var(svm, "a2");
             int textured = eel_vm_get_var(svm, "textured") > 0.5 ? 1 : 0;
-            double texZoom = eel_vm_get_var(svm, "tex_zoom"); if (texZoom < 0.01) texZoom = 1.0;
+            double texZoom = eel_vm_get_var(svm, "tex_zoom"); if (texZoom < 0.01) texZoom = 0.01;
             double texAng = eel_vm_get_var(svm, "tex_ang");
             int additive = eel_vm_get_var(svm, "additive") > 0.5;
             int thick = eel_vm_get_var(svm, "thickoutline") > 0.5;
             float border_a = (float)eel_vm_get_var(svm, "border_a");
+            float mAspectY = (e.height > e.width) ? (float)e.width / (float)e.height : 1.0f;
+            mAspectY = (float)e.height / (float)e.width;
+            if (e.width <= e.height) mAspectY = 1.0f;
 
+            // Official DrawCustomShapes (milkdropfs.cpp:2382): center NDC (x*2-1, y*-2+1), regular polygon with
+            // x scaled by m_fAspectY and angle offset pi/4; center color (r,g,b,a), rim (r2,g2,b2,a2); fan triangulation.
+            float cnx = (float)(cx * 2.0 - 1.0);
+            float cny = (float)(cy * -2.0 + 1.0);
             GeoBatch* fillB = additive ? addB : alphaB;
-            // Perimeter arrays
-            float px[128], py[128], pr[128], pg[128], pbl[128], pa[128], pu[128], pv[128];
+            float px[104], py[104], pu[104], pv[104];
             for (int k = 0; k < sides; k++) {
-                double sample = (double)k / (double)sides;
-                double theta = ang0 + sample * 6.283185307;
-                double defx = cx + rad * cos(theta);
-                double defy = cy + rad * sin(theta);
-                // Seed outer defaults for per_point
-                eel_vm_set_var(svm, "sample", sample);
-                int widx = (int)(sample * 255.0);
-                eel_vm_set_var(svm, "value1", e->leftWave[widx]);
-                eel_vm_set_var(svm, "value2", e->rightWave[widx]);
-                eel_vm_set_var(svm, "rad", rad);
-                eel_vm_set_var(svm, "ang", theta);
-                eel_vm_set_var(svm, "x", defx);
-                eel_vm_set_var(svm, "y", defy);
-                eel_vm_set_var(svm, "r", eel_vm_get_var(svm, "r2"));
-                eel_vm_set_var(svm, "g", eel_vm_get_var(svm, "g2"));
-                eel_vm_set_var(svm, "b", eel_vm_get_var(svm, "b2"));
-                eel_vm_set_var(svm, "a", eel_vm_get_var(svm, "a2"));
-                if (cs->pp) eel_program_run(svm, cs->pp);
-                double xk = eel_vm_get_var(svm, "x");
-                double yk = eel_vm_get_var(svm, "y");
-                px[k] = (float)(xk * 2.0 - 1.0);
-                py[k] = (float)(yk * 2.0 - 1.0); // MilkDrop y up -> Metal NDC y up
-                pr[k] = (float)eel_vm_get_var(svm, "r");
-                pg[k] = (float)eel_vm_get_var(svm, "g");
-                pbl[k] = (float)eel_vm_get_var(svm, "b");
-                pa[k] = (float)eel_vm_get_var(svm, "a");
-
-                // Texture UV for previous frame sampling (uv_top top-left origin): rotate around center by tex_ang, scale by tex_zoom
-                double dx = (xk - 0.5) / texZoom;
-                double dy = (yk - 0.5) / texZoom;
-                double rx = dx * cos(texAng) - dy * sin(texAng);
-                double ry = dx * sin(texAng) + dy * cos(texAng);
-                pu[k] = (float)(0.5 + rx);
-                pv[k] = (float)(1.0 - (0.5 + ry)); // MilkDrop y-up -> top-left UV
+                double t = (double)k / (double)sides;
+                double th = t * 6.283185307179586 + ang0 + 0.7853981633974483;
+                px[k] = (float)(cnx + rad * cos(th) * mAspectY);
+                py[k] = (float)(cny + rad * sin(th));
+                double tht = t * 6.283185307179586 + texAng + 0.7853981633974483;
+                pu[k] = (float)(0.5 + 0.5 * cos(tht) / texZoom * mAspectY);
+                pv[k] = (float)(0.5 + 0.5 * sin(tht) / texZoom);
             }
-            // Center UV for textured mapping
-            float c_u = (float)(0.5 + (cx - 0.5) / texZoom);
-            float c_v = (float)(1.0 - (0.5 + (cy - 0.5) / texZoom));
-
-            // Emit fan
             for (int k = 0; k < sides; k++) {
                 int k2 = (k + 1) % sides;
-                gb_poly_tri(fillB, (float)(cx*2.0-1.0), (float)(cy*2.0-1.0), (float)cr, (float)cg, (float)cb, (float)ca, c_u, c_v,
-                            px[k], py[k], pr[k], pg[k], pbl[k], pa[k], pu[k], pv[k],
-                            px[k2], py[k2], pr[k2], pg[k2], pbl[k2], pa[k2], pu[k2], pv[k2], (float)textured);
+                gb_poly_tri(fillB, cnx, cny, (float)cr, (float)cg, (float)cb, (float)ca, 0.5f, 0.5f,
+                            px[k], py[k], (float)r2, (float)g2, (float)b2, (float)a2, pu[k], pv[k],
+                            px[k2], py[k2], (float)r2, (float)g2, (float)b2, (float)a2, pu[k2], pv[k2], (float)textured);
             }
             if (border_a > 0.005f) {
                 float br = (float)eel_vm_get_var(svm, "border_r"), bg = (float)eel_vm_get_var(svm, "border_g"), bb = (float)eel_vm_get_var(svm, "border_b");
@@ -977,7 +1087,7 @@ static void draw_geo_batch(id<MTLCommandBuffer> cmd, MVGEngine* e, id<MTLTexture
     id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:rpd];
     [enc setRenderPipelineState:additive ? e.geoPSOAdd : e.geoPSOAlpha];
     // Upload vertices via setVertexBytes (max 4KB limit -> chunk into 4KB draw batches!)
-    const size_t maxVerts = 96; // 3456 bytes (<4KB), multiple of 3
+    const size_t maxVerts = GEO_CHUNK_VERTS; // 84 verts * 48B = 4032 bytes (<4KB), multiple of 3
     size_t off = 0;
     while (off < b->count) {
         size_t n = (MIN(maxVerts, b->count - off) / 3) * 3;
@@ -992,9 +1102,7 @@ static void draw_geo_batch(id<MTLCommandBuffer> cmd, MVGEngine* e, id<MTLTexture
 
 static void finalize_output_and_present(MVGEngine* e, id<MTLCommandBuffer> blurCompCmd, id<MTLTexture> srcTex, MVGShaderPair* sh, BOOL waitComplete, NSDictionary* meta) {
     (void)meta;
-    render_simple_blur(e, blurCompCmd, srcTex, e.blur1);
-    render_simple_blur(e, blurCompCmd, e.blur1, e.blur2);
-    render_simple_blur(e, blurCompCmd, e.blur2, e.blur3);
+    render_blur_chain(e, blurCompCmd, srcTex, sh);
 
     if (sh && sh.compPSO) {
         uint64_t th[32];
@@ -1018,7 +1126,17 @@ static void finalize_output_and_present(MVGEngine* e, id<MTLCommandBuffer> blurC
         [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         [enc endEncoding];
     } else {
-        render_simple_blur(e, blurCompCmd, srcTex, e.outputTex);
+        if (e.snapshotPSO) {
+            MTLRenderPassDescriptor* crpd = [MTLRenderPassDescriptor renderPassDescriptor];
+            crpd.colorAttachments[0].texture = e.outputTex;
+            crpd.colorAttachments[0].loadAction = MTLLoadActionClear;
+            crpd.colorAttachments[0].storeAction = MTLStoreActionStore;
+            id<MTLRenderCommandEncoder> cenc = [blurCompCmd renderCommandEncoderWithDescriptor:crpd];
+            [cenc setRenderPipelineState:e.snapshotPSO];
+            [cenc setFragmentTexture:srcTex atIndex:0];
+            [cenc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+            [cenc endEncoding];
+        }
     }
     [blurCompCmd commit];
     if (waitComplete) [blurCompCmd waitUntilCompleted];
@@ -1203,6 +1321,12 @@ void mvg_set_audio(void* eng, float bass, float mid, float treb, float vol,
     }
 }
 
+static double dmeta(NSDictionary* d, NSString* k, double def) {
+    if (!d) return def;
+    NSNumber* n = d[k];
+    return n ? [n doubleValue] : def;
+}
+
 static void pack_eel_uniforms(MVGEngine* e, MVGShaderPair* sh, double dt) {
     sh.presetTime += dt;
     sh.presetFrame++;
@@ -1210,8 +1334,52 @@ static void pack_eel_uniforms(MVGEngine* e, MVGShaderPair* sh, double dt) {
     // Seed per-frame base vars from preset defaults
     NSDictionary* dm = sh.meta[@"default_motion"] ?: @{};
     for (NSString* k in dm) eel_vm_set_var(vm, k.UTF8String, [dm[k] doubleValue]);
-    eel_vm_set_var(vm, "decay", [sh.meta[@"decay_default"] doubleValue] ?: 0.96);
-    eel_vm_set_var(vm, "gamma", [sh.meta[@"gamma_default"] doubleValue] ?: 1.0);
+    NSDictionary* sc = sh.meta[@"scalars"] ?: @{};
+    NSDictionary* flg = sh.meta[@"flags"] ?: @{};
+    eel_vm_set_var(vm, "decay", dmeta(sh.meta, @"decay_default", 0.98));
+    eel_vm_set_var(vm, "gamma", dmeta(sh.meta, @"gamma_default", 1.0));
+    // LoadPerFrameEvallibVars (milkdropfs.cpp): reset non-motion preset vars from preset defaults each frame so
+    // per_frame EEL expressions like `wave_r = wave_r + 0.65*sin(...)` do not random-walk across frames.
+    eel_vm_set_var(vm, "wave_a", dmeta(flg, @"wave_alpha", 0.8));
+    eel_vm_set_var(vm, "wave_r", dmeta(flg, @"wave_r", 1.0));
+    eel_vm_set_var(vm, "wave_g", dmeta(flg, @"wave_g", 1.0));
+    eel_vm_set_var(vm, "wave_b", dmeta(flg, @"wave_b", 1.0));
+    eel_vm_set_var(vm, "wave_x", dmeta(flg, @"wave_x", 0.5));
+    eel_vm_set_var(vm, "wave_y", dmeta(flg, @"wave_y", 0.5));
+    eel_vm_set_var(vm, "wave_mystery", dmeta(sc, @"fwaveparam", 0.0));
+    eel_vm_set_var(vm, "wave_mode", dmeta(flg, @"wave_mode", 0.0));
+    eel_vm_set_var(vm, "wave_usedots", dmeta(flg, @"wave_dots", 0.0));
+    eel_vm_set_var(vm, "wave_thick", dmeta(flg, @"wave_thick", 0.0));
+    eel_vm_set_var(vm, "wave_additive", dmeta(flg, @"wave_additive", 0.0));
+    eel_vm_set_var(vm, "wave_brighten", dmeta(flg, @"wave_brighten", 1.0));
+    eel_vm_set_var(vm, "ob_size", dmeta(sc, @"ob_size", 0.01));
+    eel_vm_set_var(vm, "ob_r", dmeta(sc, @"ob_r", 1.0));
+    eel_vm_set_var(vm, "ob_g", dmeta(sc, @"ob_g", 1.0));
+    eel_vm_set_var(vm, "ob_b", dmeta(sc, @"ob_b", 1.0));
+    eel_vm_set_var(vm, "ob_a", dmeta(sc, @"ob_a", 0.0));
+    eel_vm_set_var(vm, "ib_size", dmeta(sc, @"ib_size", 0.01));
+    eel_vm_set_var(vm, "ib_r", dmeta(sc, @"ib_r", 1.0));
+    eel_vm_set_var(vm, "ib_g", dmeta(sc, @"ib_g", 1.0));
+    eel_vm_set_var(vm, "ib_b", dmeta(sc, @"ib_b", 1.0));
+    eel_vm_set_var(vm, "ib_a", dmeta(sc, @"ib_a", 0.0));
+    eel_vm_set_var(vm, "mv_x", dmeta(sc, @"nmotionvectorsx", 12.0));
+    eel_vm_set_var(vm, "mv_y", dmeta(sc, @"nmotionvectorsy", 9.0));
+    eel_vm_set_var(vm, "mv_dx", dmeta(sc, @"mv_dx", 0.0));
+    eel_vm_set_var(vm, "mv_dy", dmeta(sc, @"mv_dy", 0.0));
+    eel_vm_set_var(vm, "mv_l", dmeta(sc, @"mv_l", 0.9));
+    eel_vm_set_var(vm, "mv_r", dmeta(sc, @"mv_r", 1.0));
+    eel_vm_set_var(vm, "mv_g", dmeta(sc, @"mv_g", 1.0));
+    eel_vm_set_var(vm, "mv_b", dmeta(sc, @"mv_b", 1.0));
+    eel_vm_set_var(vm, "mv_a", dmeta(sc, @"mv_a", 1.0));
+    eel_vm_set_var(vm, "echo_zoom", dmeta(sc, @"fvideoechozoom", 2.0));
+    eel_vm_set_var(vm, "echo_alpha", dmeta(sc, @"fvideoechoalpha", 0.0));
+    eel_vm_set_var(vm, "echo_orient", dmeta(sc, @"nvideoechoorientation", 0.0));
+    eel_vm_set_var(vm, "darken_center", dmeta(flg, @"darken_center", 0.0));
+    eel_vm_set_var(vm, "wrap", dmeta(flg, @"wrap", 1.0));
+    eel_vm_set_var(vm, "invert", dmeta(flg, @"invert", 0.0));
+    eel_vm_set_var(vm, "brighten", dmeta(flg, @"brighten", 0.0));
+    eel_vm_set_var(vm, "darken", dmeta(flg, @"darken", 0.0));
+    eel_vm_set_var(vm, "solarize", dmeta(flg, @"solarize", 0.0));
 
     double time_v = sh.presetTime;
     double fps_v = dt > 1e-5 ? 1.0 / dt : 60.0;
@@ -1229,9 +1397,11 @@ static void pack_eel_uniforms(MVGEngine* e, MVGShaderPair* sh, double dt) {
     NSDictionary* dm0 = sh.meta[@"default_motion"] ?: @{};
     (void)dm0;
     // Only seed border/mv keys that have preset scalar equivalents or standard defaults; keep persistent values otherwise
-    eel_vm_set_var(vm, "blur1_min", 0.0); eel_vm_set_var(vm, "blur1_max", 1.0);
-    eel_vm_set_var(vm, "blur2_min", 0.0); eel_vm_set_var(vm, "blur2_max", 1.0);
-    eel_vm_set_var(vm, "blur3_min", 0.0); eel_vm_set_var(vm, "blur3_max", 1.0);
+    NSDictionary* scb = sh.meta[@"scalars"] ?: @{};
+    eel_vm_set_var(vm, "blur1_min", dmeta(scb, @"b1n", 0.0)); eel_vm_set_var(vm, "blur1_max", dmeta(scb, @"b1x", 1.0));
+    eel_vm_set_var(vm, "blur2_min", dmeta(scb, @"b2n", 0.0)); eel_vm_set_var(vm, "blur2_max", dmeta(scb, @"b2x", 1.0));
+    eel_vm_set_var(vm, "blur3_min", dmeta(scb, @"b3n", 0.0)); eel_vm_set_var(vm, "blur3_max", dmeta(scb, @"b3x", 1.0));
+    eel_vm_set_var(vm, "blur1_edge_darken", dmeta(scb, @"b1ed", 0.25));
 
     if (sh.pfProg) eel_program_run(vm, sh.pfProg);
 
@@ -1253,35 +1423,32 @@ static void pack_eel_uniforms(MVGEngine* e, MVGShaderPair* sh, double dt) {
     const char* motionNames[10] = {"zoom", "zoomexp", "rot", "warp", "cx", "cy", "dx", "dy", "sx", "sy"};
     for (int i = 0; i < 10; i++) set_u_p(sh, 60 + i, (float)eel_vm_get_var(vm, motionNames[i]));
 
+    double gamma_cl = fmax(0.0, fmin(8.0, eel_vm_get_var(vm, "gamma")));
+    double ez_cl = fmax(0.001, fmin(1000.0, eel_vm_get_var(vm, "echo_zoom")));
+    eel_vm_set_var(vm, "gamma", gamma_cl);
+    eel_vm_set_var(vm, "echo_zoom", ez_cl);
     set_u_p(sh, 72, (float)eel_vm_get_var(vm, "decay"));
-    set_u_p(sh, 73, (float)eel_vm_get_var(vm, "gamma"));
-    NSArray* echo = sh.meta[@"echo"];
-    if (echo && echo.count >= 3) {
-        set_u_p(sh, 74, [echo[0] floatValue]);
-        set_u_p(sh, 75, [echo[1] floatValue]);
-        int orient = [echo[2] intValue];
-        set_u_p(sh, 76, (orient % 2) ? -1.0f : 1.0f);
-        set_u_p(sh, 77, (orient >= 2) ? -1.0f : 1.0f);
-    } else {
-        set_u_p(sh, 74, 1.0f); set_u_p(sh, 75, 0.0f); set_u_p(sh, 76, 1.0f); set_u_p(sh, 77, 1.0f);
-    }
-    NSDictionary* fl = sh.meta[@"flags"] ?: @{};
-    set_u_p(sh, 78, [fl[@"brighten"] floatValue]);
-    set_u_p(sh, 79, [fl[@"darken"] floatValue]);
-    set_u_p(sh, 80, [fl[@"solarize"] floatValue]);
-    set_u_p(sh, 81, [fl[@"invert"] floatValue]);
-    set_u_p(sh, 82, [fl[@"darken_center"] floatValue]);
-    set_u_p(sh, 83, [fl[@"wrap"] floatValue] > 0.5f ? 1.0f : 0.0f);
+    set_u_p(sh, 73, (float)gamma_cl);
+    set_u_p(sh, 74, (float)ez_cl);
+    set_u_p(sh, 75, (float)eel_vm_get_var(vm, "echo_alpha"));
+    int orient = ((int)lrint(eel_vm_get_var(vm, "echo_orient")) % 4 + 4) % 4;
+    set_u_p(sh, 76, (orient % 2) ? -1.0f : 1.0f);
+    set_u_p(sh, 77, (orient >= 2) ? -1.0f : 1.0f);
+    set_u_p(sh, 78, (float)eel_vm_get_var(vm, "brighten"));
+    set_u_p(sh, 79, (float)eel_vm_get_var(vm, "darken"));
+    set_u_p(sh, 80, (float)eel_vm_get_var(vm, "solarize"));
+    set_u_p(sh, 81, (float)eel_vm_get_var(vm, "invert"));
+    set_u_p(sh, 82, (float)eel_vm_get_var(vm, "darken_center"));
+    set_u_p(sh, 83, (float)eel_vm_get_var(vm, "wrap"));
     set_u_p(sh, 84, (float)([sh.meta[@"warp_speed"] doubleValue] ?: 1.0));
     set_u_p(sh, 85, (float)([sh.meta[@"warp_scale"] doubleValue] ?: 1.0));
     set_u_p(sh, 86, 0.0f);
     set_u_p(sh, 87, (float)([sh.meta[@"scalars"][@"fshader"] doubleValue] ?: 0.0));
     // Blur bounds from VM (defaults 0..1)
     const char* bkeys[6] = {"blur1_min", "blur1_max", "blur2_min", "blur2_max", "blur3_min", "blur3_max"};
-    float bdefs[6] = {0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f};
     for (int bi = 0; bi < 6; bi++) {
         double bv = eel_vm_get_var(vm, bkeys[bi]);
-        set_u_p(sh, 164 + bi, bv != 0.0 ? (float)bv : bdefs[bi]);
+        set_u_p(sh, 164 + bi, (float)bv);
     }
 
     // Live per-frame EEL wave, border, and motion-vector slots (176..197 per READ_SLOT_NAMES)
