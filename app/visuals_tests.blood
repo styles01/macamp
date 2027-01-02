@@ -47,7 +47,7 @@ test "visual sensitivity and disabled bars are deterministic" {
     assert clamped.bar_count == 20u64
 }
 
-test "scope mode uses triggered PCM while wave mode is procedural" {
+test "scope and wave modes use real PCM wave and visual_tick never synthesizes a fake wave" {
     let scope = visual_new()
     visual_set_mode(mut scope, VisualMode.Scope)
     let tone = vis_tone(2048u64, 1000.0, 0.5)
@@ -55,16 +55,24 @@ test "scope mode uses triggered PCM while wave mode is procedural" {
     let expected = scope_waveform(tone, 0u64)
     for i in 0..VISUAL_SCOPE_POINTS { assert scoped.wave[i] == expected[i] }
 
+    // Wave mode also uses real PCM from visual_push (silence stays silent, no fake sine).
     let wave = visual_new()
     visual_set_mode(mut wave, VisualMode.Wave)
     wave.settings.wave_mode = 2u64
     let silent = vis_silence(2048u64)
-    let animated = visual_push(mut wave, silent, RATE, 0u64, TICK_MS)
-    let nonzero = false
-    for x in animated.wave { if x != 0.0 { nonzero = true } }
-    assert nonzero
+    let from_silence = visual_push(mut wave, silent, RATE, 0u64, TICK_MS)
+    for x in from_silence.wave { assert x == 0.0 }
+    let pcm_wave = visual_push(mut wave, tone, RATE, 0u64, TICK_MS)
+    for i in 0..VISUAL_SCOPE_POINTS { assert pcm_wave.wave[i] == expected[i] }
+
+    // Explicit live PCM set via set_wave survives visual_tick unchanged.
+    let live: [f64; 78] = [0.75; 78]
+    wave.set_wave(live)
     let next = visual_tick(mut wave, TICK_MS)
-    assert next.time_s > animated.time_s
+    assert next.time_s > pcm_wave.time_s
+    for x in next.wave { assert x == 0.75 }
+    let next2 = visual_tick(mut wave, TICK_MS)
+    for x in next2.wave { assert x == 0.75 }
 }
 
 test "plasma is audio reactive, bounded, and reset clears state" {
@@ -140,4 +148,50 @@ test "parsed preset configures a visual without executing code" {
     assert (frame.color.r - 0.2).abs() < 0.000_001
     assert (frame.color.g - 0.4).abs() < 0.000_001
     assert (frame.color.b - 0.6).abs() < 0.000_001
+}
+
+test "feed_levels drives Visual internal spectrum and makes plasma brighter and non-uniform than silence" {
+    let loud = visual_new()
+    let quiet = visual_new()
+    visual_set_mode(mut loud, VisualMode.Plasma)
+    visual_set_mode(mut quiet, VisualMode.Plasma)
+    loud.settings.decay = 0.98
+    quiet.settings.decay = 0.98
+    let hot: [f64; 20] = [15.0; 20]
+    let zero: [f64; 20] = [0.0; 20]
+    loud.feed_levels(hot)
+    quiet.feed_levels(zero)
+    let fl = visual_tick(mut loud, TICK_MS)
+    let fq = visual_tick(mut quiet, TICK_MS)
+    assert fl.levels[3] > 10.0 && fq.levels[3] == 0.0
+    assert fl.bass > 0.2 && fq.bass == 0.0
+    let min_p = 1.0
+    let max_p = 0.0
+    let loud_sum = 0.0
+    let quiet_sum = 0.0
+    for i in 0..VISUAL_PLASMA_CELLS {
+        min_p = std.f64.min(min_p, fl.plasma[i])
+        max_p = std.f64.max(max_p, fl.plasma[i])
+        loud_sum += fl.plasma[i]
+        quiet_sum += fq.plasma[i]
+    }
+    assert max_p - min_p > 0.05
+    assert loud_sum > quiet_sum + 5.0
+    // With no fresh levels, visual_tick releases smoothed band energies toward silence.
+    let after = visual_tick(mut loud, TICK_MS)
+    assert after.bass < fl.bass
+}
+
+test "milk preset without explicit mode preserves current mode while explicit mode overrides" {
+    let v = visual_new()
+    visual_set_mode(mut v, VisualMode.Plasma)
+    let no_mode = parse_milk("name=Keep Mode\ndecay=0.5\nwave_r=0.9\n")
+    assert !no_mode.has_mode
+    visual_apply_preset(mut v, no_mode)
+    assert v.settings.mode is .Plasma
+    assert (v.settings.decay - 0.5).abs() < 0.000_001
+    let explicit = parse_milk("[Preset]\nmode=wave\nwave_mode=1\n")
+    assert explicit.has_mode
+    visual_apply_preset(mut v, explicit)
+    assert v.settings.mode is .Wave
 }

@@ -132,3 +132,152 @@ test "playlist scroll offset handles empty and short playlists" {
     assert p.first_visible() == 0u64
     assert p.visible_end() == 2u64
 }
+
+priv fn assert_pl_invariants(p: Playlist) {
+    assert p.labels.len() == p.tracks.len()
+    assert p.durations.len() == p.tracks.len()
+    assert p.selected.len() == p.tracks.len()
+    for l in p.labels {
+        assert !l.is_empty()
+        assert !l.contains("\n") && !l.contains("\r")
+    }
+}
+
+priv fn orig_pos(paths: [str], path: str) -> u64 {
+    for i in 0..paths.len() { if paths[i] == path { return i } }
+    paths.len()
+}
+
+priv fn assert_attached(list: Playlist, orig: [str]) {
+    assert_pl_invariants(list)
+    for k in 0..list.tracks.len() {
+        let oi = orig_pos(orig, list.tracks[k])
+        assert oi < orig.len()
+        assert list.labels[k] == "Label ${oi}"
+        assert list.duration_at(k) == 1000u64 + oi * 11u64
+        assert list.is_selected(k) == (oi % 2u64 == 0u64)
+    }
+}
+
+test "playlist labels stay parallel clean and attached across sort reverse randomize remove" {
+    let p = Playlist.new()
+    let orig: [str; 5] = ["d.mp3", "b.mp3", "e.mp3", "a.mp3", "c.mp3"]
+    p.add_many(["d.mp3", "b.mp3", "e.mp3", "a.mp3", "c.mp3"])
+    assert_pl_invariants(p)
+    assert p.labels[0] == "d" && p.labels[1] == "b"
+    assert clean_track_label("/Music/Album/Afterglow Drive.wav") == "Afterglow Drive"
+    for i in 0..5u64 {
+        p.labels[i] = "Label ${i}"
+        p.set_duration(i, 1000u64 + i * 11u64)
+        p.selected[i] = i % 2u64 == 0u64
+    }
+    p.sort_paths()
+    assert_attached(p, orig)
+    p.reverse()
+    assert_attached(p, orig)
+    p.randomize()
+    assert_attached(p, orig)
+    p.toggle_shuffle()
+    assert_attached(p, orig)
+    p.set_modes(true, true, false)
+    let _ = p.next() ?? ""
+    assert_attached(p, orig)
+    p.remove(1u64)
+    assert_pl_invariants(p)
+    assert p.labels.len() == 4u64
+    p.select_all()
+    p.invert_selection()
+    p.remove_selected()
+    assert_pl_invariants(p)
+    p.clear()
+    assert_pl_invariants(p)
+    p.add("folder/Last Song.flac")
+    assert_pl_invariants(p)
+    assert p.labels[0] == "Last Song"
+}
+
+test "add_many with shuffle rebuilds order once and keeps labels parallel" {
+    let p = Playlist.new()
+    p.toggle_shuffle()
+    let paths: Vec<str> = Vec.new()
+    for i in 0..500u64 { paths.push("dir/track_${i}.mp3") }
+    p.add_many(paths)
+    assert_pl_invariants(p)
+    assert p.tracks.len() == 500u64 && p.order.len() == 500u64
+    let seen: Vec<bool> = Vec.filled(500u64, false)
+    for k in 0..p.order.len() {
+        let v = p.order[k]
+        assert v < 500u64 && !seen[v]
+        seen[v] = true
+    }
+}
+
+test "m3u file URLs percent decoding remote skipping backslashes and dotdot normalize" {
+    let txt = "file:///tmp/a%20b.mp3\nhttp://radio.example/live\nhttps://radio.example/live2\nftp://host/x.mp3\n# a comment\nsub\\song.mp3\n../up.mp3\nfile://localhost/tmp/c.mp3\n"
+    let got = parse_m3u(txt, "/base/dir")
+    assert got.len() == 4u64
+    assert got[0] == "/tmp/a b.mp3"
+    assert got[1] == "/base/dir/sub/song.mp3"
+    assert got[2] == "/base/up.mp3"
+    assert got[3] == "/tmp/c.mp3"
+    assert percent_decode("%C3%A9%20x%zz") == "é x%zz"
+    assert normalize_path("/a/./b/../c/") == "/a/c"
+    assert normalize_path("../../x/../y") == "../../y"
+}
+
+test "pls Title before File Length metadata and Length minus 1 streams skipped" {
+    let txt = "[playlist]\nNumberOfEntries=4\nTitle2=Second Title\nLength2=45\nFile2=b.mp3\nTitle1=First Title\nFile1=a.mp3\nLength1=12\nFile3=http://stream.example/live\nLength3=-1\nFile4=c.mp3\nLength4=-1\n"
+    let paths = parse_pls(txt.clone(), "/Music")
+    assert paths.len() == 2u64
+    assert paths[0] == "/Music/a.mp3" && paths[1] == "/Music/b.mp3"
+    let entries = parse_pls_entries(txt, "/Music")
+    assert entries.len() == 2u64
+    assert entries[0].label == "First Title" && entries[0].duration_ms == 12000u64 && entries[0].duration_known
+    assert entries[1].label == "Second Title" && entries[1].duration_ms == 45000u64 && entries[1].duration_known
+    // NumberOfEntries caps indices when present regardless of where the header line appears.
+    let capped = parse_pls("File1=/a.mp3\nFile3=/c.mp3\nNumberOfEntries=2\n", "")
+    assert capped.len() == 1u64 && capped[0] == "/a.mp3"
+}
+
+test "add_entries skips missing files and applies EXTINF labels durations without tag clobber" {
+    provide { std.sys.MemFs, sound.Mac } {
+        std.sys.Fs.make_dir_all("/music/sub")?
+        std.sys.write_text("/music/one.mp3", "dummy bytes")?
+        std.sys.write_text("/music/two.wav", "dummy bytes")?
+        let txt = "#EXTM3U\n#EXTINF:213,Artist - One\none.mp3\n#EXTINF:45,Two Label\nsub/../two.wav\n#EXTINF:99,Missing\nmissing.mp3\n#EXTINF:10,Net\nhttps://host/net.mp3\n"
+        let entries = parse_m3u_entries(txt, "/music")
+        assert entries.len() == 3u64
+        let p = Playlist.new()
+        let skipped = p.add_entries(entries, true)
+        assert skipped == 1u64
+        assert_pl_invariants(p)
+        assert p.tracks.len() == 2u64
+        assert p.tracks[0] == "/music/one.mp3" && p.tracks[1] == "/music/two.wav"
+        assert p.labels[0] == "Artist - One" && p.duration_at(0) == 213000u64
+        assert p.labels[1] == "Two Label" && p.duration_at(1) == 45000u64
+        p.enrich_labels()
+        assert p.labels[0] == "Artist - One" && p.labels[1] == "Two Label"
+    }
+}
+
+test "m3u_text_for_dir exports relative paths EXTINF labels and keeps m3u_text signature" {
+    let p = Playlist.new()
+    p.add_many(["/Music/album/a song.mp3", "/Music/other/b.mp3", "/Music/album/sub/c.mp3", "/Elsewhere/d.mp3"])
+    p.labels[0] = "Label A"
+    p.labels[1] = "Label B"
+    p.set_duration(0u64, 65000u64)
+    p.set_duration(1u64, 0u64)
+    p.set_duration(2u64, 123456u64)
+    let text = p.m3u_text_for_dir("/Music/album")
+    let lines = std.text.split(text, "\n")
+    assert lines[0] == "#EXTM3U"
+    assert lines[1] == "#EXTINF:65,Label A" && lines[2] == "a song.mp3"
+    assert lines[3] == "#EXTINF:-1,Label B" && lines[4] == "../other/b.mp3"
+    assert lines[5] == "#EXTINF:123,c" && lines[6] == "sub/c.mp3"
+    assert lines[7] == "#EXTINF:-1,d" && lines[8] == "../../Elsewhere/d.mp3"
+    let abs_text = p.m3u_text()
+    assert abs_text.contains("/Music/album/a song.mp3")
+    assert relative_path_for_dir("rel/dir", "/abs/file.mp3") == "/abs/file.mp3"
+    assert relative_path_for_dir("/a/b", "/a/c/d.mp3") == "../c/d.mp3"
+    assert relative_path_for_dir("/a/b/", "/a/b/s.mp3") == "s.mp3"
+}

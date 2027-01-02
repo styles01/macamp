@@ -51,7 +51,8 @@ pub fn sa_osc_v(sample: f64) -> u64 {
 
 pub fn wav_bitrate_bps(rate: u64, channels: u64, bits: u64, compressed_bps: u64) -> u64 {
     if compressed_bps > 0u64 { return compressed_bps }
-    rate * std.num.max(channels, 1u64) * std.num.max(bits, 16u64)
+    if bits > 0u64 { return rate * channels * bits }
+    0u64
 }
 
 pub fn sa_reset(mut s: State) {
@@ -189,15 +190,23 @@ pub fn paint_classic_osc(mut c: ui.canvas.Ctx, s: State) {
     }
 }
 
-/// Animated Milk/wave preview polyline in 76x16 canvas (< 256 strokes).
+/// Live PCM wave polyline in 76x16 canvas using VisualSettings.wave_color (< 75 strokes).
 pub fn paint_milk_wave(mut c: ui.canvas.Ctx, s: State) {
-    let col = ui.Color.srgb(0u8, 238u8, 40u8, 1.0)
+    let wc = s.visual.settings.wave_color
+    let r = std.num.clamp((wc.r * 255.0).round(), 0.0, 255.0).to_u64().to_u8()
+    let g = std.num.clamp((wc.g * 255.0).round(), 0.0, 255.0).to_u64().to_u8()
+    let b = std.num.clamp((wc.b * 255.0).round(), 0.0, 255.0).to_u64().to_u8()
+    let col = ui.Color.srgb(r, g, b, std.num.clamp(wc.a, 0.0, 1.0).to_f32())
     let st = ui.canvas.StrokeStyle.plain(col)
+    let sa_has = false
     for i in 0..75u64 {
-        let a = std.f64.clamp(s.visual_frame.wave[i], -1.0, 1.0)
-        let b = std.f64.clamp(s.visual_frame.wave[i + 1u64], -1.0, 1.0)
-        let y0 = (7.5 - a * 7.0).to_f32()
-        let y1 = (7.5 - b * 7.0).to_f32()
+        if std.f64.abs(s.sa_wave[i]) > 0.0001 { sa_has = true }
+    }
+    for i in 0..74u64 {
+        let a0 = if sa_has { s.sa_wave[i] } else { s.visual_frame.wave[std.num.min(77u64, i * 78u64 / 75u64)] }
+        let a1 = if sa_has { s.sa_wave[i + 1u64] } else { s.visual_frame.wave[std.num.min(77u64, (i + 1u64) * 78u64 / 75u64)] }
+        let y0 = (7.5 - std.f64.clamp(a0, -1.0, 1.0) * 7.0).to_f32()
+        let y1 = (7.5 - std.f64.clamp(a1, -1.0, 1.0) * 7.0).to_f32()
         c.line(ui.canvas.Pt.new(i.to_f32(), y0), ui.canvas.Pt.new((i + 1u64).to_f32(), y1), st)
     }
 }
@@ -227,6 +236,14 @@ pub fn sa_set_vis_config(mut s: State, mode: u64, style: u64) {
         s.sa_off = false
     } else if mode == 2u64 {
         s.sa_off = true
+    } else if mode == 3u64 {
+        s.visual.settings.mode = .Wave
+        s.scope_on = false
+        s.sa_off = false
+    } else if mode == 4u64 {
+        s.visual.settings.mode = .Plasma
+        s.scope_on = false
+        s.sa_off = false
     } else {
         s.visual.settings.mode = .Bars
         s.scope_on = false

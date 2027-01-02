@@ -3,21 +3,32 @@ namespace macamp
 /// Fully visible 13 pt track rows in the native 58 pt list viewport.
 pub const PLAYLIST_VISIBLE_ROWS: u64 = 4u64
 
+/// One parsed playlist row before it is added to a Playlist.
+pub struct PlaylistEntry {
+    pub path: str = ""
+    pub label: str = ""
+    pub duration_ms: u64 = 0
+    pub duration_known: bool = false
+}
+
 /// Playlist state: ordered track paths, selection, shuffle and repeat.
+/// `tracks`, `durations`, `labels`, `selected` and `label_checked` always share length.
 pub struct Playlist {
-    tracks: Vec<str> = Vec.new()
+    pub tracks: Vec<str> = Vec.new()
     pub durations: Vec<u64> = Vec.new()
-    selected: Vec<bool> = Vec.new()
-    ix: u64 = 0
+    pub labels: Vec<str> = Vec.new()
+    pub selected: Vec<bool> = Vec.new()
+    pub ix: u64 = 0
     /// First fully visible row; kept separate from Blood's implicit Scroll offset.
     pub scroll_offset: i64 = 0
-    shuffle: bool = false
-    repeat: bool = false
-    repeat_one: bool = false
+    pub shuffle: bool = false
+    pub repeat: bool = false
+    pub repeat_one: bool = false
     seed: u64 = 1
     order: Vec<u64> = Vec.new()
     pos: u64 = 0
     pub remap_to_new: Vec<u64> = Vec.new()
+    label_checked: Vec<bool> = Vec.new()
 }
 
 priv fn strip_bom(move s: str) -> str {
@@ -35,62 +46,307 @@ priv fn is_digits(s: str) -> bool {
     true
 }
 
-/// Resolve an entry against the playlist's directory; keep absolute/URL/drive paths.
+priv fn parse_i64_opt(v: str) -> std.Option<i64> {
+    try { .Some(std.num.parse_i64(v)?) } catch { e => .None }
+}
+
+/// Replace line breaks so playlist labels can never inject M3U/row lines.
+pub fn sanitize_label(s: str) -> str {
+    s.trim().replace("\r", " ").replace("\n", " ")
+}
+
+/// Clean filename label: basename without its last extension, newlines stripped.
+pub fn clean_track_label(path: str) -> str {
+    let norm = path.replace("\\", "/")
+    let name: str = match std.path.file_name_view(norm) {
+        .Some(n) => "${n}",
+        .None => norm,
+    }
+    let dot: i64 = -1i64
+    for i in 0..name.len() {
+        if std.text.byte(name, i) == 46u8 { dot = i.to_i64() }
+    }
+    let stem = if dot > 0i64 { "${name[0..dot.to_u64()]}" } else { name }
+    macamp.sanitize_label(stem)
+}
+
+/// True for http/https/ftp and other non-local network protocols.
+pub fn is_remote_url(path: str) -> bool {
+    let p = std.text.lower(path.trim())
+    p.contains("://") && !p.starts_with("file://")
+}
+
+priv fn hex_nibble(b: u8) -> u64 {
+    if b >= 48u8 && b <= 57u8 { (b - 48u8).to_u64() }
+    else if b >= 65u8 && b <= 70u8 { (b - 55u8).to_u64() }
+    else if b >= 97u8 && b <= 102u8 { (b - 87u8).to_u64() }
+    else { 255u64 }
+}
+
+/// Decode %XX escapes used by file:// URLs; invalid sequences pass through unchanged.
+pub fn percent_decode(s: str) -> str {
+    let out: Vec<u8> = Vec.with_capacity(s.len())
+    let i: u64 = 0u64
+    while i < s.len() {
+        if std.text.byte(s, i) == 37u8 && i + 2u64 < s.len() {
+            let h1 = hex_nibble(std.text.byte(s, i + 1u64))
+            let h2 = hex_nibble(std.text.byte(s, i + 2u64))
+            if h1 < 16u64 && h2 < 16u64 {
+                out.push(((h1 << 4u64) | h2).to_u8())
+                i += 3u64
+            } else {
+                out.push(std.text.byte(s, i))
+                i += 1u64
+            }
+        } else {
+            out.push(std.text.byte(s, i))
+            i += 1u64
+        }
+    }
+    let decoded: std.Option<str> = try { .Some(std.text.from_utf8(out)?) } catch { e => .None }
+    match move decoded { .Some(d) => d, .None => s.clone() }
+}
+
+/// Convert `file://` URLs to local paths and normalize backslashes for local paths.
+priv fn local_line_path(raw: str) -> str {
+    let p = raw.trim()
+    let lower = std.text.lower(p)
+    if lower.starts_with("file://") {
+        let rest = "${p[7u64..]}"
+        let path_part = if std.text.lower(rest).starts_with("localhost/") { "${rest[9u64..]}" } else { rest }
+        macamp.percent_decode(path_part)
+    } else {
+        p.replace("\\", "/")
+    }
+}
+
+/// Collapse `.` and `..` segments and repeated `/` separators without touching the filesystem.
+pub fn normalize_path(p: str) -> str {
+    let src = p.replace("\\", "/")
+    let abs = src.starts_with("/")
+    let parts: Vec<str> = Vec.new()
+    for seg in std.text.split(src, "/") {
+        if seg.is_empty() || seg == "." {
+            // Skip empty and current-directory segments.
+        } else if seg == ".." {
+            let n = parts.len()
+            let can_pop = n > 0u64 && parts[n - 1u64] != ".."
+            if can_pop {
+                let _ = parts.try_remove(n - 1u64)
+            } else if !abs {
+                parts.push("..")
+            }
+        } else {
+            parts.push("${seg}")
+        }
+    }
+    let joined = std.text.join(parts, "/")
+    if abs {
+        if joined.is_empty() { "/" } else { "/${joined}" }
+    } else {
+        joined
+    }
+}
+
+/// Resolve an entry against the playlist's directory; keep absolute/drive paths and normalize.
 pub fn resolve(base: str, path: str) -> str {
-    let p = path.trim()
-    if p.is_empty() || base.is_empty() || std.path.is_abs(p) || p.contains("://")
-        || (p.len() >= 2u64 && std.text.byte(p, 1u64) == ':') { p }
-    else { std.path.join(base, p) }
+    let p = path.trim().replace("\\", "/")
+    if p.is_empty() { return "" }
+    let is_drive = p.len() >= 2u64 && std.text.byte(p, 1u64) == 58u8
+    if std.path.is_abs(p) || is_drive { macamp.normalize_path(p) }
+    else if base.is_empty() { macamp.normalize_path(p) }
+    else { macamp.normalize_path(std.path.join(base, p)) }
 }
 
 pub fn base_of(path: str) -> str {
     match std.path.parent_view(path) { .Some(d) => "${d}", .None => "" }
 }
 
+/// Legacy label helper: final filename including extension (kept for baseline callers).
 pub fn file_label(path: str) -> str {
     match std.path.file_name_view(path) { .Some(name) => "${name}", .None => path.clone() }
 }
 
-/// Parse M3U (UTF-8, LF/CRLF): skip #EXTM3U/#EXTINF/comments, resolve relative paths.
-pub fn parse_m3u(move text: str, base: str) -> Vec<str> {
-    let out: Vec<str> = Vec.new()
-    for raw in std.text.lines(strip_bom(text)) {
+/// Relative local path entry from an M3U line; returns "" for comments/blank/network lines.
+priv fn m3u_local_entry(line: str, base: str) -> str {
+    let t = line.trim()
+    if t.is_empty() || t.starts_with("#") || macamp.is_remote_url(t) { "" }
+    else {
+        let local = macamp.local_line_path(t)
+        if local.is_empty() { "" } else { macamp.resolve(base, local) }
+    }
+}
+
+/// Parse M3U including #EXTINF titles and durations (seconds converted to ms safely).
+pub fn parse_m3u_entries(text: str, base: str) -> Vec<PlaylistEntry> {
+    let out: Vec<PlaylistEntry> = Vec.new()
+    let pending_label = ""
+    let pending_ms: u64 = 0u64
+    let pending_known = false
+    let have_extinf = false
+    for raw in std.text.lines(strip_bom(text.clone())) {
         let line = raw.trim()
-        if line.is_empty() || line.starts_with("#") { continue }
-        out.push(resolve(base, line))
+        let lower = std.text.lower(line)
+        if lower.starts_with("#extinf:") {
+            let body = "${line[8u64..]}"
+            let comma = match std.text.find_sub_in(body, 0u64, body.len(), ",") {
+                .Some(i) => i,
+                .None => body.len(),
+            }
+            let sec_part = body[0u64..comma].trim()
+            let title = if comma < body.len() { "${body[comma + 1u64..].trim()}" } else { "" }
+            let secs = macamp.parse_i64_opt(sec_part)
+            pending_label = macamp.sanitize_label(title)
+            pending_ms = 0u64
+            pending_known = false
+            if secs is .Some(v) {
+                if v >= 0i64 && v <= 9_000_000_000_000i64 {
+                    pending_ms = v.to_u64() * 1000u64
+                    pending_known = true
+                }
+            }
+            have_extinf = true
+            continue
+        }
+        if line.starts_with("#") { continue }
+        if line.is_empty() { continue }
+        let resolved = macamp.m3u_local_entry(line, base)
+        if !resolved.is_empty() {
+            let used_label = if have_extinf { pending_label } else { "" }
+            let used_ms = if have_extinf { pending_ms } else { 0u64 }
+            let used_known = if have_extinf { pending_known } else { false }
+            out.push(PlaylistEntry {
+                path: resolved,
+                label: used_label,
+                duration_ms: used_ms,
+                duration_known: used_known,
+            })
+        }
+        pending_label = ""
+        pending_ms = 0u64
+        pending_known = false
+        have_extinf = false
     }
     out
 }
 
-/// Parse PLS ([playlist], FileN=path) in numeric FileN order, resolve relative paths.
-pub fn parse_pls(move text: str, base: str) -> Vec<str> {
-    let entries: Vec<(u64, str)> = Vec.new()
+pub fn parse_m3u(move text: str, base: str) -> Vec<str> {
+    let entries = macamp.parse_m3u_entries(text, base)
+    let out: Vec<str> = Vec.new()
+    for e in entries { out.push(e.path.clone()) }
+    out
+}
+
+priv struct PlsAcc {
+    n: u64 = 0
+    path: str = ""
+    title: str = ""
+    len_ms: u64 = 0
+    len_known: bool = false
+    bad_length: bool = false
+    has_file: bool = false
+}
+
+priv fn pls_flush(acc: PlsAcc, mut out: Vec<PlaylistEntry>, base: str) {
+    if !acc.has_file || acc.path.is_empty() { return }
+    if acc.bad_length { return }
+    if macamp.is_remote_url(acc.path) { return }
+    let resolved = macamp.resolve(base, macamp.local_line_path(acc.path))
+    if resolved.is_empty() { return }
+    out.push(PlaylistEntry {
+        path: resolved,
+        label: macamp.sanitize_label(acc.title),
+        duration_ms: acc.len_ms,
+        duration_known: acc.len_known,
+    })
+}
+
+/// Parse PLS keyed by numeric N (not line order), with TitleN/LengthN metadata and stream skipping.
+pub fn parse_pls_entries(text: str, base: str) -> Vec<PlaylistEntry> {
+    let triples: Vec<(u64, u64, str)> = Vec.new()
     let anon: u64 = 0u64
-    for raw in std.text.lines(strip_bom(text)) {
+    let declared_count: u64 = 0u64
+    for raw in std.text.lines(strip_bom(text.clone())) {
         let line = raw.trim()
         if line.is_empty() || line.starts_with("[") { continue }
         let eq = match std.text.find_sub_in(line, 0u64, line.len(), "=") {
             .Some(i) => i, .None => continue,
         }
-        let key = std.text.lower(line[0..eq].trim())
-        let val = line[eq + 1u64..].trim()
-        if key.starts_with("file") {
-            let num = key[4u64..].trim()
-            if num.is_empty() {
+        let key = std.text.lower(line[0u64..eq].trim())
+        let val = "${line[eq + 1u64..].trim()}"
+        if key == "numberofentries" {
+            declared_count = std.num.parse_u64(val) ?? 0u64
+            continue
+        }
+        if key.starts_with("file") || key.starts_with("title") || key.starts_with("length") {
+            let kind: u64 = if key.starts_with("file") { 0u64 } else if key.starts_with("title") { 1u64 } else { 2u64 }
+            let prefix = if kind == 0u64 { 4u64 } else if kind == 1u64 { 5u64 } else { 6u64 }
+            let num = key[prefix..].trim()
+            let n_num: u64 = 0u64
+            if num.is_empty() && kind == 0u64 {
                 anon += 1u64
-                entries.push((anon, val))
+                n_num = anon
             } else if is_digits(num) {
-                let n = std.text.parse_u64(num) ?? 0u64
-                if n > 0u64 { entries.push((n, val)) }
+                let n = std.num.parse_u64(num) ?? 0u64
+                if n > 0u64 { n_num = n }
+            }
+            if n_num > 0u64 { triples.push((n_num, kind, val)) }
+        }
+    }
+    let bounded: Vec<(u64, u64, str)> = Vec.new()
+    for t in triples {
+        if declared_count == 0u64 || t.0 <= declared_count {
+            bounded.push((t.0, t.1, t.2.clone()))
+        }
+    }
+    bounded.sort()
+    let out: Vec<PlaylistEntry> = Vec.new()
+    let acc = PlsAcc {}
+    for t in bounded {
+        let n = t.0
+        let kind = t.1
+        let val: str = "${t.2}"
+        if n != acc.n {
+            macamp.pls_flush(acc, mut out, base)
+            acc.n = n
+            acc.path = ""
+            acc.title = ""
+            acc.len_ms = 0u64
+            acc.len_known = false
+            acc.bad_length = false
+            acc.has_file = false
+        }
+        if kind == 0u64 {
+            if !acc.has_file {
+                acc.path = val
+                acc.has_file = true
+            }
+        } else if kind == 1u64 {
+            acc.title = val
+        } else {
+            let secs = macamp.parse_i64_opt(val)
+            if secs is .Some(v) {
+                if v < 0i64 {
+                    // PLS LengthN=-1 marks an infinite/stream entry: skip it on import/export list.
+                    acc.bad_length = true
+                    acc.len_ms = 0u64
+                    acc.len_known = false
+                } else if v <= 9_000_000_000_000i64 {
+                    acc.len_ms = v.to_u64() * 1000u64
+                    acc.len_known = true
+                }
             }
         }
     }
-    entries.sort()
+    macamp.pls_flush(acc, mut out, base)
+    out
+}
+
+/// Parse PLS ([playlist], FileN=path) in numeric FileN order, resolve relative paths.
+pub fn parse_pls(move text: str, base: str) -> Vec<str> {
+    let entries = macamp.parse_pls_entries(text, base)
     let out: Vec<str> = Vec.new()
-    for e in entries {
-        let path: str = "${e.1}"
-        if !path.is_empty() { out.push(resolve(base, path)) }
-    }
+    for e in entries { out.push(e.path.clone()) }
     out
 }
 
@@ -101,137 +357,260 @@ priv fn is_pls(text: str) -> bool {
     false
 }
 
-pub fn parse_playlist(move text: str, base: str) -> Vec<str> {
-    let src = strip_bom(text)
-    if macamp.is_pls(src) { parse_pls(src, base) }
-    else { parse_m3u(src, base) }
+pub fn parse_playlist_entries(text: str, base: str) -> Vec<PlaylistEntry> {
+    let src = strip_bom(text.clone())
+    if macamp.is_pls(src) { macamp.parse_pls_entries(src, base) }
+    else { macamp.parse_m3u_entries(src, base) }
 }
 
+pub fn parse_playlist(move text: str, base: str) -> Vec<str> {
+    let entries = macamp.parse_playlist_entries(text, base)
+    let out: Vec<str> = Vec.new()
+    for e in entries { out.push(e.path.clone()) }
+    out
+}
+
+pub fn plain_entries(paths: Vec<str>) -> Vec<PlaylistEntry> {
+    let out: Vec<PlaylistEntry> = Vec.new()
+    for path in paths {
+        let t = path.trim()
+        if !t.is_empty() { out.push(PlaylistEntry { path: t, label: "", duration_ms: 0u64, duration_known: false }) }
+    }
+    out
+}
+
+/// Filter out empty, network, or (when skip_missing) nonexistent local files. Returns (kept, skipped).
+pub fn filter_local_entries(entries: Vec<PlaylistEntry>, skip_missing: bool) -> (Vec<PlaylistEntry>, u64) needs { std.sys.Fs } {
+    let kept: Vec<PlaylistEntry> = Vec.new()
+    let skipped: u64 = 0u64
+    for e in entries {
+        let p = e.path.trim()
+        let mut_skip = p.is_empty() || macamp.is_remote_url(p)
+        if skip_missing && !mut_skip {
+            let exists = try { std.sys.Fs.exists(p)? } catch { err => false }
+            if !exists { mut_skip = true }
+        }
+        if mut_skip {
+            skipped += 1u64
+        } else {
+            kept.push(PlaylistEntry {
+                path: p,
+                label: macamp.sanitize_label(e.label),
+                duration_ms: e.duration_ms,
+                duration_known: e.duration_known,
+            })
+        }
+    }
+    (kept, skipped)
+}
+
+priv fn probe_duration_ms(path: str) -> u64 needs { sound.Mac } {
+    let probe: std.Option<sound.File> = try { .Some(sound.File.open(path)?) } catch { e => .None }
+    match move probe {
+        .Some(f) => {
+            let frames = sound.File.length(f)
+            sound.File.close(move f)
+            frames * 1000u64 / 44100u64
+        }
+        .None => 0u64,
+    }
+}
+
+priv fn tag_or_clean_label(path: str) -> str needs { std.sys.Fs } {
+    let tag = macamp.sanitize_label(sound.brief_tag_label(path))
+    if !tag.is_empty() { tag } else { macamp.clean_track_label(path) }
+}
+
+/// Compute the relative path from `dir` to `path`; falls back to `path` when roots differ.
+pub fn relative_path_for_dir(dir: str, path: str) -> str {
+    let d = macamp.normalize_path(dir.trim().replace("\\", "/"))
+    let p_norm = macamp.normalize_path(path.trim().replace("\\", "/"))
+    if d.is_empty() { return p_norm }
+    let d_abs = d.starts_with("/")
+    let p_abs = p_norm.starts_with("/")
+    let d_drive = d.len() >= 2u64 && std.text.byte(d, 1u64) == 58u8
+    let p_drive = p_norm.len() >= 2u64 && std.text.byte(p_norm, 1u64) == 58u8
+    if d_abs != p_abs || d_drive != p_drive { return p_norm }
+    if d_drive && p_drive && std.text.byte(d, 0u64) != std.text.byte(p_norm, 0u64) { return p_norm }
+    let d_body = if d_abs { "${d[1u64..]}" } else { d }
+    let p_body = if p_abs { "${p_norm[1u64..]}" } else { p_norm }
+    let dp: Vec<str> = []
+    let pp: Vec<str> = []
+    for s in std.text.split(d_body, "/") { if !s.is_empty() { dp.push("${s}") } }
+    for s in std.text.split(p_body, "/") { if !s.is_empty() { pp.push("${s}") } }
+    let common: u64 = 0u64
+    while common < dp.len() && common < pp.len() && dp[common] == pp[common] {
+        common += 1u64
+    }
+    let parts: Vec<str> = Vec.new()
+    for i in common..dp.len() { parts.push("..") }
+    for j in common..pp.len() { parts.push("${pp[j]}") }
+    if parts.is_empty() { "." } else { std.text.join(parts, "/") }
+}
+
+pub fn Playlist.m3u_text_for_dir(p: Playlist, dir: str) -> str {
+    let parts: Vec<str> = Vec.new()
+    parts.push("#EXTM3U")
+    for i in 0..p.tracks.len() {
+        let ms = p.duration_at(i)
+        let secs = if ms == 0u64 { -1i64 } else { (ms / 1000u64).to_i64() }
+        let lbl = if i < p.labels.len() && !p.labels[i].is_empty() { macamp.sanitize_label(p.labels[i]) }
+            else { macamp.clean_track_label(p.tracks[i]) }
+        parts.push("#EXTINF:${secs},${lbl}")
+        parts.push(macamp.relative_path_for_dir(dir, p.tracks[i]))
+    }
+    "${std.text.join(parts, "\n")}\n"
+}
+
+/// Serialize the current list as an M3U playlist (original/absolute paths).
+pub fn Playlist.m3u_text(p: Playlist) -> str {
+    p.m3u_text_for_dir("")
+}
+
+priv fn Playlist.push_row(mut p: Playlist, path: str, label: str, checked: bool, ms: u64) {
+    let clean_lbl = if label.is_empty() { macamp.clean_track_label(path) } else { macamp.sanitize_label(label) }
+    p.tracks.push(path.clone())
+    p.labels.push(clean_lbl)
+    p.durations.push(ms)
+    p.selected.push(false)
+    p.label_checked.push(checked)
+}
+
+priv fn Playlist.ensure_parallel(mut p: Playlist) {
+    let n = p.tracks.len()
+    while p.durations.len() < n { p.durations.push(0u64) }
+    while p.selected.len() < n { p.selected.push(false) }
+    while p.labels.len() < n {
+        let i = p.labels.len()
+        p.labels.push(macamp.clean_track_label(p.tracks[i]))
+    }
+    while p.label_checked.len() < n { p.label_checked.push(false) }
+}
+
+priv fn Playlist.finish_batch(mut p: Playlist) {
+    p.ensure_parallel()
+    if p.tracks.is_empty() {
+        p.ix = 0u64
+    } else if p.ix >= p.tracks.len() {
+        p.ix = p.tracks.len() - 1u64
+    }
+    p.rebuild()
+    p.clamp_scroll()
+}
+
+/// Rebuild shuffle order in O(N) Fisher-Yates without touching track arrays or selection.
 priv fn Playlist.rebuild(mut p: Playlist) {
     p.order.clear()
     p.pos = 0u64
     if p.shuffle && !p.tracks.is_empty() {
         let n = p.tracks.len()
-        loop (i: u64 = 0u64) {
-            if i >= n { break }
-            p.order.push(i)
-            continue(i + 1u64)
-        }
+        for i in 0..n { p.order.push(i) }
         let rng = std.rand.seeded(p.seed + n)
-        loop (i: u64 = n - 1u64) {
-            if i == 0u64 { break }
-            let j = rng.below(i + 1u64)
-            p.order.swap(i, j)
-            continue(i - 1u64)
+        if n > 1u64 {
+            loop (i: u64 = n - 1u64) {
+                if i == 0u64 { break }
+                let j = rng.below(i + 1u64)
+                p.order.swap(i, j)
+                continue(i - 1u64)
+            }
         }
         p.pos = p.order.index_of(p.ix) ?? 0u64
     }
 }
 
-
-pub fn Playlist.sort_paths(mut p: Playlist) {
-    let n = p.tracks.len()
-    let sorted: Vec<str> = []
-    for i in 0..n { sorted.push(p.tracks[i].clone()) }
-    sorted.sort()
-    let used: Vec<bool> = []
-    for i in 0..n { used.push(false) }
-    let remap: Vec<u64> = []
-    for i in 0..n { remap.push(i) }
-    let new_tracks: Vec<str> = []
-    let new_dur: Vec<u64> = []
-    let new_sel: Vec<bool> = []
-    for i in 0..n {
-        for j in 0..n {
-            if !used[j] && p.tracks[j] == sorted[i] {
-                used[j] = true
-                remap[j] = i
-                new_tracks.push(p.tracks[j].clone())
-                if j < p.durations.len() { new_dur.push(p.durations[j]) } else { new_dur.push(0u64) }
-                if j < p.selected.len() { new_sel.push(p.selected[j]) } else { new_sel.push(false) }
-                break
-            }
+/// Permute every parallel array together using new_to_old[new_i] = old_i, and remap cursor/remap.
+priv fn Playlist.apply_permutation(mut p: Playlist, new_to_old: Vec<u64>) {
+    let old_n = p.tracks.len()
+    let new_n = new_to_old.len()
+    let old_ix = p.ix
+    let new_tracks: Vec<str> = Vec.with_capacity(new_n)
+    let new_dur: Vec<u64> = Vec.with_capacity(new_n)
+    let new_labels: Vec<str> = Vec.with_capacity(new_n)
+    let new_sel: Vec<bool> = Vec.with_capacity(new_n)
+    let new_checked: Vec<bool> = Vec.with_capacity(new_n)
+    for i in 0..new_n {
+        let j = new_to_old[i]
+        if j < old_n {
+            new_tracks.push(p.tracks[j].clone())
+            new_dur.push(if j < p.durations.len() { p.durations[j] } else { 0u64 })
+            new_labels.push(if j < p.labels.len() { p.labels[j].clone() } else { macamp.clean_track_label(p.tracks[j]) })
+            new_sel.push(if j < p.selected.len() { p.selected[j] } else { false })
+            new_checked.push(if j < p.label_checked.len() { p.label_checked[j] } else { false })
         }
     }
-    let old_ix = p.ix
+    let present: Vec<bool> = Vec.filled(old_n, false)
+    for old in new_to_old { if old < old_n { present[old] = true } }
+    let remap: Vec<u64> = Vec.filled(old_n, 0u64)
+    for new_i in 0..new_n {
+        let old = new_to_old[new_i]
+        if old < old_n { remap[old] = new_i }
+    }
+    // Removed old indices map to the position of the next kept row (clamped later).
+    let next_pos: u64 = new_n
+    loop (oi: i64 = old_n.to_i64() - 1i64) {
+        if oi < 0i64 { break }
+        let u = oi.to_u64()
+        if present[u] { next_pos = remap[u] } else { remap[u] = next_pos }
+        continue(oi - 1i64)
+    }
     p.tracks = new_tracks
     p.durations = new_dur
+    p.labels = new_labels
     p.selected = new_sel
-    let new_cursor = if n > 0u64 { remap[std.num.min(old_ix, n - 1u64)] } else { 0u64 }
+    p.label_checked = new_checked
+    let new_cursor = if p.tracks.is_empty() {
+        0u64
+    } else {
+        let anchor = if old_n > 0u64 { remap[std.num.min(old_ix, old_n - 1u64)] } else { 0u64 }
+        std.num.min(anchor, p.tracks.len() - 1u64)
+    }
     p.remap_to_new = remap
     p.ix = new_cursor
     p.rebuild()
     p.reveal()
 }
 
+pub fn Playlist.sort_paths(mut p: Playlist) {
+    let n = p.tracks.len()
+    let pairs: Vec<(str, u64)> = Vec.with_capacity(n)
+    for i in 0..n { pairs.push((p.tracks[i].clone(), i)) }
+    pairs.sort()
+    let perm: Vec<u64> = Vec.with_capacity(n)
+    for pair in pairs { perm.push(pair.1) }
+    p.apply_permutation(perm)
+}
+
 pub fn Playlist.reverse(mut p: Playlist) {
     let n = p.tracks.len()
-    let new_tracks: Vec<str> = []
-    let new_dur: Vec<u64> = []
-    let new_sel: Vec<bool> = []
-    let remap: Vec<u64> = []
-    for i in 0..n { remap.push(i) }
-    loop (k: u64 = 0u64) {
-        if k >= n { break }
-        let j = n - 1u64 - k
-        remap[j] = k
-        new_tracks.push(p.tracks[j].clone())
-        if j < p.durations.len() { new_dur.push(p.durations[j]) } else { new_dur.push(0u64) }
-        if j < p.selected.len() { new_sel.push(p.selected[j]) } else { new_sel.push(false) }
-        continue(k + 1u64)
-    }
-    let old_ix = p.ix
-    p.tracks = new_tracks
-    p.durations = new_dur
-    p.selected = new_sel
-    let new_cursor = if n > 0u64 { remap[std.num.min(old_ix, n - 1u64)] } else { 0u64 }
-    p.remap_to_new = remap
-    p.ix = new_cursor
-    p.rebuild()
-    p.reveal()
+    let perm: Vec<u64> = Vec.with_capacity(n)
+    for k in 0..n { perm.push(n - 1u64 - k) }
+    p.apply_permutation(perm)
 }
 
 pub fn Playlist.randomize(mut p: Playlist) {
     let n = p.tracks.len()
     let rng = std.rand.seeded(p.seed + n)
     p.seed += 1u64
-    let idx: Vec<u64> = []
-    for i in 0..n { idx.push(i) }
+    let perm: Vec<u64> = []
+    for i in 0..n { perm.push(i) }
     if n > 1u64 {
         loop (i: u64 = n - 1u64) {
             if i == 0u64 { break }
             let j = rng.below(i + 1u64)
-            idx.swap(i, j)
+            perm.swap(i, j)
             continue(i - 1u64)
         }
     }
-    let new_tracks: Vec<str> = []
-    let new_dur: Vec<u64> = []
-    let new_sel: Vec<bool> = []
-    let remap: Vec<u64> = []
-    for i in 0..n { remap.push(i) }
-    for i in 0..n {
-        let j = idx[i]
-        remap[j] = i
-        new_tracks.push(p.tracks[j].clone())
-        if j < p.durations.len() { new_dur.push(p.durations[j]) } else { new_dur.push(0u64) }
-        if j < p.selected.len() { new_sel.push(p.selected[j]) } else { new_sel.push(false) }
-    }
-    let old_ix = p.ix
-    p.tracks = new_tracks
-    p.durations = new_dur
-    p.selected = new_sel
-    let new_cursor = if n > 0u64 { remap[std.num.min(old_ix, n - 1u64)] } else { 0u64 }
-    p.remap_to_new = remap
-    p.ix = new_cursor
-    p.rebuild()
-    p.reveal()
+    p.apply_permutation(perm)
 }
 
 pub fn Playlist.clear(mut p: Playlist) {
     p.tracks.clear()
     p.durations.clear()
+    p.labels.clear()
     p.selected.clear()
+    p.label_checked.clear()
+    p.remap_to_new.clear()
     p.ix = 0u64
     p.pos = 0u64
     p.scroll_offset = 0i64
@@ -287,22 +666,50 @@ pub fn Playlist.visible_end(p: Playlist) -> u64 {
     std.num.min(first + PLAYLIST_VISIBLE_ROWS, p.tracks.len())
 }
 
+/// Pure single add: filename label now, tag enrichment once Fs is available.
 pub fn Playlist.add(mut p: Playlist, move path: str) {
     let t = path.trim()
     if !t.is_empty() {
-        p.tracks.push(t)
-        p.durations.push(0u64)
-        p.selected.push(false)
-        p.rebuild()
-        p.clamp_scroll()
-        if !p.tracks.is_empty() {
-            p.ix = std.num.min(p.ix, p.tracks.len() - 1u64)
-        }
+        p.push_row(t, macamp.clean_track_label(t), false, 0u64)
+        p.finish_batch()
     }
 }
 
+/// Pure batch add: shuffles/rebuilds order ONCE for the whole batch, never O(N^2).
 pub fn Playlist.add_many(mut p: Playlist, move paths: Vec<str>) {
-    for path in paths { p.add("${path}") }
+    for path in move paths {
+        let t = path.trim()
+        if !t.is_empty() {
+            p.push_row(t, macamp.clean_track_label(t), false, 0u64)
+        }
+    }
+    p.finish_batch()
+}
+
+/// Metadata-aware import. Uses provided labels/durations, probes tags and unknown lengths once,
+/// and returns how many entries were skipped (missing local paths or network/invalid URLs).
+pub fn Playlist.add_entries(mut p: Playlist, entries: Vec<PlaylistEntry>, skip_missing: bool) -> u64 needs { std.sys.Fs, sound.Mac } {
+    let (valid, skipped) = macamp.filter_local_entries(entries, skip_missing)
+    for e in valid {
+        let meta_label = macamp.sanitize_label(e.label)
+        let lbl = if !meta_label.is_empty() { meta_label } else { macamp.tag_or_clean_label(e.path) }
+        let ms = if e.duration_known { e.duration_ms } else { macamp.probe_duration_ms(e.path) }
+        p.push_row(e.path, lbl, true, ms)
+    }
+    p.finish_batch()
+    skipped
+}
+
+/// Enrich filename-fallback labels with tag metadata at most once per imported track.
+pub fn Playlist.enrich_labels(mut p: Playlist) needs { std.sys.Fs } {
+    p.ensure_parallel()
+    for i in 0..p.tracks.len() {
+        if !p.label_checked[i] {
+            let tag = macamp.sanitize_label(sound.brief_tag_label(p.tracks[i]))
+            if !tag.is_empty() { p.labels[i] = tag }
+            p.label_checked[i] = true
+        }
+    }
 }
 
 pub fn Playlist.duration_at(p: Playlist, i: u64) -> u64 {
@@ -321,17 +728,22 @@ pub fn Playlist.total_ms(p: Playlist) -> u64 {
 
 pub fn Playlist.remove(mut p: Playlist, i: u64) {
     if i < p.tracks.len() {
-        let _ = p.tracks.try_remove(i)
-        if i < p.durations.len() { let _ = p.durations.try_remove(i) }
-        if i < p.selected.len() { let _ = p.selected.try_remove(i) }
-        if i < p.ix {
-            p.ix -= 1u64
-        }
-        p.ix = if p.tracks.is_empty() { 0u64 }
-               else { std.num.min(p.ix, p.tracks.len() - 1u64) }
-        p.rebuild()
+        let perm: Vec<u64> = Vec.new()
+        for j in 0..p.tracks.len() { if j != i { perm.push(j) } }
+        p.apply_permutation(perm)
         p.clamp_scroll()
     }
+}
+
+/// Move only the cursor (and shuffle position), preserving every multi-selection flag.
+pub fn Playlist.move_cursor(mut p: Playlist, i: u64) {
+    if p.tracks.is_empty() {
+        p.ix = 0u64
+        return
+    }
+    p.ix = std.num.min(i, p.tracks.len() - 1u64)
+    if p.shuffle { p.pos = p.order.index_of(p.ix) ?? 0u64 }
+    p.reveal()
 }
 
 pub fn Playlist.toggle_shuffle(mut p: Playlist) {
@@ -354,7 +766,7 @@ pub fn Playlist.set_scroll(mut p: Playlist, off: i64) {
 }
 
 pub fn Playlist.toggle_selected(mut p: Playlist, i: u64) {
-    if i < p.selected.len() { p.selected[i] = !p.selected[i]; p.ix = i }
+    if i < p.selected.len() { p.selected[i] = !p.selected[i]; p.move_cursor(i) }
 }
 
 pub fn Playlist.select_range(mut p: Playlist, to: u64) {
@@ -380,8 +792,7 @@ pub fn Playlist.cycle_repeat(mut p: Playlist) {
 
 pub fn Playlist.select(mut p: Playlist, i: u64) {
     if !p.tracks.is_empty() {
-        let j: u64 = 0u64
-        while j < p.selected.len() { p.selected[j] = false; j += 1u64 }
+        for j in 0..p.selected.len() { p.selected[j] = false }
         p.ix = std.num.min(i, p.tracks.len() - 1u64)
         if p.ix < p.selected.len() { p.selected[p.ix] = true }
         if p.shuffle { p.pos = p.order.index_of(p.ix) ?? 0u64 }
@@ -389,8 +800,11 @@ pub fn Playlist.select(mut p: Playlist, i: u64) {
 }
 
 pub fn Playlist.select_all(mut p: Playlist) {
-    let j: u64 = 0u64
-    while j < p.selected.len() { p.selected[j] = true; j += 1u64 }
+    for j in 0..p.selected.len() { p.selected[j] = true }
+}
+
+pub fn Playlist.select_none(mut p: Playlist) {
+    for j in 0..p.selected.len() { p.selected[j] = false }
 }
 
 pub fn Playlist.is_selected(p: Playlist, i: u64) -> bool {
@@ -413,9 +827,12 @@ pub fn Playlist.next(mut p: Playlist) -> std.Option<str> {
         if p.repeat {
             p.seed += 1u64
             p.rebuild()
-            p.ix = p.order[0u64]
-            p.pos = 0u64
-            return p.current()
+            if !p.order.is_empty() {
+                p.ix = p.order[0u64]
+                p.pos = 0u64
+                return p.current()
+            }
+            return .None
         }
         return .None
     }
@@ -433,7 +850,7 @@ pub fn Playlist.previous(mut p: Playlist) -> std.Option<str> {
             p.ix = p.order[p.pos]
             return p.current()
         }
-        if p.repeat {
+        if p.repeat && !p.order.is_empty() {
             p.pos = p.order.len() - 1u64
             p.ix = p.order[p.pos]
             return p.current()
@@ -457,53 +874,17 @@ pub fn Playlist.can_previous(p: Playlist) -> bool {
     p.ix > 0u64 || p.repeat
 }
 
-/// Serialize the current list as a portable M3U playlist.
-pub fn Playlist.m3u_text(p: Playlist) -> str {
-    let parts: Vec<str> = Vec.new()
-    parts.push("#EXTM3U")
-    for i in 0..p.tracks.len() {
-        let ms = p.duration_at(i)
-        let secs = if ms == 0u64 { -1i64 } else { (ms / 1000u64).to_i64() }
-        let lbl = macamp.file_label(p.tracks[i])
-        parts.push("#EXTINF:${secs},${lbl}")
-        parts.push(p.tracks[i].clone())
-    }
-    "${std.text.join(parts, "\n")}\n"
-}
-
 pub fn Playlist.invert_selection(mut p: Playlist) {
-    let j: u64 = 0u64
-    while j < p.selected.len() { p.selected[j] = !p.selected[j]; j += 1u64 }
+    for j in 0..p.selected.len() { p.selected[j] = !p.selected[j] }
 }
 
 pub fn Playlist.remove_selected(mut p: Playlist) {
     if p.selected.is_empty() { return }
-    let n = p.tracks.len()
-    let remap: Vec<u64> = []
-    for i in 0..n { remap.push(i) }
-    let kept: u64 = 0u64
-    for i in 0..n {
-        if p.selected[i] { remap[i] = kept }
-        else { remap[i] = kept; kept += 1u64 }
+    let perm: Vec<u64> = Vec.new()
+    for i in 0..p.tracks.len() {
+        if !p.is_selected(i) { perm.push(i) }
     }
-    let i: i64 = p.selected.len().to_i64() - 1i64
-    while i >= 0i64 {
-        let ix = i.to_u64()
-        if ix < p.selected.len() && p.selected[ix] {
-            let _ = p.tracks.try_remove(ix)
-            if ix < p.durations.len() { let _ = p.durations.try_remove(ix) }
-            let _ = p.selected.try_remove(ix)
-        }
-        i -= 1i64
-    }
-    let old_ix = std.num.min(p.ix, if n == 0u64 { 0u64 } else { n - 1u64 })
-    p.remap_to_new = remap
-    if p.tracks.is_empty() { p.ix = 0u64 }
-    else {
-        let mapped = p.map_old(old_ix)
-        p.ix = std.num.min(mapped, p.tracks.len() - 1u64)
-    }
-    p.rebuild()
+    p.apply_permutation(perm)
     p.clamp_scroll()
 }
 
@@ -545,4 +926,3 @@ pub fn id3_label(path: str, move fallback: str) -> str needs { std.sys.Fs } {
     if artist.len() > 0u64 { return "${artist}" }
     return fallback
 }
-

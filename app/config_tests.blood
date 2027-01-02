@@ -1,0 +1,222 @@
+namespace macamp
+
+priv fn cfg_on(mut s: State, move msg: Msg, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
+    let cmds = ui.Cmds.new<Msg>()
+    macamp.on(mut s, move msg, mut cmds, orders, told)
+}
+
+test "pure config round trip preserves volume scale EQ preamp preset modes and repeat invariant" {
+    let s = State {
+        volume: 0.37,
+        balance: 0.81,
+        eq_on: true,
+        eq_enabled: false,
+        eq_auto: true,
+        pl_on: true,
+        shuffle: true,
+        repeat: false,
+        repeat_one: true,
+        double_size: false,
+        resize_scale: 1.75,
+        sa_osc_style: 2u64,
+        preamp: -4.25,
+        preset: 9u64,
+    }
+    s.eq = [-12.0, -8.5, -3.25, 0.0, 1.5, 4.0, 5.5, 6.75, 10.0, 12.0]
+    s.visual.settings.mode = .Scope
+    s.scope_on = true
+
+    let text = macamp.config_to_text(s)
+    assert text.contains("preamp=-425")
+    assert text.contains("eq0=-1200") && text.contains("eq7=675")
+    assert text.contains("preset=9")
+
+    let back = State {}
+    macamp.config_apply_text(mut back, text)
+    assert (back.volume - 0.37).abs() < 0.00001
+    assert (back.balance - 0.81).abs() < 0.00001
+    assert back.eq_on && !back.eq_enabled && back.eq_auto && back.pl_on
+    assert back.shuffle && back.repeat && back.repeat_one // repeat_one forces repeat=true at end
+    assert !back.double_size && (back.resize_scale - 1.75).abs() < 0.0001
+    assert back.sa_osc_style == 2u64 && back.visual.settings.mode is .Scope && back.scope_on && !back.sa_off
+    assert (back.preamp - -4.25).abs() < 0.00001
+    assert back.preset == 9u64
+    for i in 0..10u64 {
+        assert (back.eq[i] - s.eq[i]).abs() < 0.00001
+    }
+    assert back.playlist.shuffle && back.playlist.repeat && back.playlist.repeat_one
+
+    // Also round-trip Wave and Plasma visual modes and Off mode.
+    for m in [VisualMode.Wave, VisualMode.Plasma] {
+        let v = State { resize_scale: 1.2 }
+        v.visual.settings.mode = m
+        let vb = State {}
+        macamp.config_apply_text(mut vb, macamp.config_to_text(v))
+        assert vb.visual.settings.mode == m && !vb.sa_off && !vb.scope_on
+    }
+    let off = State { sa_off: true }
+    off.visual.settings.mode = .Bars
+    let off_b = State {}
+    macamp.config_apply_text(mut off_b, macamp.config_to_text(off))
+    assert off_b.sa_off
+}
+
+test "config_apply_text clamps malformed and extreme numbers without trapping" {
+    let s = State { volume: 0.5, preamp: 1.0 }
+    macamp.config_apply_text(mut s, "volume=999\nbalance=-50\nscale=9999\npreamp=-99999\neq0=8888\neq9=-8888\npreset=42\nvismode=1\noscstyle=99\nrepeat_one=1\nrepeat=0\n")
+    assert s.volume == 1.0 && s.balance == 0.0
+    assert (s.resize_scale - 2.5).abs() < 0.0001
+    assert s.preamp == -12.0
+    assert s.eq[0] == 12.0 && s.eq[9] == -12.0
+    assert s.preset == 11u64
+    assert s.sa_osc_style == 2u64 && s.visual.settings.mode is .Scope
+    assert s.repeat_one && s.repeat
+
+    // Malformed / overflowing numbers are ignored (keep existing values), valid negative clamps apply.
+    macamp.config_apply_text(mut s, "volume=not_a_number\npreamp=18446744073709551616123456789\neq3=bad!\npreset=-5\nvolume=-10\nbroken_line_without_equals\n")
+    assert s.volume == 0.0 // last valid volume=-10 clamped to 0; earlier "not_a_number" ignored first
+    assert s.preamp == -12.0 // overflow ignored -> kept previous -12.0
+    assert s.eq[3] == 0.0 // "eq3=bad!" ignored -> kept default 0.0
+    assert s.preset == 0u64 // -5 clamped to 0
+}
+
+test "save_config load_config round-trip and failed save handling via MemFs" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        let s = State { volume: 0.28, balance: 0.64, preamp: 3.5, preset: 5u64, eq_enabled: false }
+        s.eq = [1.25, -2.5, 3.0, -4.0, 5.0, -6.0, 7.0, -8.0, 9.0, -10.0]
+        macamp.save_config(mut s)
+        let expected = macamp.config_to_text(s)
+        assert s.last_saved_config == expected && expected != ""
+        assert std.sys.Fs.exists(macamp.config_path())?
+        let tmp_path = "${macamp.config_path()}.tmp"
+        assert !std.sys.Fs.exists(tmp_path)?
+
+        s.volume = 0.9
+        s.preamp = 0.0
+        macamp.load_config(mut s)
+        assert (s.volume - 0.28).abs() < 0.00001
+        assert (s.preamp - 3.5).abs() < 0.00001
+        assert !s.eq_enabled && s.preset == 5u64
+        assert (s.eq[1] - -2.5).abs() < 0.00001
+
+        // Simulate directory creation failure by placing a regular file at the config directory path.
+        let s2 = State { volume: 0.77 }
+        s2.last_saved_config = ""
+        std.sys.Fs.remove(macamp.config_path())?
+        let dir_path = macamp.base_of(macamp.config_path())
+        std.sys.Fs.remove(dir_path)?
+        std.sys.write_text(dir_path, "blocking file")?
+        macamp.save_config(mut s2)
+        assert s2.last_saved_config == ""
+        assert s2.err == ""
+    }
+}
+
+test "debounced autosave writes after 24 ticks on dirty state and skips clean or headless" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State { headless: false, volume: 0.7 }
+        s.last_saved_config = macamp.config_to_text(s)
+        s.volume = 0.41
+
+        for i in 0..23u64 { macamp.cfg_on(mut s, Msg.Tick, orders, told) }
+        assert s.config_check_ticks == 23u64
+        assert s.last_saved_config != macamp.config_to_text(s)
+        assert !std.sys.Fs.exists(macamp.config_path())?
+
+        macamp.cfg_on(mut s, Msg.Tick, orders, told)
+        assert s.config_check_ticks == 0u64
+        assert s.last_saved_config == macamp.config_to_text(s)
+        let loaded = State {}
+        macamp.load_config(mut loaded)
+        assert (loaded.volume - 0.41).abs() < 0.00001
+
+        // Unchanged body does not rewrite (last_saved_config stays identical, no crash).
+        for i in 0..24u64 { macamp.cfg_on(mut s, Msg.Tick, orders, told) }
+        assert s.last_saved_config == macamp.config_to_text(s)
+
+        // Headless suppresses autosave disk writes.
+        s.headless = true
+        s.volume = 0.66
+        for i in 0..24u64 { macamp.cfg_on(mut s, Msg.Tick, orders, told) }
+        assert s.last_saved_config != macamp.config_to_text(s)
+
+    }
+}
+
+test "Msg.Boot syncs worker EQ preamp volume balance after load and repeat invariant" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let cfg = State { volume: 0.33, balance: 0.2, preamp: 2.5, eq_enabled: false, preset: 3u64, shuffle: true, repeat: false, repeat_one: true }
+        cfg.eq = [0.5, 1.0, -1.5, 2.0, -2.5, 3.0, -3.5, 4.0, -4.5, 5.0]
+        macamp.save_config(mut cfg)
+
+        let s = State { headless: true }
+        macamp.cfg_on(mut s, Msg.Boot, orders, told)
+        assert (s.volume - 0.33).abs() < 0.00001
+        assert (s.balance - 0.2).abs() < 0.00001
+        assert (s.preamp - 2.5).abs() < 0.00001
+        assert !s.eq_enabled && s.repeat_one && s.repeat
+        assert s.shuffle && s.playlist.repeat_one
+
+        let got: Vec<Order> = Vec.new()
+        let _ = orders.drain(mut got)
+        let have_vol = false
+        let have_bal = false
+        let have_pre = false
+        let have_en = false
+        let band_hits: u64 = 0u64
+        for o in move got {
+            match move o {
+                .Volume { v } => if (v - 0.33).abs() < 0.0001 { have_vol = true },
+                .Balance { v } => if (v - 0.2).abs() < 0.0001 { have_bal = true },
+                .Preamp { db } => if (db - 2.5).abs() < 0.0001 { have_pre = true },
+                .EqEnabled { on } => if !on { have_en = true },
+                .Band { ix, db } => {
+                    if ix < 10u64 && (db - cfg.eq[ix]).abs() < 0.0001 { band_hits += 1u64 }
+                },
+                _ => {},
+            }
+        }
+        assert have_vol && have_bal && have_pre && have_en
+        assert band_hits == 10u64
+
+    }
+}
+
+test "Msg.Boot loads CLI file arguments once (no duplicate playlist loading)" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        std.sys.Env.TestControl.push_arg("/cli/single_track.mp3")
+        std.sys.Env.TestControl.push_arg("--eq")
+        let s = State { headless: true }
+        macamp.cfg_on(mut s, Msg.Boot, orders, told)
+        assert s.playlist.tracks.len() == 1u64
+        assert s.tracks.len() == 1u64 && s.tracks[0] == "/cli/single_track.mp3"
+        assert s.loaded_ix == 0u64 && s.load_gen == 1u64
+
+        let loads: u64 = 0u64
+        let got: Vec<Order> = Vec.new()
+        let _ = orders.drain(mut got)
+        for o in move got {
+            match move o {
+                .Load { path, gen } => {
+                    assert path == "/cli/single_track.mp3" && gen == 1u64
+                    loads += 1u64
+                }
+                _ => {},
+            }
+        }
+        assert loads == 1u64
+
+    }
+}
