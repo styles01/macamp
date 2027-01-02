@@ -93,16 +93,20 @@ pub fn sa_push_levels(mut s: State, fresh: [f64; 20]) {
 pub fn sa_tick(mut s: State, dt_ms: f64, fresh_present: bool) {
     let playing = s.playing && !s.sa_off
     for i in 0..19u64 {
-        if !fresh_present || !playing {
+        if !playing {
             s.sa_target[i] = 0.0
-        }
-        let target = if playing { s.sa_target[i] } else { 0.0 }
-        if s.sa_level[i] < target {
-            s.sa_level[i] = target
+            s.sa_level[i] = std.f64.max(0.0, s.sa_level[i] - 60.0 * dt_ms / 1000.0)
+        } else if !fresh_present {
+            // No new FFT batch on this pump: fall smoothly (~22 px/s) and relax target with level.
+            // NEVER zero sa_target on a missed drain — doing so made bars collapse to black between FFT frames.
+            let v = std.f64.max(0.0, s.sa_level[i] - 22.0 * dt_ms / 1000.0)
+            s.sa_level[i] = v
+            s.sa_target[i] = v
         } else {
-            // Smooth classic analyzer falloff (~22 px/s with no fresh input, ~30 px/s on target release).
-            let rate = if fresh_present { 30.0 } else { 22.0 }
-            s.sa_level[i] = std.f64.max(target, s.sa_level[i] - rate * dt_ms / 1000.0)
+            let target = s.sa_target[i]
+            if s.sa_level[i] > target {
+                s.sa_level[i] = std.f64.max(target, s.sa_level[i] - 30.0 * dt_ms / 1000.0)
+            }
         }
         s.sa_hold[i] += dt_ms
         if !playing {

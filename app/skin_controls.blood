@@ -272,7 +272,7 @@ pub fn draw_titlebar(s: State, mut v: ui.View<Msg>) {
             // Blood 0.0.25 has no native minimize or Winamp shade action.
             macamp.passive_hit(mut v, "window_min", 9.0, 9.0)
             v.spacer("title_gap_3", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 9.0 })
-            macamp.passive_hit(mut v, "window_shade", 9.0, 9.0)
+            macamp.hit_button(mut v, "window_shade", 9.0, 9.0, Msg.Shade)
             v.spacer("title_gap_4", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 9.0 })
             macamp.hit_button(mut v, "window_close", 9.0, 9.0, Msg.Close)
             v.spacer("title_right", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 9.0 })
@@ -479,8 +479,10 @@ pub fn draw_sliders(s: State, mut v: ui.View<Msg>) {
     v.row("sliders", ui.Box.fixed(159.0, 13.0)) { mut v =>
         v.stack("volume", ui.Box.fixed(68.0, 13.0).with_style(slider_style)) { mut v =>
             v.canvas("volume_track", ui.Size { w: 68.0, h: 13.0 }, |mut c, _t| {
-                macamp.paint_slider(mut c, 68.0, 13.0, s.volume, !s.muted, true)
+                macamp.paint_slider_track(mut c, 68.0, 13.0, s.volume, !s.muted, true)
             })
+            let vol_thumb_x = std.num.clamp(s.volume, 0.0, 1.0).to_f32() * 54.0
+            macamp.draw_slider_thumb_native("vol_thumb", mut v, vol_thumb_x, !s.muted)
             v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                 if ev.kind is .Cancel { .None }
                 else { .Some(Msg.Volume { v: macamp.thumb_ratio(ev, 68.0, 14.0).to_f64() }) }
@@ -565,5 +567,138 @@ pub fn draw_transport_hits(s: State, mut v: ui.View<Msg>) {
         let bolt_st = v.style(ui.Style { bg: .Some(bolt_clear), border_w: 0.0, border: .Some(bolt_clear), hover_bg: .Some(bolt_clear), pressed_bg: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 0.05)), pad: ui.Insets.all(0.0) })
         v.stack("bolt", ui.Box.fixed(22.0, 22.0).with_style(bolt_st)) { mut v => v.on_click(Msg.Scope) }
         v.spacer("transport_right", ui.Sizing.Fixed { pt: 5.0 }, ui.Sizing.Fixed { pt: 28.0 })
+    }
+}
+
+
+/// Native quad slider thumb overlay (native container backgrounds -> drawn as regular UI quads every frame,
+/// never dropped by canvas primitive cache/cap quirks). `blocks_input: false` passes drags to parent slider stack.
+pub fn draw_slider_thumb_native(key: str, mut v: ui.View<Msg>, tx: f32, enabled: bool) {
+    let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+    let wrap_style = v.style(ui.Style { bg: .Some(clear), border_w: 0.0, border: .Some(clear), pad: ui.Insets.all(0.0), blocks_input: false })
+    let face_c = if enabled { ui.Color.srgb(173u8, 188u8, 196u8, 1.0) } else { ui.Color.srgb(102u8, 108u8, 118u8, 1.0) }
+    let hi_c = if enabled { ui.Color.srgb(218u8, 231u8, 234u8, 1.0) } else { ui.Color.srgb(136u8, 142u8, 150u8, 1.0) }
+    let sh_c = ui.Color.srgb(92u8, 105u8, 120u8, 1.0)
+    let out_c = ui.Color.srgb(11u8, 15u8, 22u8, 1.0)
+    let grip_c = ui.Color.srgb(70u8, 80u8, 92u8, 1.0)
+    let out_style = v.style(ui.Style { bg: .Some(out_c), border_w: 0.0, border: .Some(out_c), pad: ui.Insets.all(0.0), blocks_input: false })
+    let face_style = v.style(ui.Style { bg: .Some(face_c), border_w: 0.0, border: .Some(face_c), pad: ui.Insets.all(0.0), blocks_input: false })
+    let hi_style = v.style(ui.Style { bg: .Some(hi_c), border_w: 0.0, border: .Some(hi_c), pad: ui.Insets.all(0.0), blocks_input: false })
+    let sh_style = v.style(ui.Style { bg: .Some(sh_c), border_w: 0.0, border: .Some(sh_c), pad: ui.Insets.all(0.0), blocks_input: false })
+    let grip_style = v.style(ui.Style { bg: .Some(grip_c), border_w: 0.0, border: .Some(grip_c), pad: ui.Insets.all(0.0), blocks_input: false })
+    v.row("${key}_pos", ui.Box.fixed(68.0, 13.0).with_style(wrap_style)) { mut v =>
+        v.spacer("${key}_left", ui.Sizing.Fixed { pt: tx }, ui.Sizing.Fixed { pt: 13.0 })
+        v.col("${key}_frame", ui.Box.fixed(14.0, 13.0).with_style(wrap_style)) { mut v =>
+            v.spacer("${key}_top", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 1.0 })
+            v.col("${key}_outline", ui.Box.fixed(14.0, 11.0).with_style(out_style)) { mut v =>
+                v.spacer("${key}_o_top", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 1.0 })
+                v.row("${key}_mid_row", ui.Box.fixed(14.0, 9.0)) { mut v =>
+                    v.spacer("${key}_ml", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 9.0 })
+                    v.col("${key}_face_col", ui.Box.fixed(12.0, 9.0).with_style(face_style)) { mut v =>
+                        v.row("${key}_hi_row", ui.Box.fixed(12.0, 2.0).with_style(hi_style)) { mut _v => {} }
+                        v.row("${key}_grip_area", ui.Box.fixed(12.0, 5.0)) { mut v =>
+                            v.spacer("${key}_g_l", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 5.0 })
+                            v.col("g0", ui.Box.fixed(1.0, 5.0).with_style(grip_style)) { mut _v => {} }
+                            v.spacer("${key}_g_s1", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 5.0 })
+                            v.col("g1", ui.Box.fixed(1.0, 5.0).with_style(grip_style)) { mut _v => {} }
+                            v.spacer("${key}_g_s2", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 5.0 })
+                            v.col("g2", ui.Box.fixed(1.0, 5.0).with_style(grip_style)) { mut _v => {} }
+                        }
+                        v.row("${key}_sh_row", ui.Box.fixed(12.0, 1.0).with_style(sh_style)) { mut _v => {} }
+                        v.spacer("${key}_f_rem", ui.Sizing.Fixed { pt: 12.0 }, ui.Sizing.Fixed { pt: 1.0 })
+                    }
+                    v.spacer("${key}_mr", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 9.0 })
+                }
+                v.spacer("${key}_o_rem", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 1.0 })
+            }
+        }
+    }
+}
+
+/// Classic Winamp clutterbar glyphs in the 8x43 strip at global (10,22), left of the LCD/oscillator.
+pub fn paint_clutterbar(mut c: ui.canvas.Ctx, s: State) {
+    let off_c = ui.Color.srgb(104u8, 120u8, 138u8, 1.0)
+    let on_c = ui.Color.srgb(239u8, 255u8, 255u8, 1.0)
+    // Menu glyph (4x6) at strip x=4..7, y=3..8
+    macamp.vector_fill(mut c, 5.0, 3.0, 2.0, 1.0, off_c)
+    for yy in [4u64, 5u64, 6u64, 7u64] {
+        macamp.vector_fill(mut c, 4.0, yy.to_f32(), 1.0, 1.0, off_c)
+        macamp.vector_fill(mut c, 7.0, yy.to_f32(), 1.0, 1.0, off_c)
+    }
+    macamp.vector_fill(mut c, 5.0, 8.0, 2.0, 1.0, off_c)
+
+    // AOT glyph "A" at y=11..16
+    let ac = if s.aot { on_c } else { off_c }
+    macamp.vector_fill(mut c, 5.0, 11.0, 2.0, 1.0, ac)
+    macamp.vector_fill(mut c, 4.0, 12.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 7.0, 12.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 4.0, 13.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 7.0, 13.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 4.0, 14.0, 4.0, 1.0, ac)
+    macamp.vector_fill(mut c, 4.0, 15.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 7.0, 15.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 4.0, 16.0, 1.0, 1.0, ac)
+    macamp.vector_fill(mut c, 7.0, 16.0, 1.0, 1.0, ac)
+
+    // File info glyph "I" (3x6) at x=4..6, y=19..24
+    macamp.vector_fill(mut c, 4.0, 19.0, 3.0, 1.0, off_c)
+    for yy in [20u64, 21u64, 22u64, 23u64] {
+        macamp.vector_fill(mut c, 5.0, yy.to_f32(), 1.0, 1.0, off_c)
+    }
+    macamp.vector_fill(mut c, 4.0, 24.0, 3.0, 1.0, off_c)
+
+    // Double-size square at y=27..32
+    let dc = if s.double_size { on_c } else { off_c }
+    macamp.vector_fill(mut c, 4.0, 27.0, 3.0, 1.0, dc)
+    for yy in [28u64, 29u64, 30u64, 31u64] {
+        macamp.vector_fill(mut c, 4.0, yy.to_f32(), 1.0, 1.0, dc)
+        macamp.vector_fill(mut c, 7.0, yy.to_f32(), 1.0, 1.0, dc)
+    }
+    macamp.vector_fill(mut c, 4.0, 32.0, 3.0, 1.0, dc)
+
+    // Visualization glyph at y=34..39
+    for yy in [34u64, 35u64, 36u64, 37u64] {
+        macamp.vector_fill(mut c, 4.0, yy.to_f32(), 1.0, 1.0, off_c)
+        macamp.vector_fill(mut c, 7.0, yy.to_f32(), 1.0, 1.0, off_c)
+    }
+    macamp.vector_fill(mut c, 4.0, 38.0, 4.0, 1.0, off_c)
+    macamp.vector_fill(mut c, 5.0, 39.0, 2.0, 1.0, off_c)
+}
+
+priv fn clutter_cell_row(key: str, w: f32, h: f32, move msg: Msg, mut v: ui.View<Msg>) {
+    let face = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+    let cell_style = v.style(ui.Style { bg: .Some(face), border_w: 0.0, pad: ui.Insets.all(0.0) })
+    v.row(key, ui.Box.fixed(w, h).with_style(cell_style)) { mut v =>
+        v.spacer("${key}_l", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: h })
+        macamp.hit_button(mut v, "${key}_hit", 7.0, h, move msg)
+    }
+}
+
+/// Draws clutterbar hit targets over its glyph canvas at exact global position (10, 22, 8, 43).
+pub fn draw_clutterbar(s: State, mut v: ui.View<Msg>) {
+    let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+    let pos_style = v.style(ui.Style { bg: .Some(clear), border_w: 0.0, border: .Some(clear), pad: ui.Insets.all(0.0) })
+    v.col("clutter_pos", ui.Box.fixed(275.0, 116.0).with_style(pos_style)) { mut v =>
+        v.spacer("clutter_top_pad", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 22.0 })
+        v.row("clutter_x_row", ui.Box.fixed(275.0, 43.0)) { mut v =>
+            v.spacer("clutter_left_pad", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 43.0 })
+            v.stack("clutter_box", ui.Box.fixed(8.0, 43.0).with_style(pos_style)) { mut v =>
+                v.canvas("clutter_gfx", ui.Size { w: 8.0, h: 43.0 }, |mut c, _t| {
+                    macamp.paint_clutterbar(mut c, s)
+                })
+                v.col("clutter_cells", ui.Box.fixed(8.0, 43.0).with_style(pos_style)) { mut v =>
+                    v.spacer("cb_top", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 2.0 })
+                    macamp.clutter_cell_row("cb_menu", 8.0, 8.0, Msg.MainMenu { open: true }, mut v)
+                    macamp.clutter_cell_row("cb_aot", 8.0, 8.0, Msg.AotToggle, mut v)
+                    macamp.clutter_cell_row("cb_info", 8.0, 8.0, Msg.InfoToggle, mut v)
+                    macamp.clutter_cell_row("cb_dsize", 8.0, 8.0, Msg.DoubleSize, mut v)
+                    v.row("cb_vis", ui.Box.fixed(8.0, 6.0)) { mut v =>
+                        v.spacer("cb_vis_l", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 6.0 })
+                        macamp.hit_button(mut v, "cb_vis_hit", 7.0, 6.0, Msg.VisCycle)
+                    }
+                    v.spacer("cb_bot", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 3.0 })
+                }
+            }
+        }
     }
 }

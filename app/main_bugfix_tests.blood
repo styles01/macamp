@@ -1,0 +1,223 @@
+namespace macamp
+
+// Regression tests for James's live-reported Main window bugs:
+// 1. osc / analyzer going black ~once per second
+// 2. clutterbar buttons to the left of osc hidden / unported
+// 3. volume slider thumb vanishing at 100%
+// 4. text ticker only using ~60% of its box
+// 5. mini-panel (shade) hard to get back to normal size
+
+priv struct FixApp {
+    pub s: State = State {}
+    pub got: Vec<Msg> = []
+}
+
+priv fn fix_draw(app: FixApp, mut v: ui.View<Msg>) {
+    provide { std.sys.MemFs } {
+        macamp.draw(WinId.Main, app.s, mut v)
+    }
+}
+
+priv fn fix_on(mut app: FixApp, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    app.got.push(move msg)
+    cmds
+}
+
+priv fn fix_key(path: str) -> ui.Id {
+    let parts = std.text.split(path, "/")
+    let id = ui.key(parts[0u64])
+    let i: u64 = 1u64
+    while i < parts.len() {
+        id = id.child(parts[i])
+        i += 1u64
+    }
+    id
+}
+
+priv fn click_path(s: State, path: str, expected: Msg) {
+    provide { std.sys.MemFs } {
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = FixApp { s: s.clone() }
+        let _ = w.step_outline_with(app, mut sh, text, fix_draw)
+        if w.rect_of(fix_key(path)) is .Some(r) {
+            let x = r.x + r.w * 0.5
+            let y = r.y + r.h * 0.5
+            let pk = w.pick(.Control, x, y)
+            assert pk is .Some(_)
+            let app2 = FixApp { s: s.clone() }
+            w.input_with(mut app2, ui.Input.Down { x: x, y: y }, fix_draw, fix_on)
+            w.input_with(mut app2, ui.Input.Up { x: x, y: y }, fix_draw, fix_on)
+            let found = false
+            for m in app2.got { if m == expected { found = true } }
+            assert found
+        } else {
+            assert false
+        }
+    }
+}
+
+test "osc/sa_tick never slams sa_target to zero on non-fresh pump frames" {
+    let s = State { playing: true, sa_off: false }
+    for i in 0..19u64 { s.sa_level[i] = 12.0; s.sa_target[i] = 12.0 }
+    // 5 consecutive non-fresh pumps of 40ms each = 200ms simulated wall time -> ~22px/s * 0.2s = 4.4px falloff
+    for _ in 0..5u64 { macamp.sa_tick(mut s, 40.0, false) }
+    assert s.sa_level[0] > 6.5
+    assert s.sa_level[0] < 8.5
+    assert s.sa_target[0] == s.sa_level[0]
+}
+
+test "rapid pump_ui/Poll loop storm cannot drain bars to black between FFT batches" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.new(256)
+        defer {
+            let _ = orders.try_send(.Quit)
+            std.sync.Channel.release(move orders)
+            std.sync.Channel.release(move told)
+        }
+        let s = State { loaded: true, playing: true, sa_off: false }
+        s.visual.settings.mode = .Bars
+        let levels: [f64; 20] = [12.0, 11.0, 10.5, 10.0, 9.5, 9.0, 8.5, 8.0, 7.5, 7.0, 6.5, 6.0, 5.5, 5.0, 5.0, 4.5, 4.0, 4.0, 3.5, 3.0]
+        for outer in 0..30u64 {
+            let _ = told.try_send(.Levels { levels: levels })
+            // 20 rapid Poll steps between FFT packets (loop storm)
+            for inner in 0..20u64 {
+                macamp.rt_step(mut s, Msg.Poll, orders, told)
+            }
+        }
+        let bmax = 0.0
+        for i in 0..19u64 { if s.sa_level[i] > bmax { bmax = s.sa_level[i] } }
+        assert bmax > 8.0
+    }
+}
+
+test "HUD countdown only advances on real Tick messages not Poll storms" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.new(256)
+        defer {
+            let _ = orders.try_send(.Quit)
+            std.sync.Channel.release(move orders)
+            std.sync.Channel.release(move told)
+        }
+        let s = State { vis_hud_ticks: 30u64 }
+        for _ in 0..50u64 { macamp.rt_step(mut s, Msg.Poll, orders, told) }
+        assert s.vis_hud_ticks == 30u64
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.vis_hud_ticks == 29u64
+    }
+}
+
+test "clutterbar sits at exact global (10,22,8,43) and all 5 buttons route clicks" {
+    provide { std.sys.MemFs } {
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = FixApp { s: State {} }
+        let _ = w.step_outline_with(app, mut sh, text, fix_draw)
+        let gfx = w.rect_of(fix_key("root/skin_root/clutter_pos/clutter_x_row/clutter_box/clutter_gfx")).get()?
+        assert (gfx.x - 10.0).abs() < 0.01
+        assert (gfx.y - 22.0).abs() < 0.01
+        assert (gfx.w - 8.0).abs() < 0.01
+        assert (gfx.h - 43.0).abs() < 0.01
+
+        let cb_base = "root/skin_root/clutter_pos/clutter_x_row/clutter_box/clutter_cells"
+        let c_menu = w.rect_of(fix_key("${cb_base}/cb_menu/cb_menu_hit")).get()?
+        assert (c_menu.x - 11.0).abs() < 0.01 && (c_menu.y - 24.0).abs() < 0.01
+        let c_dsize = w.rect_of(fix_key("${cb_base}/cb_dsize/cb_dsize_hit")).get()?
+        assert (c_dsize.y - 48.0).abs() < 0.01
+    }
+    click_path(State {}, "root/skin_root/clutter_pos/clutter_x_row/clutter_box/clutter_cells/cb_menu/cb_menu_hit", Msg.MainMenu { open: true })
+    click_path(State {}, "root/skin_root/clutter_pos/clutter_x_row/clutter_box/clutter_cells/cb_aot/cb_aot_hit", Msg.AotToggle)
+    click_path(State {}, "root/skin_root/clutter_pos/clutter_x_row/clutter_box/clutter_cells/cb_info/cb_info_hit", Msg.InfoToggle)
+    click_path(State {}, "root/skin_root/clutter_pos/clutter_x_row/clutter_box/clutter_cells/cb_dsize/cb_dsize_hit", Msg.DoubleSize)
+    click_path(State {}, "root/skin_root/clutter_pos/clutter_x_row/clutter_box/clutter_cells/cb_vis/cb_vis_hit", Msg.VisCycle)
+}
+
+test "clutterbar painter fits budget without dropping triangles" {
+    let c = ui.canvas.Ctx.new(ui.Rect { x: 0.0, y: 0.0, w: 8.0, h: 43.0 }, 0u64)
+    macamp.paint_clutterbar(mut c, State {})
+    assert c.dropped() == 0u64
+    assert c.tri_len() == 92u64
+}
+
+test "AOT and InfoToggle reducers plus config persistence" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let s = State {}
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.new(16)
+        defer {
+            let _ = orders.try_send(.Quit)
+            std.sync.Channel.release(move orders)
+            std.sync.Channel.release(move told)
+        }
+        macamp.rt_step(mut s, Msg.AotToggle, orders, told)
+        assert s.aot
+        let cfg = macamp.config_to_text(s)
+        assert std.text.contains(cfg, "aot=1")
+
+        let s2 = State {}
+        macamp.rt_step(mut s2, Msg.InfoToggle, orders, told)
+        assert s2.info_on
+        macamp.rt_step(mut s2, Msg.Escape, orders, told)
+        assert !s2.info_on
+    }
+}
+
+test "marquee window fills full ticker text width (32 chars instead of 21)" {
+    let s = State { loaded: true, playing: true }
+    s.tracks = ["/tmp/DJ Long Artist Name With Plenty Of Extra Characters To Fill Whole Ticker Box Completely.mp3"]
+    let shown = macamp.status_of(s)
+    assert std.text.char_count(shown) == 32u64
+}
+
+test "shade mini-panel both gold buttons emit Shade and double-click strip emits Shade" {
+    click_path(State { shade: true }, "root/shade_strip/shade_flow/shade_unshade_col/shade_unshade_hit", Msg.Shade)
+    click_path(State { shade: true }, "root/shade_strip/shade_flow/shade_double_col/shade_double_hit", Msg.Shade)
+
+    provide { std.sys.MemFs } {
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 14.0)
+        w.prefer(.Instant)
+        let app = FixApp { s: State { shade: true } }
+        let _ = w.step_outline_with(app, mut sh, text, fix_draw)
+        // Double-click on shade_flow background (x=120, y=7 logical, away from right buttons)
+        w.input_with(mut app, ui.Input.Down { x: 120.0, y: 7.0 }, fix_draw, fix_on)
+        w.input_with(mut app, ui.Input.Up { x: 120.0, y: 7.0 }, fix_draw, fix_on)
+        w.input_with(mut app, ui.Input.Down { x: 120.0, y: 7.0 }, fix_draw, fix_on)
+        w.input_with(mut app, ui.Input.Up { x: 120.0, y: 7.0 }, fix_draw, fix_on)
+        let found = false
+        for m in app.got { if m == Msg.Shade { found = true } }
+        assert found
+    }
+}
+
+test "volume thumb is native laid-out overlay at exact 100% x position across rebuilds" {
+    provide { std.sys.MemFs } {
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = FixApp { s: State { volume: 1.0, muted: false } }
+        for f in 0..5u64 {
+            w.invalidate()
+            let _ = w.step_outline_with(app, mut sh, text, fix_draw)
+            let r = w.rect_of(fix_key("root/skin_root/skin_overlay/display/display_main/right_column/sliders/volume/vol_thumb_pos/vol_thumb_frame/vol_thumb_outline")).get()?
+            // volume track starts at global x=107, travel = 68 - 14 = 54 -> at 100% thumb frame left = 161
+            assert (r.x - 161.0).abs() < 0.05
+            assert (r.w - 14.0).abs() < 0.01
+            let vr = w.rect_of(fix_key("root/skin_root/skin_overlay/display/display_main/right_column/sliders/volume")).get()?
+            assert (r.y - (vr.y + 1.0)).abs() < 0.05
+        }
+        let app_half = FixApp { s: State { volume: 0.5, muted: false } }
+        w.invalidate()
+        let _ = w.step_outline_with(app_half, mut sh, text, fix_draw)
+        let rh = w.rect_of(fix_key("root/skin_root/skin_overlay/display/display_main/right_column/sliders/volume/vol_thumb_pos/vol_thumb_frame")).get()?
+        assert (rh.x - 134.0).abs() < 0.05
+    }
+}

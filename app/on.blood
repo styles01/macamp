@@ -823,6 +823,7 @@ priv fn handle_escape(mut s: State) {
     s.entry_invalid = false
     s.entry_error = ""
     s.help_on = false
+    s.info_on = false
     s.preset_menu = false
     macamp.close_pl_menu(mut s)
 }
@@ -988,17 +989,23 @@ pub fn pump_ui(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Cha
 }
 
 priv fn tick_step(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>, is_tick: bool) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
-    if s.vis_hud_ticks > 0u64 { s.vis_hud_ticks -= 1u64; if s.vis_hud_ticks == 0u64 { s.vis_hud_override = "" } }
-    if is_tick { s.marquee_ms += macamp.TICK_MS }
+    // Real monotonic elapsed time (clamped to 120ms on stalls): pumping tick_step from pump_ui/Poll must never
+    // advance decay by a fake 83ms per loop wake (that collapsed bars/osc to black between 40ms FFT batches).
+    let now_ns = std.perf.now_ns()
+    let raw_dt = if s.anim_last_ns == 0u64 || now_ns <= s.anim_last_ns { macamp.TICK_MS } else { (now_ns - s.anim_last_ns) / 1_000_000u64 }
+    s.anim_last_ns = now_ns
+    let dt_ms = std.num.min(raw_dt, 120u64)
+    if is_tick && s.vis_hud_ticks > 0u64 { s.vis_hud_ticks -= 1u64; if s.vis_hud_ticks == 0u64 { s.vis_hud_override = "" } }
+    s.marquee_ms += dt_ms
     let fresh = macamp.drain(mut s, told, orders)
     let has_f = fresh is .Some(_)
     if fresh is .Some(levels) {
-        macamp.apply_fresh_levels(mut s, levels, macamp.TICK_MS)
+        macamp.apply_fresh_levels(mut s, levels, dt_ms)
     } else {
-        let _ = s.spectrum.decay(macamp.TICK_MS)
+        let _ = s.spectrum.decay(dt_ms)
     }
-    macamp.sa_tick(mut s, macamp.TICK_MS.to_f64(), has_f)
-    s.visual_frame = macamp.visual_tick(mut s.visual, macamp.TICK_MS)
+    macamp.sa_tick(mut s, dt_ms.to_f64(), has_f)
+    s.visual_frame = macamp.visual_tick(mut s.visual, dt_ms)
     if is_tick && !s.headless {
         s.config_check_ticks += 1u64
         if s.config_check_ticks >= macamp.config_autosave_interval(s.config_fail_streak) {
@@ -1045,6 +1052,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.VolDown => macamp.set_volume(mut s, orders, s.volume - 0.05),
         Msg.ToggleTime => s.show_remaining = !s.show_remaining,
         Msg.DoubleSize => { s.double_size = !s.double_size; s.main_menu = false },
+        Msg.AotToggle => { s.aot = !s.aot },
+        Msg.InfoToggle => { s.info_on = !s.info_on; s.main_menu = false; s.help_on = false; s.entering = false; s.jump_mode = 0u64; s.preset_menu = false },
         Msg.Resize { factor } => s.resize_scale = std.f32.clamp(factor.to_f32(), 1.0, 2.5),
         Msg.ResizeStep { delta } => s.resize_scale = std.f32.clamp(s.resize_scale + delta.to_f32(), 1.0, 2.5),
         Msg.OpenPlaylist => macamp.close_pl_menu(mut s),
@@ -1304,6 +1313,7 @@ pub fn config_to_text(s: State) -> str {
     lines.push("repeat=${macamp.bool01(s.repeat)}")
     lines.push("repeat_one=${macamp.bool01(s.repeat_one)}")
     lines.push("double=${macamp.bool01(s.double_size)}")
+    lines.push("aot=${macamp.bool01(s.aot)}")
     lines.push("scale=${(s.resize_scale.to_f64() * 100.0).round().to_i64()}")
     let vm: u64 = if s.sa_off { 2u64 }
         else if s.visual.settings.mode is .Scope { 1u64 }
@@ -1365,6 +1375,7 @@ pub fn config_apply_text(mut s: State, text: str) {
             else if key == "repeat" { s.repeat = n != 0i64 }
             else if key == "repeat_one" { s.repeat_one = n != 0i64 }
             else if key == "double" { s.double_size = n != 0i64 }
+            else if key == "aot" { s.aot = n != 0i64 }
             else if key == "scale" { s.resize_scale = (std.num.clamp(n, 100i64, 250i64).to_f32() / 100.0) }
             else if key == "vismode" { vmode = std.num.clamp(n, 0i64, 4i64) }
             else if key == "viswin" { s.vis_on = n != 0i64 }

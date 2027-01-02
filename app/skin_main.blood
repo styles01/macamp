@@ -33,6 +33,7 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
             v.row("transport_pad", ui.Box.fixed(275.0, 6.0)) { mut _v => {} }
             macamp.draw_transport_hits(s, mut v)
         }
+        macamp.draw_clutterbar(s, mut v)
     }
 }
 

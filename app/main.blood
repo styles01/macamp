@@ -21,6 +21,8 @@ namespace macamp
     Mute
     ToggleTime
     DoubleSize
+    AotToggle
+    InfoToggle
     Resize { factor: f64 }
     ResizeStep { delta: f64 }
     SavePlaylist
@@ -356,6 +358,9 @@ pub struct State {
     pub vis_select_target: str = ""
     pub vis_hud_override: str = ""
     pub marquee_ms: u64 = 0
+    pub aot: bool = false
+    pub info_on: bool = false
+    pub anim_last_ns: u64 = 0u64
 }
 
 pub fn set_error(mut s: State, msg: str) {
@@ -581,6 +586,7 @@ pub fn main() -> u8 {
             let pl_ready = false
             let initial_arranged = false
             let applied_main_h = 0.0
+            let applied_aot = false
             let applied_eq_h = 0.0
             let applied_pl_h = 0.0
             let loop_ticks = 0u64
@@ -634,6 +640,11 @@ pub fn main() -> u8 {
                         s.panel_ui_actual = sh.ui_scale().to_f64()
                     });
                     applied_main_h = target_main_h
+                }
+                if main_ready && applied_aot != s.aot {
+                    let lvl = if s.aot { ui.WindowLevel.Status } else { ui.WindowLevel.Floating }
+                    let _ = runner.with_window(WinId.Main, |mut sh| { let _ = sh.set_window_level(lvl) })
+                    applied_aot = s.aot
                 }
                 let target_eq_h = macamp.eq_logical_height(s).round()
                 if eq_ready && s.eq_on && ((applied_eq_h - target_eq_h).abs() > 0.5 || (loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64)) {

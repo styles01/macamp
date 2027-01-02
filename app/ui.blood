@@ -187,7 +187,7 @@ priv fn marquee_slice(title: str, start: u64, count: u64) -> str {
 
 priv fn marquee_of(s: State) -> str {
     let title = macamp.title_of(s)
-    let visible = 21u64
+    let visible = 32u64
     let length = std.text.char_count(title)
     if length <= visible { return title }
     let max_offset = length - visible
@@ -319,7 +319,7 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
                     v.spacer("shade_gap_mid_a", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 14.0 })
                     v.col("shade_double_col", ui.Box.fixed(9.0, 14.0)) { mut v =>
                         v.spacer("shade_double_top", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 3.0 })
-                        v.button_box("shade_double_hit", "", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 9.0 }, hit_style, Msg.DoubleSize)
+                        v.button_box("shade_double_hit", "", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 9.0 }, hit_style, Msg.Shade)
                     }
                     v.spacer("shade_strip_gap", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 14.0 })
                     v.col("shade_close_col", ui.Box.fixed(9.0, 14.0)) { mut v =>
@@ -328,11 +328,13 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
                     }
                     v.spacer("shade_strip_right", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 }
+                v.on_input({ move ev => macamp.titlebar_shade_reply(ev, .Some(Msg.Shade), 0.06, 0.87) })
             }
         } else {
             macamp.draw_main(s, mut v)
             macamp.main_menu_panel(s, mut v)
             macamp.help_panel(s, mut v)
+            macamp.info_panel(s, mut v)
             macamp.path_panel(s, mut v)
             macamp.jump_panel(s, mut v)
             macamp.error_panel(s, mut v)
@@ -341,6 +343,7 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             // Shaded Main: any of Escape, Space, backtick, Shift+~, or Ctrl+W unshades cleanly.
             v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Shade)
             v.key(ui.KeyIn.Space, ui.Mods {}, Msg.Shade)
+            v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.Shade)
             v.key(ui.KeyIn.Char { ch: 96u32 }, ui.Mods {}, Msg.Shade)
             v.key(ui.KeyIn.Char { ch: 126u32 }, ui.Mods { shift: true }, Msg.Shade)
             v.key(ui.KeyIn.Char { ch: 119u32 }, ui.Mods { ctrl: true }, Msg.Shade)
@@ -352,7 +355,7 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
         } else if s.preset_menu {
             v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.PresetMenu { open: false })
             v.key(ui.KeyIn.Char { ch: 113u32 }, ui.Mods { cmd: true }, Msg.Quit)
-        } else if !s.entering && s.err == "" && !s.help_on && s.jump_mode == 0u64 && !s.pl_menu && !s.preset_menu {
+        } else if !s.entering && s.err == "" && !s.help_on && !s.info_on && s.jump_mode == 0u64 && !s.pl_menu && !s.preset_menu {
             v.key(ui.KeyIn.Space, ui.Mods {}, Msg.PlayPause)
             v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Seek { delta_ms: -5000i64 })
             v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Seek { delta_ms: 5000i64 })

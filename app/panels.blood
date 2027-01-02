@@ -999,6 +999,66 @@ pub fn path_panel(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+/// Compact Winamp clutterbar "File info" modal showing current track facts; Esc, Space or X dismisses.
+pub fn info_panel(s: State, mut v: ui.View<Msg>) {
+    if !s.info_on || s.err != "" { return }
+    let overlay = v.style(ui.Style {
+        scale: macamp.view_scale(s)
+        anchor_x: 0.0
+        anchor_y: 0.0
+        bg: .Some(ui.Color.srgb(20u8, 24u8, 36u8, 0.85))
+        border_w: 0.0
+        pad: ui.Insets.all(0.0)
+    })
+    let panel_st = v.style(ui.Style {
+        bg: .Some(ui.Color.srgb(44u8, 45u8, 70u8, 1.0))
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(120u8, 125u8, 155u8, 1.0))
+        pad: ui.Insets.all(4.0)
+    })
+    let label = v.style(ui.Style.plain().with_color(ui.Color.srgb(173u8, 173u8, 195u8, 1.0)).with_font(ui.Font.sized(7.0, ui.FACE_BOLD)))
+    let val = v.style(ui.Style { color: .Some(ui.Color.srgb(0u8, 226u8, 0u8, 1.0)), font: ui.Font.aligned(7.0, ui.FACE_BOLD, .Left), text_trim: .Cap, pad: ui.Insets.all(0.0) })
+    let white = v.style(ui.Style.plain().with_color(ui.Color.srgb(235u8, 238u8, 245u8, 1.0)).with_font(ui.Font.sized(7.0, ui.FACE_BOLD)))
+    let pos_sec = s.pos_ms / 1000u64
+    let dur_sec = s.duration_ms / 1000u64
+    let time_str = "${pos_sec / 60u64}:${(pos_sec % 60u64)} / ${dur_sec / 60u64}:${(dur_sec % 60u64)}"
+    let kbps_str = "${macamp.bitrate_label(s)} kbps"
+    let rate_str = "${macamp.rate_label(s)} kHz  ch:${s.channels}"
+    let aot_str = if s.aot { "ON" } else { "OFF" }
+    v.stack("info_modal", ui.Box.fixed(275.0, 116.0).with_style(overlay)) { mut v =>
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.Escape)
+        v.key(ui.KeyIn.Space, ui.Mods {}, Msg.Escape)
+        v.spacer("info_top_pad", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 16.0 })
+        v.row("info_row", ui.Box.fixed(275.0, 84.0)) { mut v =>
+            v.spacer("info_left", ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 84.0 })
+            v.col("info_panel", ui.Box.fixed(223.0, 84.0).with_style(panel_st)) { mut v =>
+                v.row("info_hdr", ui.Box.fixed(205.0, 12.0)) { mut v =>
+                    v.text_box("info_title", "TRACK INFO", ui.Sizing.Fixed { pt: 140.0 }, ui.Sizing.Fixed { pt: 12.0 }, white)
+                    macamp.classic_button(mut v, "info_close", "X", 22.0, 12.0, false, Msg.Escape)
+                }
+                v.row("info_r1", ui.Box.fixed(205.0, 12.0)) { mut v =>
+                    v.text_box("info_l1", "FILE:", ui.Sizing.Fixed { pt: 42.0 }, ui.Sizing.Fixed { pt: 12.0 }, label)
+                    v.text_box("info_v1", macamp.status_of(s), ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, val)
+                }
+                v.row("info_r2", ui.Box.fixed(205.0, 12.0)) { mut v =>
+                    v.text_box("info_l2", "TIME:", ui.Sizing.Fixed { pt: 42.0 }, ui.Sizing.Fixed { pt: 12.0 }, label)
+                    v.text_box("info_v2", time_str, ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, val)
+                }
+                v.row("info_r3", ui.Box.fixed(205.0, 12.0)) { mut v =>
+                    v.text_box("info_l3", "RATE:", ui.Sizing.Fixed { pt: 42.0 }, ui.Sizing.Fixed { pt: 12.0 }, label)
+                    v.text_box("info_v3", "${kbps_str}  ${rate_str}", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, val)
+                }
+                v.row("info_r4", ui.Box.fixed(205.0, 12.0)) { mut v =>
+                    v.text_box("info_l4", "VOL:", ui.Sizing.Fixed { pt: 42.0 }, ui.Sizing.Fixed { pt: 12.0 }, label)
+                    v.text_box("info_v4", "${(s.volume * 100.0).round().to_i64()}%   AOT: ${aot_str}", ui.Sizing.Fill, ui.Sizing.Fixed { pt: 12.0 }, val)
+                }
+            }
+            v.spacer("info_right", ui.Sizing.Fixed { pt: 26.0 }, ui.Sizing.Fixed { pt: 84.0 })
+        }
+        v.spacer("info_bottom_pad", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 16.0 })
+    }
+}
+
 pub fn help_panel(s: State, mut v: ui.View<Msg>) {
     if !s.help_on || s.err != "" { return }
     let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
