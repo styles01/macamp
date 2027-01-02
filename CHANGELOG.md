@@ -32,7 +32,7 @@ All notable changes to MacAMP are recorded here.
 ### Packaging & tests
 
 - Version `0.1.1` (`CFBundleVersion` `2`), `LSMinimumSystemVersion` `15.0`, `CFBundleDocumentTypes` limited to supported formats (Ogg/Opus removed since AudioToolbox does not decode them here), clean temporary `iconutil` build directory, obsolete root `main.blood`/`package.blood` removed, EQ asset scripts moved to `tools/`.
-- Test count expanded from **109** to **172** workspace tests; full suite passes uncached under AddressSanitizer (`178/178 executed`, 0 sanitizer errors).
+- Test count expanded from **109** to **172** workspace tests; full suite passes uncached under AddressSanitizer (`180/180 executed`, 0 sanitizer errors).
 
 ## 0.1 — Initial macOS preview (2027-01-01)
 

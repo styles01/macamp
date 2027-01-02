@@ -1104,6 +1104,7 @@ pub fn config_to_text(s: State) -> str {
     lines.push("balance=${(s.balance * 100.0).round().to_i64()}")
     lines.push("eq=${macamp.bool01(s.eq_on)}")
     lines.push("eqdsp=${macamp.bool01(s.eq_enabled)}")
+    lines.push("muted=${macamp.bool01(s.muted)}")
     lines.push("eqauto=${macamp.bool01(s.eq_auto)}")
     lines.push("plwin=${macamp.bool01(s.pl_on)}")
     lines.push("shuffle=${macamp.bool01(s.shuffle)}")
@@ -1159,6 +1160,7 @@ pub fn config_apply_text(mut s: State, text: str) {
         let key = kv[0].trim()
         if macamp.config_i64(kv[1]) is .Some(n) {
             if key == "volume" { s.volume = std.num.clamp(n, 0i64, 100i64).to_f64() / 100.0 }
+            else if key == "muted" { s.muted = n != 0i64 }
             else if key == "balance" { s.balance = std.num.clamp(n, 0i64, 100i64).to_f64() / 100.0 }
             else if key == "eq" { s.eq_on = n != 0i64 }
             else if key == "eqdsp" { s.eq_enabled = n != 0i64 }

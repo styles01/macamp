@@ -130,7 +130,7 @@ priv fn visual(mut c: ui.canvas.Ctx, s: State, _t: ui.Time) {
 pub fn paint_chrome(mut c: ui.canvas.Ctx) {
     let hi = ui.Color.srgb(90u8, 90u8, 122u8, 1.0)
     let lo = ui.Color.srgb(24u8, 24u8, 41u8, 1.0)
-    let chrome = ui.Color.srgb(57u8, 57u8, 90u8, 1.0)
+    let chrome = ui.Color.srgb(52u8, 52u8, 83u8, 1.0)
     macamp.fill(mut c, 0.0, 0.0, 275.0, 116.0, chrome)
     macamp.fill(mut c, 0.0, 0.0, 275.0, 1.0, hi)
     macamp.fill(mut c, 0.0, 115.0, 275.0, 1.0, lo)

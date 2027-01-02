@@ -509,3 +509,39 @@ test "main menu hit opens MainMenu and main menu items route actions without tex
     check_shade_button(WinId.Main, State { main_menu: true }, "root/main_menu_layer/mm_menu_pos/mm_box/mm_i0", Msg.Shade)
     check_shade_button(WinId.Main, State { main_menu: true }, "root/main_menu_layer/mm_menu_pos/mm_box/mm_i3", Msg.PickFiles)
 }
+
+
+test "PRESETS and PL action button rects match painted stepped bevel face rects" {
+    provide { std.sys.MemFs } {
+        let sh1 = ui.Window.headless(.Dark)
+        let text1 = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app_eq = ClickApp { s: State { eq_on: true }, win: WinId.Eq }
+        let _ = w.step_outline_with(app_eq, mut sh1, text1, click_draw)
+        match w.rect_of(ui.key("eq_panel").child("eq_scaled").child("eq_overlay").child("eq_controls").child("eq_preset")) {
+            .Some(r) => {
+                assert (r.x - 217.0).abs() < 0.05 && (r.y - 18.0).abs() < 0.05
+                assert (r.w - 44.0).abs() < 0.05 && (r.h - 12.0).abs() < 0.05
+            }
+            .None => assert false
+        }
+        let s_pl = State { pl_on: true }
+        let w2 = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w2.prefer(.Instant)
+        let app_pl = ClickApp { s: s_pl, win: WinId.Pl }
+        let _ = w2.step_outline_with(app_pl, mut sh1, text1, click_draw)
+        let base = "pl_shell/pl_body/bottom_mid/pl_zone_a/pl_actions"
+        let expected: [str; 4] = ["pl_add", "pl_rem", "pl_sel", "pl_misc"]
+        for i in 0..4u64 {
+            let cx = 14.0 + i.to_f32() * 29.0
+            match w2.rect_of(click_key_id("${base}/${expected[i]}")) {
+                .Some(r) => {
+                    assert (r.x - cx).abs() < 0.05 && (r.y - 86.0).abs() < 0.05
+                    assert (r.w - 22.0).abs() < 0.05 && (r.h - 18.0).abs() < 0.05
+                }
+                .None => assert false
+            }
+        }
+    }
+}

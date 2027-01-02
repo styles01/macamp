@@ -44,7 +44,7 @@ canvases replace bitmap skin sprites, so the chrome and glyphs stay crisp when s
 
 - **Published:** `v0.1.1` pre-release on [GitHub Releases](https://github.com/styles01/macamp/releases) — universal `.app` zip (`arm64` + `x86_64`) and SHA-256 checksum file (`v0.1` remains available as the initial preview).
 - **Platform:** macOS 15.0 (Sequoia) or later on Apple Silicon and Intel; ad-hoc signed (`codesign --verify --deep --strict` passes).
-- **Tested:** **178/178** `blood test` tests passing, also **178/178 executed under AddressSanitizer** (`--asan`, 0 sanitizer errors). Real macOS LaunchServices `open -a` cold-start and warm file-open verified on the live app (see [`docs/reviews/hardening-0.1.1.md`](docs/reviews/hardening-0.1.1.md)).
+- **Tested:** **180/180** `blood test` tests passing, also **180/180 executed under AddressSanitizer** (`--asan`, 0 sanitizer errors). Real macOS LaunchServices `open -a` cold-start and warm file-open verified on the live app (see [`docs/reviews/hardening-0.1.1.md`](docs/reviews/hardening-0.1.1.md)).
 - **Default visualizer:** classic Spectrum analyzer (`vismode=0`); press `O` or `2` (or click the LCD visualizer) for Oscilloscope.
 - **Full audit:** independent feature and code review checked in at [`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md).
 
@@ -374,7 +374,7 @@ blood lint app         # Lint (currently reports warnings; see below)
 ```
 
 Current status on `main` (`v0.1.1`):
-- `blood test` runs **178 tests** across `app`, `sound` and `plugins` and all pass — both normally and uncached under `blood test --asan` (172 executed, 0 sanitizer errors). `blood check app` and workspace checks pass.
+- `blood test` runs **180 tests** across `app`, `sound` and `plugins` and all pass — both normally and uncached under `blood test --asan` (172 executed, 0 sanitizer errors). `blood check app` and workspace checks pass.
 - `blood lint` still reports non-fatal style advisories (intentional audio-thread sleeps in tests, multi-boolean helpers and package-internal exports); silent-catch and unused-local lint categories are clean.
 - Manual C/ObjC audio-callback stress checks (device-disconnect simulation and tap lifecycle checks that do not open real audio devices) live in `sound/mac/check.sh`.
 - The test suite is strongest on DSP, file decoding/tags, spectrum math, playlist algorithms, headless click routing and linear ownership; reducer (`on`), config round-trip and worker-loop integration tests are still limited (tracked in the review doc below).

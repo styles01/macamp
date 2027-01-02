@@ -72,3 +72,15 @@ Two independent read-only adversarial subagent reviews were run during hardening
   - Cold-start `open -a` fix and shade-height independence fixed above.
 
 A fresh adversarial review on the post-round-3 `0.1.1` build is the next quality gate toward the 97%+ goal; current honest measured scores are the #2 values above plus unmeasured gains from round-3 fixes (not self-awarded).
+
+### Adversarial review #3, #4 and post-review visual pass
+
+- **Review #3** (`2b5be75`): Visual **86/100**, core features **85/100** (found native Dock/Nudge not calling `set_panel_origin`, `.milk` clobbering settings, selection/reorder/scrollbar gaps, Help-on-bolt and missing cross-window hotkeys).
+- **Batch-4 core fixes + review #4** (`9e0e6dd`): Core features **98/100** with **empty `feature_gaps`**, Visual **90/100** (strict Winamp-everything **64/100** when charging non-goals). Visual deductions after review #4 were then fixed in code and verified on native renders:
+  - Volume and balance tracks draw continuous colored strips across the full groove behind the thumb (`RGB(217,124,32)` orange right of thumb and 583 green balance pixels measured by PIL).
+  - `PRESETS` and PL `ADD`/`REM`/`SEL`/`MISC` draw canonical stepped bevel highlights `(239,255,255)`, face `(189,206,214)`, shadow `(123,132,148)` and dark outer `(42,42,64)` (measured by PIL) with `rect_of` layout tests and click routing tests passing.
+  - Restored original bottom-right metallic lightning emblem in reference bounds `x≈250–265, y≈90–105` (bronze `#A7641F` + silver `#ADAFB5` + dark bevel outline `#483830` — reference common RGB values `(167,100,31)`, `(173,175,181)`). Pure vector polygons in `main.svg`, no starburst.
+  - Main body slate darkened to `(52,52,84)` (reference `(52,52,83)`), `MONO`/`STEREO` compact 5 pt bold secondary labels.
+  - Review #4's remaining "spectrum bars too far left (`x≈13`)" item was a false positive: it measured green play-lamp indicator pixels; actual spectrum bars were already at logical `x=24.1..98.8` (reference `x=24..100`). No change made to correct bar positions.
+  - Added `muted` persistence and `Opt+Arrow` nudge on EQ (`Opt+Left/Right` on PL to preserve `Opt+Up/Down` playlist reorder). Test count is **180/180**, ASan **180/180 executed**.
+

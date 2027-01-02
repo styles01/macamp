@@ -234,32 +234,18 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
         text_trim: .Cap
         pad: ui.Insets.all(0.0)
     })
-    let preset_btn_style = if s.preset_menu {
-        v.style(ui.Style {
-            bg: .Some(ui.Color.srgb(150u8, 165u8, 180u8, 1.0))
-            border_w: 1.0
-            border: .Some(ui.Color.srgb(40u8, 50u8, 68u8, 1.0))
-            pad: ui.Insets.all(0.0)
-            color: .Some(ui.Color.srgb(30u8, 36u8, 54u8, 1.0))
-            font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
-            text_trim: .Cap
-        })
-    } else {
-        v.style(ui.Style {
-            bg: .Some(ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
-            border_w: 1.0
-            border: .Some(ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
-            hover_bg: .Some(ui.Color.srgb(214u8, 225u8, 232u8, 1.0))
-            pressed_bg: .Some(ui.Color.srgb(145u8, 160u8, 175u8, 1.0))
-            pad: ui.Insets.all(0.0)
-            color: .Some(ui.Color.srgb(47u8, 55u8, 77u8, 1.0))
-            font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
-            text_trim: .Cap
-        })
-    }
     v.stack("eq_panel", ui.Box.fixed(275.0, 116.0)) { mut v =>
         v.stack("eq_scaled", ui.Box.fixed(275.0, 116.0).with_style(eq_content_style)) { mut v =>
             v.image("eq_skin", ui.Size { w: 275.0, h: 116.0 }, macamp.skin_image(2u32))
+            v.col("eq_preset_bevel_layer", ui.Box.fixed(275.0, 116.0).with_style(over_clear)) { mut v =>
+                v.spacer("eq_pb_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 18.0 })
+                v.row("eq_pb_row", ui.Box.fixed(275.0, 12.0)) { mut v =>
+                    v.spacer("eq_pb_left", ui.Sizing.Fixed { pt: 217.0 }, ui.Sizing.Fixed { pt: 12.0 })
+                    v.canvas("eq_preset_bevel_c", ui.Size { w: 44.0, h: 12.0 }, |mut c, _t| {
+                        macamp.paint_step_bevel_face(mut c, 0.0, 0.0, 44.0, 12.0)
+                    })
+                }
+            }
             // Authentic recessed header EQ graph at [86,17,114,19] between AUTO and PRESETS
             v.col("eq_curve_layer", ui.Box.fixed(275.0, 116.0).with_style(over_clear)) { mut v =>
                 v.spacer("eq_curve_top", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 17.0 })
@@ -298,7 +284,8 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                     macamp.lamp_button(mut v, "eq_bypass", "ON", s.eq_enabled, LampSpec { w: 25.0, h: 12.0, bx: 0.000, by: 0.000, bw: 24.000, bh: 12.000, led_w: 3.0, label_cx: 14.563, label_cy: 6.000, label_w: 14.0, font_pt: 6.0 }, false, Msg.EqEnabled)
                     macamp.lamp_button(mut v, "eq_auto_btn", "AUTO", s.eq_auto, LampSpec { w: 33.0, h: 12.0, bx: 0.000, by: 0.000, bw: 32.000, bh: 12.000, led_w: 3.0, label_cx: 20.094, label_cy: 6.000, label_w: 22.0, font_pt: 6.0 }, false, Msg.EqAuto)
                     v.spacer("eq_control_gap_2", ui.Sizing.Fixed { pt: 145.0 }, ui.Sizing.Fixed { pt: 12.0 })
-                    v.button_box("eq_preset", "PRESETS", ui.Sizing.Fixed { pt: 44.0 }, ui.Sizing.Fixed { pt: 12.0 }, preset_btn_style, Msg.PresetMenu { open: !s.preset_menu })
+                    let preset_face_btn_style = v.style(ui.Style { bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0)), border_w: 0.0, border: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.0)), hover_bg: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 0.10)), pressed_bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 0.12)), pad: ui.Insets.all(0.0), color: .Some(ui.Color.srgb(47u8, 55u8, 77u8, 1.0)), font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center), text_trim: .Cap })
+                    v.button_box("eq_preset", "PRESETS", ui.Sizing.Fixed { pt: 44.0 }, ui.Sizing.Fixed { pt: 12.0 }, preset_face_btn_style, Msg.PresetMenu { open: !s.preset_menu })
                     v.spacer("eq_control_right", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 12.0 })
                 }
                 v.spacer("eq_to_tracks", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 8.0 })
@@ -377,6 +364,10 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                     v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods {}, Msg.JumpMode { mode: 1u64 })
                     v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { ctrl: true }, Msg.JumpMode { mode: 2u64 })
                     v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { cmd: true }, Msg.JumpMode { mode: 2u64 })
+                    v.key(ui.KeyIn.Left, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Eq, dx: -10.0, dy: 0.0 })
+                    v.key(ui.KeyIn.Right, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Eq, dx: 10.0, dy: 0.0 })
+                    v.key(ui.KeyIn.Up, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Eq, dx: 0.0, dy: 10.0 })
+                    v.key(ui.KeyIn.Down, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Eq, dx: 0.0, dy: -10.0 })
                     v.key(ui.KeyIn.Char { ch: 79u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
                     v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { shift: true }, Msg.VisOscStyleCycle)
                     v.key(ui.KeyIn.Char { ch: 49u32 }, ui.Mods {}, Msg.VisualMode { mode: .Bars })
@@ -657,6 +648,7 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
     let well_style = v.style(ui.Style { bg: .Some(black), border_w: 0.0, pad: ui.Insets.all(0.0), clip_children: true })
     let sb_track_style = v.style(ui.Style { bg: .Some(ui.Color.srgb(41u8, 41u8, 64u8, 1.0)), border_w: 0.0, pad: ui.Insets.all(0.0) })
     let metal_btn = pl_metal_button_style(mut v)
+    let metal_clear_btn = v.style(ui.Style { bg: .Some(ui.Color.srgb(189u8, 206u8, 214u8, 1.0)), border_w: 0.0, border: .Some(ui.Color.srgb(189u8, 206u8, 214u8, 1.0)), hover_bg: .Some(ui.Color.srgb(205u8, 220u8, 228u8, 1.0)), pressed_bg: .Some(ui.Color.srgb(165u8, 180u8, 192u8, 1.0)), pad: ui.Insets.all(0.0), color: .Some(ui.Color.srgb(47u8, 55u8, 77u8, 1.0)), font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center), text_trim: .Cap })
     let time_btn_style = pl_time_button_style(mut v)
     let menu_item_style = v.style(ui.Style {
         bg: .Some(black)
@@ -752,13 +744,13 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                     v.spacer("za_top", ui.Sizing.Fixed { pt: 126.0 }, ui.Sizing.Fixed { pt: 1.0 })
                     v.row("pl_actions", ui.Box.fixed(126.0, 18.0)) { mut v =>
                         v.spacer("pl_action_left", ui.Sizing.Fixed { pt: 14.0 }, ui.Sizing.Fixed { pt: 18.0 })
-                        v.button_box("pl_add", "ADD", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 18.0 }, metal_btn, Msg.PickFiles)
+                        v.button_box("pl_add", "ADD", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 18.0 }, metal_clear_btn, Msg.PickFiles)
                         v.spacer("za_g1", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 18.0 })
-                        v.button_box("pl_rem", "REM", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 18.0 }, metal_btn, Msg.Remove)
+                        v.button_box("pl_rem", "REM", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 18.0 }, metal_clear_btn, Msg.Remove)
                         v.spacer("za_g2", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 18.0 })
-                        v.button_box("pl_sel", "SEL", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 18.0 }, metal_btn, Msg.SelectAll)
+                        v.button_box("pl_sel", "SEL", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 18.0 }, metal_clear_btn, Msg.SelectAll)
                         v.spacer("za_g3", ui.Sizing.Fixed { pt: 7.0 }, ui.Sizing.Fixed { pt: 18.0 })
-                        v.button_box("pl_misc", "MISC", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 18.0 }, metal_btn, Msg.PlMiscMenu)
+                        v.button_box("pl_misc", "MISC", ui.Sizing.Fixed { pt: 22.0 }, ui.Sizing.Fixed { pt: 18.0 }, metal_clear_btn, Msg.PlMiscMenu)
                         v.spacer("za_tail", ui.Sizing.Fixed { pt: 3.0 }, ui.Sizing.Fixed { pt: 18.0 })
                     }
                     v.spacer("za_bot", ui.Sizing.Fixed { pt: 126.0 }, ui.Sizing.Fixed { pt: 5.0 })
@@ -851,6 +843,8 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                 v.key(ui.KeyIn.End, ui.Mods {}, Msg.SelectLast)
                 v.key(ui.KeyIn.Up, ui.Mods { opt: true }, Msg.MoveUp)
                 v.key(ui.KeyIn.Down, ui.Mods { opt: true }, Msg.MoveDown)
+                v.key(ui.KeyIn.Left, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: -10.0, dy: 0.0 })
+                v.key(ui.KeyIn.Right, ui.Mods { opt: true }, Msg.Nudge { id: WinId.Pl, dx: 10.0, dy: 0.0 })
                 v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods {}, Msg.JumpMode { mode: 1u64 })
                 v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { ctrl: true }, Msg.JumpMode { mode: 2u64 })
                 v.key(ui.KeyIn.Char { ch: 106u32 }, ui.Mods { cmd: true }, Msg.JumpMode { mode: 2u64 })
@@ -904,6 +898,9 @@ pub fn pl_panel(s: State, mut v: ui.View<Msg>) {
                     }
                 }
             }
+        }
+        v.col("pl_bevel_layer", ui.Box.fixed(275.0, 116.0).with_style(over_clear)) { mut v =>
+            v.canvas("pl_bevel_faces_c", ui.Size { w: 275.0, h: 116.0 }, |mut c, _t| { macamp.paint_pl_action_bevels(mut c) })
         }
     }
 }

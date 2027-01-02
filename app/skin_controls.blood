@@ -93,6 +93,47 @@ pub struct LampSpec {
 /// row0 (173,181,198), row1 (239,255,255), interior flat (189,206,214),
 /// rows bh-3 (173,181,198), bh-2 (123,132,148), bh-1 (74,90,107).
 /// 25 rects max -> 50 triangles (well under 128-tri canvas budget).
+/// Canonical Winamp stepped metallic bevel face (outer frame, bright #EFFFF highlight, flat #BDCED6 face, banded shadow)
+/// usable standalone for buttons whose label is drawn by a transparent native `button_box` above it.
+pub fn paint_step_bevel_face(mut c: ui.canvas.Ctx, ox: f32, oy: f32, bw: f32, bh: f32) {
+    let outer = ui.Color.srgb(173u8, 181u8, 198u8, 1.0)
+    let hi = ui.Color.srgb(239u8, 255u8, 255u8, 1.0)
+    let face = ui.Color.srgb(189u8, 206u8, 214u8, 1.0)
+    let shad = ui.Color.srgb(123u8, 132u8, 148u8, 1.0)
+    let dark = ui.Color.srgb(41u8, 41u8, 64u8, 1.0)
+    macamp.vector_fill(mut c, ox, oy, bw, bh, outer)
+    macamp.vector_fill(mut c, ox, oy, bw - 1.0, 1.0, hi)
+    macamp.vector_fill(mut c, ox, oy, 1.0, bh - 1.0, hi)
+    macamp.vector_fill(mut c, ox + 2.0, oy + 2.0, bw - 4.0, bh - 4.0, face)
+    macamp.vector_fill(mut c, ox + 1.0, oy + bh - 3.0, bw - 2.0, 1.0, outer)
+    macamp.vector_fill(mut c, ox + 1.0, oy + bh - 2.0, bw - 2.0, 1.0, shad)
+    macamp.vector_fill(mut c, ox + bw - 3.0, oy + 1.0, 1.0, bh - 2.0, outer)
+    macamp.vector_fill(mut c, ox + bw - 2.0, oy + 1.0, 1.0, bh - 2.0, shad)
+    macamp.vector_fill(mut c, ox + bw - 1.0, oy, 1.0, bh, dark)
+    macamp.vector_fill(mut c, ox, oy + bh - 1.0, bw, 1.0, dark)
+}
+
+/// Paint perimeter bevel rims (bright top/left highlight, banded bottom/right shadow) around the 4 playlist action
+/// buttons without touching interior label ink (interiors are painted by native `button_box` faces).
+pub fn paint_pl_action_bevels(mut c: ui.canvas.Ctx) {
+    let outer = ui.Color.srgb(173u8, 181u8, 198u8, 1.0)
+    let hi = ui.Color.srgb(239u8, 255u8, 255u8, 1.0)
+    let shad = ui.Color.srgb(123u8, 132u8, 148u8, 1.0)
+    let dark = ui.Color.srgb(41u8, 41u8, 64u8, 1.0)
+    for i in 0..4u64 {
+        let ox = 14.0 + i.to_f32() * 29.0
+        let oy = 86.0
+        // 6 perimeter rects per button (12 triangles each -> 48 total, well under 128 budget).
+        macamp.vector_fill(mut c, ox, oy, 22.0, 1.0, hi)
+        macamp.vector_fill(mut c, ox, oy, 1.0, 18.0, hi)
+        macamp.vector_fill(mut c, ox + 1.0, oy + 1.0, 20.0, 1.0, outer)
+        macamp.vector_fill(mut c, ox, oy + 17.0, 22.0, 1.0, dark)
+        macamp.vector_fill(mut c, ox + 21.0, oy, 1.0, 18.0, dark)
+        macamp.vector_fill(mut c, ox + 1.0, oy + 16.0, 20.0, 1.0, shad)
+        macamp.vector_fill(mut c, ox + 20.0, oy + 1.0, 1.0, 15.0, shad)
+    }
+}
+
 fn paint_winamp_bevel_face(mut c: ui.canvas.Ctx, spec: LampSpec, active: bool, repeat_one: bool) {
     let ox = spec.bx
     let oy = spec.by
@@ -370,13 +411,13 @@ pub fn draw_readouts(s: State, mut v: ui.View<Msg>) {
     let stereo_on = s.loaded && s.channels >= 2u64
     let mono_style = v.style(ui.Style {
         color: .Some(if mono_on { ui.Color.srgb(0u8, 255u8, 0u8, 1.0) } else { gray })
-        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
+        font: ui.Font.aligned(5.0, ui.FACE_BOLD, .Center)
         text_trim: .Cap
         pad: ui.Insets.all(0.0)
     })
     let channel_style = v.style(ui.Style {
         color: .Some(if stereo_on { ui.Color.srgb(0u8, 255u8, 0u8, 1.0) } else { gray })
-        font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
+        font: ui.Font.aligned(5.0, ui.FACE_BOLD, .Center)
         text_trim: .Cap
         pad: ui.Insets.all(0.0)
     })

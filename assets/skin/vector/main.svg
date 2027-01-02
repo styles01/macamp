@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="275" height="116" viewBox="0 0 275 116">
 <defs>
-<linearGradient id="bodyMetal" x1="0" y1="0" x2="275" y2="116" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3d3d64"/><stop offset="0.5" stop-color="#383859"/><stop offset="1" stop-color="#2c2c45"/></linearGradient>
+<linearGradient id="bodyMetal" x1="0" y1="0" x2="275" y2="116" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#343454"/><stop offset="0.5" stop-color="#343454"/><stop offset="1" stop-color="#343454"/></linearGradient>
 <linearGradient id="titleMetal" x1="0" y1="0" x2="0" y2="14" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#383857"/><stop offset="0.5" stop-color="#2c2c45"/><stop offset="1" stop-color="#353552"/></linearGradient>
 <linearGradient id="goldTape" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ecce7a"/><stop offset="0.2" stop-color="#ffffff"/><stop offset="0.45" stop-color="#45413c"/><stop offset="0.72" stop-color="#a3946a"/><stop offset="1" stop-color="#ecce7a"/></linearGradient>
 <linearGradient id="goldBtn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8c47c"/><stop offset="0.5" stop-color="#b69c54"/><stop offset="1" stop-color="#8d753a"/></linearGradient>
@@ -101,4 +101,10 @@
 <g id="eject_face"><rect x="136" y="88" width="22" height="17" fill="#4a5a6b"/><rect x="136" y="88" width="21" height="1" fill="#adb5c6"/><rect x="136" y="88" width="1" height="16" fill="#adb5c6"/><rect x="137" y="89" width="20" height="15" fill="#bdced6"/><rect x="137" y="89" width="20" height="1" fill="#efffff"/><rect x="137" y="89" width="1" height="15" fill="#efffff"/><rect x="137" y="103" width="20" height="1" fill="#7b8494"/><rect x="156" y="89" width="1" height="15" fill="#7b8494"/></g>
 <g id="glyph-eject"><polygon points="147,90.0 140.2,97.4 153.8,97.4" fill="#4A5A6B"/><polygon points="147,91.0 141.8,96.6 152.2,96.6" fill="#97A8B9"/><rect x="140.0" y="98.3" width="14" height="3.6" fill="#4A5A6B"/><rect x="140.7" y="98.9" width="12.6" height="2.4" fill="#97A8B9"/></g>
 
+<g id="reference-bolt-emblem">
+  <polygon points="258.0,90.0 264.5,90.0 260.0,96.2 265.5,96.2 251.8,105.5 255.2,98.8 249.8,98.8" fill="#483830"/>
+  <polygon points="258.5,90.8 263.2,90.8 258.8,96.9 263.8,96.9 253.4,103.8 256.2,98.0 251.4,98.0" fill="#A7641F"/>
+  <polygon points="258.5,90.8 262.2,90.8 258.0,96.9 253.2,96.9" fill="#ADAFB5"/>
+  <polygon points="256.2,98.0 261.0,97.4 255.0,102.6" fill="#A68531"/>
+</g>
 </svg>

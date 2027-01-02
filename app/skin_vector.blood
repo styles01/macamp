@@ -160,7 +160,6 @@ pub fn paint_slider(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, enabled: b
     macamp.vector_fill(mut c, 0.0, 2.0, w, 9.0, groove)
     macamp.vector_fill(mut c, 0.0, 2.0, w, 1.0, ui.Color.srgb(6u8, 6u8, 12u8, 1.0))
     macamp.vector_fill(mut c, 0.0, 10.0, w, 1.0, ui.Color.srgb(101u8, 101u8, 114u8, 1.0))
-    let fill_w = travel * clamped
     let top_c = if !enabled { ui.Color.srgb(68u8, 73u8, 83u8, 1.0) }
         else if warm { ui.Color.srgb(151u8, 92u8, 33u8, 1.0) }
         else { ui.Color.srgb(30u8, 105u8, 22u8, 1.0) }
@@ -168,12 +167,13 @@ pub fn paint_slider(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, enabled: b
     let bot_c = if !enabled { ui.Color.srgb(94u8, 100u8, 110u8, 1.0) }
         else if warm { ui.Color.srgb(219u8, 132u8, 47u8, 1.0) }
         else { ui.Color.srgb(40u8, 153u8, 28u8, 1.0) }
-    let bar_w = std.num.max(fill_w, 0.0)
+    // Classic Winamp volume/balance strips span the full groove continuously; the bevel thumb on top marks position.
+    let bar_w = w - 2.0
     if bar_w > 0.0 {
-        macamp.vector_fill(mut c, 0.0, 4.0, bar_w, 1.0, top_c)
-        macamp.vector_fill(mut c, 0.0, 5.0, bar_w, 1.0, mid_c)
-        macamp.vector_fill(mut c, 0.0, 6.0, bar_w, 1.0, bot_c)
-        macamp.vector_fill(mut c, 0.0, 7.0, bar_w, 1.0, mid_c)
+        macamp.vector_fill(mut c, 1.0, 4.0, bar_w, 1.0, top_c)
+        macamp.vector_fill(mut c, 1.0, 5.0, bar_w, 1.0, mid_c)
+        macamp.vector_fill(mut c, 1.0, 6.0, bar_w, 1.0, bot_c)
+        macamp.vector_fill(mut c, 1.0, 7.0, bar_w, 1.0, mid_c)
     }
     let thumb_x = clamped * travel
     let face_c = macamp.slider_thumb_face(enabled)

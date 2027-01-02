@@ -264,3 +264,13 @@ test "VisualSettings fields persist across config round-trip and partial milk pr
     assert mvis.settings.wave_thick && mvis.settings.wave_usedots
     assert (mvis.settings.wave_color.g - 0.5).abs() < 0.002
 }
+
+
+test "muted persists in config round-trip" {
+    let s = State { muted: true, volume: 0.65 }
+    let txt = macamp.config_to_text(s)
+    assert txt.contains("muted=1")
+    let s2 = State {}
+    macamp.config_apply_text(mut s2, txt)
+    assert s2.muted && (s2.volume - 0.65).abs() < 0.01
+}
