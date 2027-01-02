@@ -154,6 +154,8 @@ test "damaged files give fewer answers and never a trap" (seed: u64) {
                     std.sys.Fs.write("/f", bad)?
                     let t = read_tags("/f")?
                     assert t.seconds >= 0.0
+                    let lbl = brief_tag_label("/f")
+                    assert !lbl.contains("/f")
                 }
             }
         }
@@ -190,6 +192,144 @@ test "a length without a header is reckoned from the first frames" {
             args.push(path.clone())
             ffmpeg(args)?
             assert (read_tags(path)?.seconds - 20.0).abs() < 0.5
+        }
+    }
+}
+
+test "brief_tag_label reads Artist - Title across containers and skips cover and lyrics" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sound-brief")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let picture = dir.join("cover.jpg")?
+        ffmpeg(["-f", "lavfi", "-i", "testsrc=s=64x64", "-frames:v", "1", picture.clone()])?
+        for name in ["a.m4a", "b.m4a", "c.mp3", "d.flac", "e.wav", "f.aiff"] {
+            let path = dir.join(name)?
+            let args: Vec<str> = ["-f", "lavfi", "-i", "sine=440:d=0.4"]
+            if name == "a.m4a" || name == "b.m4a" || name == "c.mp3" || name == "d.flac" {
+                for a in ["-i", picture.clone(), "-map", "0:a", "-map", "1:v", "-c:v", "copy", "-disposition:v", "attached_pic"] { args.push(a.clone()) }
+            }
+            let codec_args: Vec<str> = match name {
+                "a.m4a" => ["-c:a", "aac", "-b:a", "160k"]
+                "b.m4a" => ["-c:a", "alac"]
+                "c.mp3" => ["-id3v2_version", "3"]
+                "f.aiff" => ["-write_id3v2", "1"]
+                _ => []
+            }
+            for a in codec_args { args.push(a.clone()) }
+            for a in [
+                "-metadata", "title=Neon Skyline", "-metadata", "artist=MacAMP",
+                "-metadata", "lyrics=[00:01]never in brief",
+            ] { args.push(a.clone()) }
+            args.push(path.clone())
+            ffmpeg(args)?
+            let full = read_tags(path)?
+            assert full.title == "Neon Skyline"
+            let brief = brief_tag_label(path)
+            assert brief.len() > 0 && brief != name
+            assert brief == (if full.artist.is_empty() { full.title } else { "${full.artist} - ${full.title}" })
+            assert brief.contains("Neon Skyline")
+            if full.artist == "MacAMP" { assert brief == "MacAMP - Neon Skyline" }
+            let quick = scan(path, false)?
+            assert quick.title == full.title && quick.artist == full.artist
+            assert quick.cover.is_none() && quick.lyrics.is_empty() && quick.lines.is_empty()
+        }
+    }
+}
+
+test "brief_tag_label handles UTF-16 ID3, fallbacks, untagged and damaged files" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sound-brief-utf")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+
+        // 1. Hand-built UTF-16LE (encoding 1, BOM) TIT2 and TPE1 on a tagless MP3 stream.
+        let bare_mp3 = dir.join("bare.mp3")?
+        ffmpeg(["-f", "lavfi", "-i", "sine=440:d=0.4", "-id3v2_version", "0", bare_mp3.clone()])?
+        let tit2 = frame("TIT2", b"\x01\xFF\xFE\x43\x00\x61\x00\x66\x00\xE9\x00\x20\x00\x1C\x59")
+        let tpe1 = frame("TPE1", b"\x01\xFF\xFE\x4D\x00\x61\x00\x63\x00\x41\x00\x4D\x00\x50\x00")
+        let mut_frames = tit2
+        for b in tpe1 { mut_frames.push(b) }
+        let tagged_bytes = tag(3, 0, mut_frames)
+        for b in std.sys.Fs.read(bare_mp3)? { tagged_bytes.push(b) }
+        let utf_path = dir.join("utf16.mp3")?
+        std.sys.Fs.write(utf_path, tagged_bytes)?
+        assert read_tags(utf_path)?.title == "Café 夜"
+        assert brief_tag_label(utf_path) == "MacAMP - Café 夜"
+
+        // 2. ffmpeg's own UTF-16 ID3v2.3 tag (non-Latin-1 characters force encoding 1).
+        let ff_utf = dir.join("ff-utf.mp3")?
+        ffmpeg([
+            "-f", "lavfi", "-i", "sine=330:d=0.3", "-id3v2_version", "3",
+            "-metadata", "title=Tröst & 夜", "-metadata", "artist=Ann O'Neil", ff_utf.clone(),
+        ])?
+        assert brief_tag_label(ff_utf) == "Ann O'Neil - Tröst & 夜"
+
+        // 3. Fallback contract: title only, artist only, untagged (never the file name).
+        let only_title = dir.join("title-only.mp3")?
+        ffmpeg(["-f", "lavfi", "-i", "sine=440:d=0.2", "-metadata", "title=Solo Title", only_title.clone()])?
+        assert brief_tag_label(only_title) == "Solo Title"
+        let only_artist = dir.join("artist-only.mp3")?
+        ffmpeg(["-f", "lavfi", "-i", "sine=440:d=0.2", "-metadata", "artist=Solo Artist", only_artist.clone()])?
+        assert brief_tag_label(only_artist) == "Solo Artist"
+        let untagged = dir.join("untagged-neon-file.mp3")?
+        ffmpeg(["-f", "lavfi", "-i", "sine=440:d=0.2", "-id3v2_version", "0", untagged.clone()])?
+        assert brief_tag_label(untagged) == ""
+        let untagged_flac = dir.join("untagged-flac.flac")?
+        ffmpeg(["-f", "lavfi", "-i", "sine=440:d=0.2", "-c:a", "flac", untagged_flac.clone()])?
+        assert brief_tag_label(untagged_flac) == ""
+
+        // 4. Missing, directory and malformed tiny files all give "" without trapping.
+        assert brief_tag_label(dir.join("does-not-exist.m4a")?) == ""
+        assert brief_tag_label(dir.path()) == ""
+        let bad_list: [Vec<u8>; 5] = [
+            b"ID3".to_vec(), b"fLaC".to_vec(), b"RIFF\x04\x00\x00\x00WAVE".to_vec(),
+            b"FORM\x00\x00\x00\x04AIFF".to_vec(), b"not a sound file at all, just words".to_vec(),
+        ]
+        let empty_file = dir.join("empty.bin")?
+        std.sys.Fs.write(empty_file, Vec.filled(0u64, 0u8))?
+        assert brief_tag_label(empty_file) == ""
+        for bad in move bad_list {
+            let p = dir.join("junk.bin")?
+            std.sys.Fs.write(p, bad)?
+            assert brief_tag_label(p) == ""
+        }
+
+        // 5. Truncated real tagged files: cut before text frames or mid-header give "" and never trap.
+        let flac_path = dir.join("cut.flac")?
+        ffmpeg(["-f", "lavfi", "-i", "sine=440:d=0.2", "-c:a", "flac", "-metadata", "title=Should Not Be Found", flac_path.clone()])?
+        let flac_bytes = std.sys.Fs.read(flac_path)?
+        let flac_cut = flac_bytes[..12].to_vec()
+        let flac_short = dir.join("flac-short.flac")?
+        std.sys.Fs.write(flac_short, flac_cut)?
+        assert brief_tag_label(flac_short) == ""
+
+        // ID3 header promising 30-byte TIT2 frame with only 4 body bytes present in the file.
+        let broken_tag = tag(3, 0, b"TIT2\x00\x00\x00\x1E\x00\x00\x03Ne")
+        let broken_path = dir.join("broken-id3.mp3")?
+        std.sys.Fs.write(broken_path, broken_tag)?
+        assert brief_tag_label(broken_path) == ""
+
+        // M4A cut right after ftyp: no moov/ilst title atom available.
+        let m4a_tagged = dir.join("cut.m4a")?
+        ffmpeg(["-f", "lavfi", "-i", "sine=440:d=0.2", "-c:a", "aac", "-metadata", "title=Hidden", m4a_tagged.clone()])?
+        let m4a_bytes = std.sys.Fs.read(m4a_tagged)?
+        let m4a_cut = m4a_bytes[..16].to_vec()
+        let m4a_short = dir.join("m4a-short.m4a")?
+        std.sys.Fs.write(m4a_short, m4a_cut)?
+        assert brief_tag_label(m4a_short) == ""
+
+        // Every other truncation length of a tagged MP3 and M4A never traps and never echoes its name.
+        let mp3_full = std.sys.Fs.read(utf_path)?
+        for round in 0..60u64 {
+            let n_mp3 = round * mp3_full.len() / 60
+            let p1 = dir.join("trunc1.mp3")?
+            std.sys.Fs.write(p1, mp3_full[..n_mp3].to_vec())?
+            let l1 = brief_tag_label(p1)
+            assert l1 != "trunc1" && !l1.contains("trunc1")
+            let n_m4a = round * m4a_bytes.len() / 60
+            let p2 = dir.join("trunc2.m4a")?
+            std.sys.Fs.write(p2, m4a_bytes[..n_m4a].to_vec())?
+            let l2 = brief_tag_label(p2)
+            assert l2 != "trunc2" && !l2.contains("trunc2")
         }
     }
 }

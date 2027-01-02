@@ -1,4 +1,5 @@
-/// The equalizer: ten bands an octave apart, a preamp, and a limiter behind them. Pure: nothing here
+/// The equalizer: ten bands at the classic Winamp frequencies (60 Hz to 16 kHz), a preamp, and a
+/// limiter behind them. Pure: nothing here
 /// touches the machine. It works in place on interleaved stereo `f32` at 44.1 kHz.
 ///
 /// Each band is a bell (Andrew Simper's state-variable form of the RBJ peaking filter), which stays
@@ -9,7 +10,7 @@ namespace sound
 /// Frames in a second, for everything in this package.
 pub const RATE: u64 = 44_100
 
-/// The middle of each band, in Hz.
+/// The middle of each band, in Hz: the frequencies printed on a classic Winamp EQ.
 pub const BANDS: [f64; 10] = [60.0, 170.0, 310.0, 600.0, 1000.0, 3000.0, 6000.0, 12000.0, 14000.0, 16000.0]
 
 /// How each band is named in an interface.
@@ -25,8 +26,7 @@ priv const RATE_F: f64 = 44_100.0
 
 /// Where the limiter holds peaks. Above it a soft knee bends what is left, never past 1.0.
 priv const CEILING: f64 = 0.95
-/// Frames a peak is held before the limiter lets go: longer than half a wave of 31 Hz, so that a
-/// steady bass note isn't bent.
+/// Frames a peak is held before the limiter lets go: long enough that a steady bass note isn't bent.
 priv const HOLD: u32 = 1100
 
 /// A value that eases to its target without a jump or a corner (a critically damped spring).

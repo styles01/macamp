@@ -172,7 +172,7 @@ static int32_t reopen(struct sm_file *f) {
     if (f->resampler) { AudioConverterDispose(f->resampler); f->resampler = NULL; }
     free(f->scratch); f->scratch = NULL;
     free(f->feed); f->feed = NULL;
-    CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, f->path, (CFIndex)f->path_len, false);
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)f->path, (CFIndex)f->path_len, false);
     if (!url) return kAudioFileInvalidFileError;
     int32_t e = AudioFileOpenURL(url, kAudioFileReadPermission, 0, &f->file);
     CFRelease(url);
@@ -269,22 +269,20 @@ static int64_t pull(struct sm_file *f, float *out, int64_t want) {
 
 int64_t sm_file_read(struct sm_file *f, float *out, size_t samples) { return pull(f, out, (int64_t)(samples / 2)); }
 
+static bool aac_format(uint32_t format) {
+    // 'aac ' LC, 'aach' HE, 'aacp' HE v2, 'aacl' LD, 'aace' ELD and the other AAC variants.
+    return (format & 0xFFFFFF00u) == 0x61616300u;
+}
+
 int32_t sm_file_seek(struct sm_file *f, uint64_t to) {
     int64_t frame = to > (uint64_t)f->length ? f->length : (int64_t)to;
-    // AAC packet seeks can leave the decoder on a different priming state than a
-    // sequential read. Decode from the start for deterministic sample output.
-    if (f->format == kAudioFormatMPEG4AAC) {
-        OSStatus e = reopen(f);
-        if (e) return e;
-        f->at = 0;
-        if (frame > 0) {
-            int64_t n = pull(f, NULL, frame);
-            if (n < 0) return (int32_t)n;
-        }
-        return 0;
-    }
+    int aac = aac_format(f->format);
+    // Seek in the container, then read and throw away only the bounded run-up before the target.
+    // That refills our resampler and settles the decoder's overlap state without touching `frame`
+    // frames of audio. `from` is a whole number of our_step frames so it maps to an exact native
+    // frame and the discard lands on `frame` to the sample.
     int64_t from = frame, native = frame;
-    if (f->rate != RATE) {
+    if (f->rate != RATE || aac) {
         from = frame > RUN_UP ? frame - RUN_UP : 0;
         if (f->our_step) {
             from -= from % f->our_step;
@@ -293,10 +291,18 @@ int32_t sm_file_seek(struct sm_file *f, uint64_t to) {
             native = (int64_t)((double)from * f->rate / RATE + 0.5);
         }
     }
-    OSStatus e = ExtAudioFileSeek(f->ext, native);
-    if (e) return e;
-    if (f->resampler) AudioConverterReset(f->resampler);
-    f->at = from;
+    if (aac && from == 0) {
+        // ExtAudioFileSeek(0) on an AAC stream skips the encoder priming trim. A fresh decoder
+        // already sits at exact frame 0; the skip below is still bounded by RUN_UP + our_step.
+        OSStatus e = reopen(f);
+        if (e) return e;
+        f->at = 0;
+    } else {
+        OSStatus e = ExtAudioFileSeek(f->ext, native);
+        if (e) return e;
+        if (f->resampler) AudioConverterReset(f->resampler);
+        f->at = from;
+    }
     if (frame > from) {
         int64_t n = pull(f, NULL, frame - from);
         if (n < 0) return (int32_t)n;
