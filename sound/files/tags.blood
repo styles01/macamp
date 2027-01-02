@@ -208,7 +208,8 @@ priv fn picture_kind(b: [u8], move said: str) -> str {
 }
 
 
-/// Lightweight "Artist - Title" label from chunked tag scan (never reads whole file or cover art).
+/// Lightweight `"Artist - Title"` label from a chunked tag scan (never reads whole file, cover art or lyrics).
+/// Falls back to title alone or artist alone, and to `""` when untagged or unreadable — never the file name.
 pub fn brief_tag_label(path: str) -> str needs { std.sys.Fs } {
     let got: std.Option<Tags> = try { .Some(scan(path, false)?) } catch { e => .None }
     match move got {

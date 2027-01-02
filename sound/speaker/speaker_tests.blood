@@ -216,3 +216,227 @@ test "pulled-out headphones: silence at once, and paused" {
         assert s.state().queued == left && s.state().heard == before
     }
 }
+
+/// Constant stereo frames with separate left and right levels.
+priv fn lr_dc(frames: u64, l: f32, r: f32) -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity(frames * 2)
+    for _ in 0..frames { v.push(l); v.push(r) }
+    v
+}
+
+/// Largest jump between adjacent frames on either channel.
+priv fn step_stereo(v: [f32]) -> f64 {
+    let most: f64 = 0.0
+    for i in 1..v.len() / 2 {
+        most = std.f64.max(most, (v[i * 2].to_f64() - v[i * 2 - 2].to_f64()).abs())
+        most = std.f64.max(most, (v[i * 2 + 1].to_f64() - v[i * 2 - 1].to_f64()).abs())
+    }
+    most
+}
+
+/// Feeds constant stereo without starving or overflowing, pulling `frames` in small blocks.
+priv fn dc_pull(s: Speaker, l: f32, r: f32, frames: u64) -> Vec<f32> needs { Mac } {
+    let out: Vec<f32> = Vec.with_capacity(frames * 2)
+    let feed = lr_dc(1024, l, r)
+    let done: u64 = 0
+    let clock: u64 = 0
+    while done < frames {
+        let _ = s.write(feed)
+        let n = std.num.min<u64>(384, frames - done)
+        let part: Vec<f32> = Vec.filled(n * 2, 9.0)
+        s.pull(mut part, clock)
+        for x in part { out.push(x) }
+        done += n
+        clock += n * NS / RATE
+    }
+    out
+}
+
+priv fn near(a: f64, b: f64, eps: f64) -> bool { (a - b).abs() < eps }
+
+test "balance keeps centre unity and reaches exact pan law gains without clicks" {
+    provide { Mac } {
+        let s = Speaker.silent(16_384)?
+        defer s.close()
+        s.resume()
+        // One constant input for the whole test (L = R = 0.4), so output levels read the gains
+        // directly and adjacent-sample steps measure gain changes alone.
+        // Centre 0.5 is unity on both channels.
+        s.balance(0.5)
+        let centre = dc_pull(s, 0.4, 0.4, 3000)
+        assert near(centre[5000].to_f64(), 0.4, 0.000_01) && near(centre[5001].to_f64(), 0.4, 0.000_01)
+
+        // Hard left: left stays unity, right goes to 0.
+        s.balance(0.0)
+        let left = dc_pull(s, 0.4, 0.4, 4000)
+        assert near(left[7000].to_f64(), 0.4, 0.000_01) && left[7001] == 0.0
+        assert step_stereo(left) < 0.0008
+
+        // Hard right: left goes to 0, right stays unity.
+        s.balance(1.0)
+        let right = dc_pull(s, 0.4, 0.4, 4000)
+        assert right[7000] == 0.0 && near(right[7001].to_f64(), 0.4, 0.000_01)
+        assert step_stereo(right) < 0.0008
+
+        // Quarter pan: left unity, right half. Mono sum is still 0.6 (down from 0.8, never louder).
+        s.balance(0.25)
+        let quarter = dc_pull(s, 0.4, 0.4, 4000)
+        assert near(quarter[7000].to_f64(), 0.4, 0.000_01) && near(quarter[7001].to_f64(), 0.2, 0.000_01)
+        assert step_stereo(quarter) < 0.0008
+
+        // Symmetric three-quarter pan: left half, right unity.
+        s.balance(0.75)
+        let threeq = dc_pull(s, 0.4, 0.4, 4000)
+        assert near(threeq[7000].to_f64(), 0.2, 0.000_01) && near(threeq[7001].to_f64(), 0.4, 0.000_01)
+
+        // Volume and balance compose, and neither overwrites the other.
+        s.volume(0.5)
+        s.balance(0.25)
+        let composed = dc_pull(s, 0.4, 0.4, 4000)
+        assert near(composed[7000].to_f64(), 0.2, 0.000_01) && near(composed[7001].to_f64(), 0.1, 0.000_01)
+        s.volume(1.0) // change only volume: balance ratio must stay 1 : 0.5
+        let v_only = dc_pull(s, 0.4, 0.4, 4000)
+        assert near(v_only[7000].to_f64(), 0.4, 0.000_01) && near(v_only[7001].to_f64(), 0.2, 0.000_01)
+        s.balance(1.0) // change only balance: volume must stay 1.0 (R == input R, not 0.5 * R)
+        let b_only = dc_pull(s, 0.4, 0.4, 4000)
+        assert b_only[7000] == 0.0 && near(b_only[7001].to_f64(), 0.4, 0.000_01)
+        assert step_stereo(v_only) < 0.0008 && step_stereo(b_only) < 0.0008
+    }
+}
+
+test "balance snaps from silence and a dragged or jumped pan never steps full amplitude" {
+    provide { Mac } {
+        let s = Speaker.silent(16_384)?
+        defer s.close()
+        // Set hard left before a single sample has sounded: snaps while fade == 0, so R is zero
+        // from the very first sample (not ramping down from unity over 20 ms).
+        s.balance(0.0)
+        s.resume()
+        let from_silence = dc_pull(s, 0.5, 0.5, 3000)
+        for i in 0..3000 { assert from_silence[i * 2 + 1] == 0.0 }
+        assert from_silence[2998] == 0.5
+
+        // A hard step from hard left to hard right while sounding ramps over ~20 ms, never jumps.
+        s.balance(1.0)
+        let jump = dc_pull(s, 0.5, 0.5, 6000)
+        assert step_stereo(jump) < 0.0008 // max per-frame change is 0.5 / 882 = 0.000567
+        assert near(jump[11_998].to_f64(), 0.0, 0.000_01) && near(jump[11_999].to_f64(), 0.5, 0.000_01)
+
+        // Rapid slider dragging: change pan every few frames and measure adjacent deltas throughout.
+        let trace: Vec<f32> = []
+        let clock: u64 = 0
+        let pans: [f64; 12] = [0.0, 1.0, 0.15, 0.85, 0.25, 0.75, 0.05, 0.95, 0.5, 0.3, 0.7, 0.5]
+        for p in pans {
+            s.balance(p)
+            for _ in 0..12 {
+                let part: Vec<f32> = Vec.filled(2 * 11, 0.0)
+                s.pull(mut part, clock)
+                clock += 11 * NS / RATE
+                for x in part { trace.push(x) }
+            }
+        }
+        assert step_stereo(trace) < 0.0008
+        assert largest(trace) > 0.4
+    }
+}
+
+test "extreme balance values -5 and +5 clamp cleanly without NaN or negative gains" {
+    provide { Mac } {
+        let s = Speaker.silent(16_384)?
+        defer s.close()
+        s.resume()
+        s.balance(-5.0)
+        let l = dc_pull(s, 0.6, 0.6, 4000)
+        assert near(l[7000].to_f64(), 0.6, 0.000_01) && l[7001] == 0.0 // left unity, not boosted past 1
+        for i in 2000..4000 { assert l[i * 2] >= 0.0 && l[i * 2 + 1] >= 0.0 && !l[i * 2 + 1].is_nan() }
+        assert step_stereo(l[1000..]) < 0.0008
+
+        s.balance(5.0)
+        let r = dc_pull(s, 0.6, 0.6, 4000)
+        assert r[7000] == 0.0 && near(r[7001].to_f64(), 0.6, 0.000_01)
+        for i in 2000..4000 { assert r[i * 2] >= 0.0 && r[i * 2 + 1] >= 0.0 && !r[i * 2].is_nan() }
+        assert step_stereo(r) < 0.0008
+
+        // NaN input also lands on a finite clamped setting rather than poisoning the ring.
+        s.balance(std.f64.NAN)
+        let nn = dc_pull(s, 0.6, 0.6, 4000)
+        for x in nn { assert !x.is_nan() }
+        assert near(nn[7000].to_f64(), 0.6, 0.000_01) && nn[7001] == 0.0
+
+        // Negative input on a fresh speaker confirms non-negative gains (no polarity flip).
+        let neg = Speaker.silent(16_384)?
+        defer neg.close()
+        neg.resume()
+        neg.balance(-5.0)
+        let nl = dc_pull(neg, -0.5, -0.5, 3000)
+        assert near(nl[5000].to_f64(), -0.5, 0.000_01) && nl[5001] == 0.0
+        neg.balance(5.0)
+        let nr = dc_pull(neg, -0.5, -0.5, 3000)
+        assert nr[5000] == 0.0 && near(nr[5001].to_f64(), -0.5, 0.000_01)
+        neg.volume(0.0)
+        let silenced = dc_pull(neg, -0.5, -0.5, 3000)
+        assert largest(silenced[2000..]) == 0.0 // after volume's 20 ms glide
+    }
+}
+
+priv fn silent_open_error(room: u64) -> Option<Error> needs { Mac } {
+    try {
+        let s = Speaker.silent(room)?
+        s.close()
+        .None
+    } catch {
+        e => .Some(e)
+    }
+}
+
+test "a speaker ring beyond the size cap is refused cleanly with NoSpeaker" {
+    provide { Mac } {
+        assert silent_open_error(1u64 << 25) == .Some(Error.NoSpeaker { code: -108 })
+        assert silent_open_error((1u64 << 20) + 1) == .Some(Error.NoSpeaker { code: -108 })
+        // The boundary itself still works and closes cleanly.
+        let s = Speaker.silent(1u64 << 20)?
+        assert s.state().queued == 0
+        s.close()
+    }
+}
+
+test "pretend_unplugged sets unplugged and pauses a silent speaker until resume" {
+    provide { Mac } {
+        // 1. Never-resumed silent speaker.
+        let fresh = Speaker.silent(44_100)?
+        let _ = fresh.write(steady(4000, 0.5))
+        fresh.pretend_unplugged()
+        let st0 = fresh.state()
+        assert st0.unplugged && !st0.playing
+        assert largest(pulled(fresh, 1000, 0)) == 0.0
+        assert fresh.state().unplugged && !fresh.state().playing
+        fresh.resume()
+        assert !fresh.state().unplugged && fresh.state().playing
+        assert pulled(fresh, 1000, 0)[1999] == 0.5
+        fresh.close()
+
+        // 2. Playing silent speaker: unplug silences immediately, consumes nothing more while
+        // unplugged, keeps unplugged/playing stable across pulls, and resumes cleanly.
+        let s = Speaker.silent(44_100)?
+        defer s.close()
+        s.resume()
+        let _ = s.write(steady(20_000, 0.5))
+        let _ = pulled(s, 2000, 0)
+        s.pretend_unplugged()
+        let st1 = s.state()
+        assert st1.unplugged && !st1.playing
+        let q_before = st1.queued
+        let p1 = pulled(s, 1000, 0)
+        let p2 = pulled(s, 1000, NS)
+        assert largest(p1) == 0.0 && largest(p2) == 0.0
+        assert s.state().queued == q_before
+        assert s.state().unplugged && !s.state().playing
+        // Writing while unplugged also leaves it unplugged and paused.
+        let _ = s.write(steady(1000, 0.5))
+        assert s.state().unplugged && !s.state().playing
+        s.resume()
+        assert !s.state().unplugged && s.state().playing
+        let again = pulled(s, 1000, 2 * NS)
+        assert again[1999] == 0.5
+    }
+}

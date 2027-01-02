@@ -75,6 +75,7 @@ struct sm_speaker {
     _Atomic uint64_t beats; // how often it ran
     float fade;         // 0 silent, 1 open
     float level;        // the volume on its way
+    float gl_cur, gr_cur; // left and right balance gains on their way to target
     float before[2];    // the last frame given out
     float tail[2];      // where the sound broke off, and how much of its dying away is left
     uint32_t tail_left;
@@ -148,17 +149,31 @@ static float step_level(struct sm_speaker *s, float want) REALTIME {
     return s->level;
 }
 
+static float step_gain(float cur, float want) REALTIME {
+    const float step = 1.0f / SWEEP;
+    if (cur < want) cur = cur + step < want ? cur + step : want;
+    else if (cur > want) cur = cur - step > want ? cur - step : want;
+    return cur;
+}
+
 // Plays up to `n` frames from the ring, fading towards `open`; ends early when it is closed.
 static uint32_t play(struct sm_speaker *s, float *out, uint64_t from, uint32_t n, bool open) REALTIME {
     float want = atomic_load_explicit(&s->volume, memory_order_relaxed);
     float bal = atomic_load_explicit(&s->balance, memory_order_relaxed);
+    if (!(bal >= 0.0f)) bal = 0.0f; // NaN and below centre-left
+    if (bal > 1.0f) bal = 1.0f;
     float gl = bal <= 0.5f ? 1.0f : 2.0f * (1.0f - bal);
     float gr = bal >= 0.5f ? 1.0f : 2.0f * bal;
-    if (s->fade == 0) s->level = want; // nobody hears it jump
+    if (s->fade == 0) {
+        // Nobody hears it jump from silence.
+        s->level = want;
+        s->gl_cur = gl;
+        s->gr_cur = gr;
+    }
     uint32_t i = 0;
     while (i < n) {
-        if (open && s->fade == 1 && s->level == want && gl == 1.0f && gr == 1.0f) {
-            // The usual case: whole pieces.
+        if (open && s->fade == 1 && s->level == want && gl == 1.0f && gr == 1.0f && s->gl_cur == 1.0f && s->gr_cur == 1.0f) {
+            // The usual case: whole pieces. Centre balance is unity on both sides, so volume alone scales.
             uint64_t at = (from + i) & s->mask;
             uint64_t piece = s->mask + 1 - at < n - i ? s->mask + 1 - at : n - i;
             if (want == 1) memcpy(out + 2 * i, s->ring + 2 * at, piece * 8);
@@ -168,9 +183,11 @@ static uint32_t play(struct sm_speaker *s, float *out, uint64_t from, uint32_t n
         }
         if (!open && s->fade == 0) break;
         float gain = step_fade(s, open) * step_level(s, want);
+        s->gl_cur = step_gain(s->gl_cur, gl);
+        s->gr_cur = step_gain(s->gr_cur, gr);
         const float *in = s->ring + 2 * ((from + i) & s->mask);
-        out[2 * i] = in[0] * gain * gl;
-        out[2 * i + 1] = in[1] * gain * gr;
+        out[2 * i] = in[0] * gain * s->gl_cur;
+        out[2 * i + 1] = in[1] * gain * s->gr_cur;
         i++;
     }
     return i;
@@ -292,6 +309,8 @@ struct sm_speaker *sm_speaker_new(uint64_t room) {
     s->last = UINT64_MAX;
     s->volume = 1;
     s->balance = 0.5f;
+    s->gl_cur = 1;
+    s->gr_cur = 1;
     s->quiet = true;
     return s;
 }
@@ -332,7 +351,8 @@ void sm_speaker_volume(struct sm_speaker *s, float volume) {
 }
 
 void sm_speaker_balance(struct sm_speaker *s, float pan) {
-    s->balance = pan > 1 ? 1 : pan > 0 ? pan : 0;
+    // NaN fails both comparisons and lands on 0; extreme pan values clamp to the hard ends.
+    s->balance = !(pan > 0) ? 0 : pan > 1 ? 1 : pan;
 }
 
 // The frame that sounds at `now`: the newest run that has begun by then says how far we are.

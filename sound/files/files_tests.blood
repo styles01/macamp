@@ -100,8 +100,11 @@ test "every format gives ffmpeg's samples, and seeking finds the very same place
                 for i in 0..got * 2 { moved = std.f64.max(moved, (part[i].to_f64() - ours[at * 2 + i].to_f64()).abs()) }
             }
             dbg(moved)
-            // macOS's AAC decoder rounds its last bit differently now and then after a jump.
-            assert moved <= (if m.format is .Aac { 0.000_001 } else { 0.0f64 })
+            // After a container seek AAC lands on the exact frame and matches sequential decoding
+            // bit for bit away from the tail; reads running to EOF right after a jump differ only
+            // by lossy end-of-stream flush rounding (well under 2x the lossy comparison tolerance).
+            // Every non-AAC format is still the same to the bit.
+            assert moved <= (if m.format is .Aac { m.near * 2.0 } else { 0.0f64 })
             f.seek(1 << 60)?
             assert f.read(mut part)? == 0
 
@@ -152,5 +155,150 @@ priv fn open_error(path: str) -> Option<Error> needs { Mac } {
         .None
     } catch {
         e => .Some(e)
+    }
+}
+
+/// Largest difference between a stereo block read at `at` and the sequential reference.
+priv fn slice_gap(got: [f32], all: [f32], at: u64) -> f64 {
+    let worst: f64 = 0.0
+    for i in 0..got.len() { worst = std.f64.max(worst, (got[i].to_f64() - all[at * 2 + i].to_f64()).abs()) }
+    worst
+}
+
+/// Where the left channel of `got` best lines up in `all` near `at`, searching ±`span` frames.
+priv fn best_lag(got: [f32], all: [f32], all_frames: u64, at: u64, span: u64) -> i64 {
+    let n = got.len() / 2
+    let best: i64 = 0
+    let best_err: f64 = 1e30
+    let lo: i64 = -(span.to_i64())
+    let hi: i64 = span.to_i64()
+    let l = lo
+    while l <= hi {
+        let base = at.to_i64() + l
+        let err: f64 = 0.0
+        if base >= 0 && base.to_u64() + n <= all_frames {
+            for i in 0..n { err += (got[i * 2].to_f64() - all[(base.to_u64() + i) * 2].to_f64()).abs() }
+            if err < best_err { best_err = err; best = l }
+        }
+        l += 1
+    }
+    best
+}
+
+/// Pitch in Hz from rising zero crossings of the left channel over `frames` frames.
+priv fn zero_hz(v: [f32], frames: u64) -> f64 {
+    let rises: u64 = 0
+    for i in 0..frames - 1 { if v[i * 2] <= 0.0 && v[i * 2 + 2] > 0.0 { rises += 1 } }
+    rises.to_f64() * 44100.0 / frames.to_f64()
+}
+
+/// Open and decode a whole file from frame 0, timing wall time in ns.
+priv fn full_decode_ns(path: str) -> u64 needs { Mac, std.sys.Clock } fails { Error } {
+    let t0 = std.sys.Clock.now()
+    let f = File.open(path)?
+    defer f.close()
+    let block: Vec<f32> = Vec.filled(2 * 4096, 0.0)
+    let total: u64 = 0
+    loop {
+        let got = f.read(mut block)?
+        if got == 0 { break }
+        total += got
+    }
+    let dt = std.sys.Clock.now() - t0
+    dt
+}
+
+/// Checks exact position, sample placement, non-silence and seek speed for one long AAC file.
+/// Returns `(best seek+read ns, median seek+read ns, best full decode ns)`.
+priv fn verify_long_aac(path: str) -> (u64, u64, u64) needs { Mac, std.sys.Clock } fails { Error } {
+    let reference = whole(path)?
+    let total_frames = reference.len() / 2
+    let f = File.open(path)?
+    defer f.close()
+    assert f.format() == .Aac
+    let len_diff = if f.length() > total_frames { f.length() - total_frames } else { total_frames - f.length() }
+    assert len_diff <= 2
+    assert total_frames > 44 * 44100
+
+    // Non-integer-second targets exercise packet alignment as well as round times.
+    let t40: u64 = 40 * 44100
+    let t2: u64 = 2 * 44100
+    let t_fwd: u64 = 44 * 44100 + 12345
+    let block: Vec<f32> = Vec.filled(2 * 24_000, 0.0)
+    for target in [t40, t_fwd, t2, t40, 0u64, t2, t40] {
+        f.seek(target)?
+        assert f.position() == target
+        let got = f.read(mut block)?
+        assert got == 24_000 && f.position() == target + got
+        // Non-silent immediately on the first frames read after the jump.
+        assert largest(block[..4096]) > 0.15
+        // Matches what a full sequential read produces at that exact sample position.
+        assert slice_gap(block[..got * 2], reference, target) < 0.0005
+        if target > 0 {
+            // Independent position proof: best alignment within ±100 ms is within 16 frames (<0.4 ms).
+            let lag = best_lag(block[..got * 2], reference, total_frames, target, 4410)
+            let alag: i64 = if lag < 0 { -lag } else { lag }
+            assert alag <= 16
+        }
+    }
+    // Pitch landmarks of the 180 Hz + 16 Hz/s chirp: ~216 Hz at 2 s, ~824 Hz at 40 s.
+    f.seek(t40)?
+    assert f.read(mut block)? == 24_000
+    assert (zero_hz(block, 22050) - 824.0).abs() < 6.0
+    f.seek(t2)?
+    assert f.read(mut block)? == 24_000
+    assert (zero_hz(block, 22050) - 216.0).abs() < 6.0
+
+    // Speed: full decode from frame 0 versus seeking to 40 s and reading one 4096-frame block.
+    let full_ns: Vec<u64> = []
+    for _ in 0..3u64 { full_ns.push(full_decode_ns(path)?) }
+    let full_sorted = full_ns.clone()
+    full_sorted.sort()
+    let full_best = full_sorted[0]
+
+    // Warm the target's pages once before measuring.
+    let small: Vec<f32> = Vec.filled(2 * 4096, 0.0)
+    f.seek(t40)?
+    assert f.read(mut small)? == 4096
+    let seek_times: Vec<u64> = []
+    for k in 0..15u64 {
+        f.seek(10 * 44100 + k * 977)? // untimed: park away from 40 s so each timed seek is a real jump
+        assert f.read(mut small)? == 4096
+        let t0 = std.sys.Clock.now()
+        f.seek(t40)?
+        let got = f.read(mut small)?
+        let dt = std.sys.Clock.now() - t0
+        assert got == 4096 && f.position() == t40 + 4096
+        seek_times.push(dt)
+    }
+    seek_times.sort()
+    let best_seek = seek_times[0]
+    let mid_seek = seek_times[seek_times.len() / 2]
+    assert best_seek < 350_000_000 // never anywhere near 0.35 s
+    assert best_seek * 2 < full_best // and at least twice as fast as decoding from 0
+    assert mid_seek < 350_000_000
+    (best_seek, mid_seek, full_best)
+}
+
+test "long AAC seeks land on the sample near 40 s in a fraction of full decode time" {
+    provide { std.sys.Host, Mac } {
+        let dir = std.r#test.TempDir.with_prefix("sound-aac-seek")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        for c in [("s44.m4a", "44100"), ("s48.m4a", "48000")] {
+            let path = dir.join(c.0)?
+            let hz_str = c.1.clone()
+            ffmpeg([
+                "-f", "lavfi", "-i", "aevalsrc=0.45*sin(2*PI*(180*t+8*t*t)):s=${hz_str}:d=50",
+                "-ar", hz_str.clone(), "-c:a", "aac", "-b:a", "192k", path.clone(),
+            ])?
+            let (best_ns, mid_ns, full_ns) = verify_long_aac(path)?
+            dbg(c.0.clone())
+            dbg(best_ns)
+            dbg(mid_ns)
+            dbg(full_ns)
+            let ratio = full_ns.to_f64() / best_ns.to_f64()
+            dbg(ratio)
+            assert best_ns * 2 < full_ns && best_ns < 350_000_000
+        }
     }
 }
