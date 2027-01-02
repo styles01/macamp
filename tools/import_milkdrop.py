@@ -213,7 +213,7 @@ def main(argv=None):
     for b in imported_bases:
         print("MACAMP_IMPORTED_BASE=" + b)
     print("MacAMP MilkDrop preset import complete in {:.1f}s".format(elapsed))
-    print("  .milk files found:      {}".format(len(milk_files)))
+    print("  Preset files found:     {}".format(len(milk_files)))
     print("  Converted to shader:    {}".format(ok))
     print("  Failed conversions:     {}".format(len(failures)))
     print("  Shaders written now:     {}".format(ok))
@@ -239,7 +239,7 @@ def main(argv=None):
     print("\nLoad in MacAMP:")
     print("  1. Open MacAMP and open the Visualization window (Alt+V, or menu -> VISUALIZER).")
     print("  2. If the Visualization window is already open, press L inside it to rescan the preset library.")
-    print("  3. Space / N / Right = next preset, P / Left = previous, R = random, F / Enter / double-click = fullscreen.")
+    print("  3. Space / N = next preset, Tab / M = preset browser, O or OPEN = import more presets, F / Enter = fullscreen.")
     return 0 if ok > 0 else 3
 
 
