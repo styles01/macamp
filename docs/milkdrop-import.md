@@ -15,7 +15,7 @@ on your machine in your user Library folder.
 ## What you need
 
 - **macOS** with Python 3 (already present with Xcode / Command Line Tools: `/usr/bin/python3`).
-- A folder containing `.milk` preset files (subfolders and `.MILK` uppercase extensions are handled automatically).
+- A folder containing `.milk` preset files (subfolders, nested author folders and uppercase `.MILK` extensions are all walked recursively) — standalone `.frag` GLSL files and folders containing them also work.
 - **No `pip` packages are needed**, and you do **not** need Xcode's Metal compiler during conversion.
   MacAMP compiles the generated Metal shader source on your GPU when it loads each preset.
 
@@ -35,7 +35,7 @@ MacAMP.app/Contents/Resources/tools/milkdrop/import-milkdrop.command
 2. Double-click **`import-milkdrop.command`**.
    - First time only, macOS may block an unsigned script: right-click `import-milkdrop.command` → **Open** → confirm **Open**.
 3. A **folder picker window** pops up. Choose your `.milk` presets folder and click **Choose**.
-4. A Terminal window shows progress and a summary when done (hundreds of presets convert in seconds).
+4. A Terminal window shows progress and a summary when done (a full ~558-preset library converts in one batch).
 
 If you cloned the repo instead, the same file is at `tools/import-milkdrop.command`.
 
@@ -53,10 +53,14 @@ Or against the scripts bundled inside `MacAMP.app` (works from any working direc
 python3 "/Applications/MacAMP.app/Contents/Resources/tools/milkdrop/import_milkdrop.py" "/path/to/your/milk/presets"
 ```
 
-You can also pass **several folders at once** (e.g. your base MilkDrop folder plus extra preset packs):
+You can pass **several folders or individual files at once** — for a full library of **~600 MilkDrop presets**, point it at the root folder of your preset pack and it recursively converts every subfolder in one command:
 
 ```bash
-python3 tools/import_milkdrop.py "/path/to/Milkdrop2/presets" "/path/to/Extra Pack"
+# Entire preset library (~600 presets across subfolders):
+python3 tools/import_milkdrop.py "/path/to/Milkdrop2/presets"
+
+# Several preset folders plus standalone .frag files, with Metal compile verification:
+python3 tools/import_milkdrop.py "/path/to/Milkdrop2/presets" "/path/to/Extra Pack" my_shader.frag --verify --jobs 8
 ```
 
 ### Useful flags
@@ -68,7 +72,9 @@ Run `python3 tools/import_milkdrop.py --help` for the full list. Most useful:
 | `--out DIR` | Write `.metal` + `.json` presets to a custom directory instead of MacAMP's default preset folder. |
 | `--limit N` | Convert only the first `N` presets — handy for testing a preset pack quickly. |
 | `--keep-frag` | Also keep the intermediate GLSL `.frag` files (written to `<out>/_frag/`) so you can inspect or edit them. |
-| `--verify` | After conversion, compile-check every generated shader with `xcrun metal` and print the pass rate (slower; requires Command Line Tools). |
+| `--overwrite` | Allow overwriting existing `.metal` files with the same base name in `--out`. By default, duplicate names are **not** overwritten — they get disambiguated names like `Preset (Subfolder)` or `Preset (Subfolder 2)`. |
+| `--verify` | After conversion, compile-check every generated shader pass with `xcrun metal -c` and print the exact pass rate (slower; requires Command Line Tools). |
+| `--jobs N` | Number of parallel workers used by `--verify` (default `8`). |
 
 **Example — quick 20-preset test with verification:**
 
@@ -77,6 +83,13 @@ python3 tools/import_milkdrop.py "/path/to/presets" --limit 20 --verify
 ```
 
 ---
+
+## Importing a few presets without Terminal (in-app `OPEN` button and drag-and-drop)
+
+Inside the **Visualization** window (`Alt+V`):
+
+- Click **`OPEN`** in the top bar or press **`O`** (while the Vis window is focused — `O` on the Main window still cycles the classic LCD visualizer) to open a native multi-select file dialog for `.milk` and `.frag` files. Converted presets land in `~/Library/Application Support/MacAMP/Presets/Metal`, are loaded into the library immediately, and the newly imported preset is selected for you.
+- **Drag and drop `.milk` or `.frag` files** from Finder straight onto the Visualization window. Preset drops are converted locally and selected; audio files dropped on Vis still go to your music playlist as usual. (Drag-and-drop handles dropped preset files — to convert an **entire folder of ~600 presets** with all subfolders, use `import-milkdrop.command` or the batch script above.)
 
 ## Where MacAMP looks for presets
 
@@ -95,16 +108,25 @@ Each preset is a pair of files with the same base name:
 1. Open the **Visualization** window with **`Alt+V`** (`Option+V`) or main menu → **`VISUALIZER`**.
 2. If the Visualization window is already open while you run the importer, **press `L` inside the Visualization window** to rescan the library (you do not need to restart MacAMP). Closing and reopening the window with `Alt+V` also rescans automatically.
 3. Inside the Visualization window:
-   - `Space` / `N` / `→` — next preset
+   - `Space` / `N` / `→` — next preset (with 0.85 s crossfade and preset-name banner)
    - `P` / `←` — previous preset
    - `R` — random preset
-   - `L` — rescan preset library (jumps to the first preset)
-   - `F` / `Enter` / **double-click** / macOS green button — fullscreen
+   - `Tab` / `M` or `PRESETS (M)` button — open/close preset browser (`↑`/`↓` or `PageUp`/`PageDown` navigate, `Enter` or click row to load, `Esc` closes unchanged)
+   - `OPEN` button or `O` — native `.milk` / `.frag` import dialog (or drag `.milk`/`.frag` files onto the window)
+   - `L` — rescan preset library (reloads merged preset list without restarting)
+   - `F` / `Enter` (browser closed) / **double-click** / macOS green button — fullscreen
    - `Esc` — leave fullscreen (does not close the window)
+   - `Alt+V` — close the Visualization window
 
 ## Editing intermediate shaders or importing standalone `.frag` files
 
-Pass `--keep-frag` to keep the intermediate `.frag` GLSL files, or write your own GLSL fragment shader with a `mainImage(out vec4 fragColor, in vec2 fragCoord)` entry point and translate it to `.metal` with the bundled `glsl_to_msl.py` tool:
+Standalone `.frag` files (including Shadertoy-style `mainImage(out vec4 fragColor, in vec2 fragCoord)` shaders) can be passed **directly** to `import_milkdrop.py` alongside `.milk` files — the batch tool wraps them with default metadata and converts them to `.metal` + `.json` in one run:
+
+```bash
+python3 tools/import_milkdrop.py /path/to/my_shader.frag
+```
+
+You can also pass `--keep-frag` to keep intermediate `.frag` files from `.milk` conversions, or use `glsl_to_msl.py` directly if you want custom `.json` metadata:
 
 ```bash
 python3 - <<'EOF'
@@ -124,5 +146,5 @@ Drop the resulting `my_shader.metal` and `my_shader.json` into `~/Library/Applic
 ## Coverage and licensing notes
 
 - The converter translates MilkDrop `.milk` INI/scalar settings, EEL `init` / `per_frame` / `per_pixel` / custom shape and wave scripts, and the HLSL subset used by MilkDrop 2 `warp_shader` / `comp_shader` (`shader_body { ... }`).
-- The bundled 558-preset factory library currently converts **558/558 presets to `.frag`** and **558/558** (1116/1116 shader passes) compile both custom passes directly on Apple's Metal compiler. (MacAMP also keeps a runtime default-composite fallback for extra robustness.)
+- A local **558-preset** MilkDrop library converts **558/558 presets** and **558/558** (1116/1116 shader passes) compile both custom Metal warp and composite passes directly on Apple's Metal compiler. MacAMP also keeps a runtime default-composite fallback for extra robustness. Large libraries (~550–600+ presets) work best through `import-milkdrop.command` or `import_milkdrop.py` (single batch process), while individual presets can be dropped or opened in-app.
 - Conversion is **local-only on your computer**. Converted factory presets should not be committed to public repositories or re-uploaded unless you have permission from their copyright holders. If you share presets publicly, stick to presets with an explicit permissive license and include that license's notice.

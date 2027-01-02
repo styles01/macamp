@@ -35,7 +35,7 @@ DEFAULT_OUT = Path.home() / "Library" / "Application Support" / "MacAMP" / "Pres
 
 
 def collect_milk_files(sources, limit=None):
-    """Recursively find .milk files (case-insensitive extension), sorted deterministically."""
+    """Recursively find .milk and .frag files (case-insensitive extension), sorted deterministically."""
     files = []
     for src in sources:
         p = Path(src).expanduser()
@@ -125,7 +125,7 @@ def verify_metal_outputs(metal_dir, jobs):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Convert local MilkDrop .milk presets into native Metal presets for MacAMP.",
+        description="Batch convert local MilkDrop .milk presets and standalone .frag shaders into native Metal presets for MacAMP.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Default output folder scanned first by MacAMP:\n"
@@ -134,7 +134,7 @@ def main(argv=None):
             "If it is already open, press L inside it to rescan the preset library."
         ),
     )
-    parser.add_argument("sources", nargs="+", help="One or more .milk files or folders containing .milk files (recursive).")
+    parser.add_argument("sources", nargs="+", help="One or more .milk/.frag files or folders containing them (recursive, all subfolders).")
     parser.add_argument("--out", default=str(DEFAULT_OUT), help="Output directory for .metal + .json presets (default: %(default)s).")
     parser.add_argument("--keep-frag", action="store_true", help="Keep intermediate .frag GLSL files in <out>/_frag/ (useful for debugging).")
     parser.add_argument("--verify", action="store_true", help="Also run `xcrun metal -c` on every generated shader pass (requires Xcode command-line tools; slower).")
