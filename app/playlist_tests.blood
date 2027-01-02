@@ -320,6 +320,12 @@ test "eq_hz_at_x lands on exact BANDS centers and playlist row colors match Wina
     assert r1 == 255u8 && g1 == 255u8 && b1 == 255u8 && br1 == 0u8 && bg1 == 0u8 && bb1 == 198u8
     let (r2, _, _, br2, _, _) = macamp.pl_row_rgb(true, true)
     assert r2 == 255u8 && br2 == 0u8
-    let (r3, g3, _, br3, _, _) = macamp.pl_row_rgb(false, false)
-    assert r3 == 0u8 && g3 == 255u8 && br3 == 0u8
+    let (r3, g3, b3, br3, _, _) = macamp.pl_row_rgb(false, false)
+    assert r3 == 0u8 && g3 == 255u8 && b3 == 0u8 && br3 == 0u8
+    // PLEDIT Current=#FFFFFF for unselected playing track on black.
+    let (rc, gc, bc, brc, _, _) = macamp.pl_row_rgb(true, false)
+    assert rc == 255u8 && gc == 255u8 && bc == 255u8 && brc == 0u8
 }
+
+
+

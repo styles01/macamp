@@ -220,3 +220,17 @@ test "Msg.Boot loads CLI file arguments once (no duplicate playlist loading)" {
 
     }
 }
+
+
+test "Boot sets booted flag so queued Apple Event opens apply only after boot completes" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move orders)
+        let told: std.sync.Channel<Told> = std.sync.Channel.unbounded()
+        defer std.sync.Channel.release(move told)
+        let s = State {}
+        assert !s.booted
+        macamp.cfg_on(mut s, Msg.Boot, orders, told)
+        assert s.booted
+    }
+}

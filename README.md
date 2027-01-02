@@ -34,7 +34,7 @@ canvases replace bitmap skin sprites, so the chrome and glyphs stay crisp when s
 </div>
 
 > [!IMPORTANT]
-> **`v0.1` is an early pre-release** for macOS **15.0 (Sequoia) or later**. The `.app` is ad-hoc signed and not Apple-notarized, so follow the [Installation](#installation) steps for first launch. Shortcuts `Cmd+W` and `Shift+O` are known-broken on macOS in v0.1 — use `O`/`1`/`2` for visualizers, `Ctrl+W` for Windowshade and **`Cmd+Q` to quit**. See [Known limitations](#known-limitations) before reporting issues.
+> **`v0.1.1` is a pre-release** for macOS **15.0 (Sequoia) or later**. The `.app` is ad-hoc signed and not Apple-notarized, so follow the [Installation](#installation) steps for first launch. `Cmd+Q` quits; `Cmd+W` closes the focused panel (quits from Main). See [Known limitations](#known-limitations) before reporting issues.
 
 <p align="center"><img src="docs/screenshots/hero.png" width="820" alt="MacAMP main window with spectrum bars, 10-band equalizer and playlist docked together"></p>
 
@@ -42,9 +42,9 @@ canvases replace bitmap skin sprites, so the chrome and glyphs stay crisp when s
 
 ## Release status
 
-- **Published:** `v0.1` pre-release on [GitHub Releases](https://github.com/styles01/macamp/releases/tag/v0.1) — universal `.app` zip (`arm64` + `x86_64`) and SHA-256 checksum file.
+- **Published:** `v0.1.1` pre-release on [GitHub Releases](https://github.com/styles01/macamp/releases) — universal `.app` zip (`arm64` + `x86_64`) and SHA-256 checksum file (`v0.1` remains available as the initial preview).
 - **Platform:** macOS 15.0 (Sequoia) or later on Apple Silicon and Intel; ad-hoc signed (`codesign --verify --deep --strict` passes).
-- **Tested:** 109/109 `blood test` tests passing (pre-release suite also verified uncached and under AddressSanitizer); clean release `.app` smoke-launched with all three windows.
+- **Tested:** **172/172** `blood test` tests passing, also **172/172 executed under AddressSanitizer** (`--asan`, 0 sanitizer errors). Real macOS LaunchServices `open -a` cold-start and warm file-open verified on the live app (see [`docs/reviews/hardening-0.1.1.md`](docs/reviews/hardening-0.1.1.md)).
 - **Default visualizer:** classic Spectrum analyzer (`vismode=0`); press `O` or `2` (or click the LCD visualizer) for Oscilloscope.
 - **Full audit:** independent feature and code review checked in at [`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md).
 
@@ -98,20 +98,15 @@ repository; anyone without access can build locally from source.
 - **Transport and playback controls:** Play, Pause, Stop, Previous / Next with wrap, seek bar (`←`/`→` jumps ±5 s),
   volume (`↑`/`↓`), mute (`M`), elapsed/remaining time toggle (`T`) and Eject (opens the native Open audio files
   dialog, as Winamp's Eject did on disk players).
-- **10-band graphic equalizer:** octave-spaced biquad bell filters with click-free gain glides and a limiter behind
-  them, preamp control, 12 presets (`Flat`, `Bass`, `Less Bass`, `Vocal`, `Treble`, `Loud`, `Rock`, `Electronic`,
-  `Acoustic`, `Classical`, `Podcast`, `Night`), DSP bypass (`ON` on the EQ window) and Auto lamp flag.
+- **10-band graphic equalizer:** biquad bell filters tuned to the printed classic band centers (`60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000 Hz`) with click-free gain glides and a limiter behind them, real summed-biquad response curve drawn through slider travel, preamp control, 12 presets (`Flat` … `Night`), DSP bypass (`ON`) and Auto lamp behavior. Preamp, all 10 band gains, active preset and EQ DSP on/off persist across launches and are pushed to the audio worker on boot.
 - **Classic spectrum analyzer:** 19 bars (3 px wide on a 4 px pitch) coloured from base-2.91 `VISCOLOR` palette
   entries 16 down to 2, grey `#969696` peak caps that hang and gravity-fall, instant attack with smooth falloff, and
   1024-point Hann-windowed FFT with narrow-band bin bridging so low bands never leave a dead gap.
-- **Oscilloscope:** rising zero-crossing-triggered PCM waveform across 75 samples using Winamp's phosphor palette
-  curve (`|v/2 - 4| + 18` over palette entries 18–22 — brightest near centre crossings, softer silver at peaks).
-  Line, Solid and Dots styles are implemented.
+- **Oscilloscope and visual modes:** triggered PCM waveform across 75 samples using Winamp's `VISCOLOR` phosphor palette curve (`|v/2 - 4| + 18` over entries 18–22). Line, Solid and Dots styles (`Shift+O`). Keys `1`–`4` select Spectrum (`Bars`), Oscilloscope (`Scope`), audio-reactive `Wave` and audio-reactive `Plasma` from Main, EQ or Playlist. `.milk` presets can be loaded from `MISC` (`LOAD MILK`) and parsed for INI-style settings (wave color, dots/thickness; EEL/HLSL scripts are not executed — see Known limitations).
 - **Playlist:** multi-select file picker (`ADD`), remove selected (`Delete`, `Backspace` or `REM`), click / Shift-range /
-  `Cmd+A` select all / `Cmd+I` invert selection, `SORT` / `RANDOMIZE` / `REVERSE` / `CLEAR` menu (`MISC` or `LIST OPTS`),
-  double-click a row to play, mini transport row, selected/total time box, and scrollbar thumb/wheel scrolling.
-- **Playlist files:** import `.m3u`, `.m3u8` and `.pls` via CLI or playlist open dialog; export `.m3u` via native save dialog.
-  Track durations read exactly from decoded frame counts (including correct native-rate WAV durations).
+  `Cmd+A` select all / `Cmd+I` invert selection (`SEL` button selects all), `LIST OPTS` menu (`SORT` / `RANDOMIZE` / `REVERSE` / `CLEAR`) and separate `MISC` menu (`SAVE LIST` and `LOAD MILK`), classic `PLEDIT` row colors (`#00FF00` normal, `#FFFFFF` current track, `#0000C6` blue selection bars), double-click a row to play, mini transport row, selected/total time box, and proportional scrollbar thumb + wheel scrolling. Sorting, reversing and randomizing keep tracks, durations, labels and selections aligned.
+- **Playlist files:** import `.m3u`, `.m3u8` and `.pls` (using `#EXTINF` titles and PLS `Title`/`Length` fields, with chunked MP3/M4A/FLAC tag label reading); export `.m3u` or `.pls` (choose extension in the native Save dialog or `SAVE LIST`). Track durations read from decoded frame counts. Non-local stream URLs in playlists are skipped (no internet radio).
+- **Finder, “Open With” and `open -a`:** `CFBundleDocumentTypes` registers supported audio formats and playlists. Files opened via `open -a`, Finder double-click or Open With reach the app both on a cold start and when already running, using a modal-alert-free document-open bridge and bookmark resolution.
 - **Command-line launching:** pass audio files, playlists, `--eq` and `--pl` flags directly to
   `MacAMP.app/Contents/MacOS/MacAMP` (see [Build and run](#build-and-run)).
 - **Not included in v0.1:** internet radio streaming, audio CD playback/ripping, `.wsz` classic bitmap skins, AirPlay
@@ -187,6 +182,15 @@ text and never executed. There is no bundled MilkDrop, projectM, GOOM or AVS run
 
 ## What's new
 
+### 0.1.1 (reliability hardening and vector polish)
+
+- **Playback worker and audio hardening:** fast AAC seeking via `ExtAudioFileSeek` (no start-of-file redecode storms on scrub), coalesced worker order queue (Quit/Stop never starve behind seeks), graceful EOF speaker-ring drain with generation-tagged `Ended`, bounded telemetry channel that drops non-critical updates instead of growing without limit, real smoothed balance pan DSP, `Eq.settle` on load/seek/stop and output-unplug detection.
+- **Playlist and reducer correctness:** generation-guarded state/EOF/error handling, finite error auto-skip on bad files, Pause resumes on second press, `Play`/`Enter` on an already-playing track does not restart it, selection survives advance, five parallel playlist arrays permute together, separate `MISC` vs `LIST OPTS` menus, native-only playlist save (`MISC → SAVE LIST`) with `.m3u`/`.pls` output, atomic config saves with exponential-backoff autosave and full EQ persistence.
+- **Vector chrome and controls:** symmetric pure-fill beveled transport glyphs (true triangles, equal pause bars, centered stop square and eject icon), 2×2 square clock colon dots, REPEAT solid loop arrows, true biquad EQ response curve aligned to band centers and ticks, classic `PLEDIT` playlist colors, proportional metallic scrollbar thumb, bevel mini transport buttons, clean gold titlebar lightning icon (non-reference starburst bolt removed), real bevel chrome on Main and EQ Windowshade, 6 pt bold labels.
+- **Hotkeys, scaling and menus:** host `Cmd+W`/`Cmd+O`/`Cmd+S` menu shortcut interception fixed after menu creation without deleting menu bar items; hotkeys suppressed behind open popup menus; `Shift+O`, backtick `` ` ``, `` `Shift+?` `` and `Ctrl+W` bindings active across windows; modal `Cmd+W` dismisses modals; opening modals unshades Main; EQ slider drag math scales with view scale and wheel on volume adjusts volume.
+- **Finder / `open -a` cold and warm open:** custom `NSApplicationDelegate` `application:openFiles:`/`openFile:`/`openURLs:` bridge installed before launch, Carbon bookmark (`'bmrk'`) decoding, modal-alert-free `NSDocumentController` interceptors and post-`Boot` FIFO draining — cold-start 2-file `open -a`, warm +1 file and plain no-`--args` cold-start open all verified on macOS.
+- **Packaging:** clean bundle rebuild, `CFBundleDocumentTypes`, `LSMinimumSystemVersion` `15.0`, version `0.1.1` (`2`), clean temporary `iconutil` build. Test suite expanded from 109 to **172** tests (ASan-clean).
+
 ### 0.1 (initial public-preview build)
 
 - **First packaged `.app` release:** universal `arm64` + `x86_64` bundle with custom app icon, ad-hoc signature and clean
@@ -231,7 +235,7 @@ Other features depend on maintainer priorities and explicit opt-in.
 
 ## Controls
 
-Most hotkeys below are bound on the **Main window** (click the main window first to give it focus). Clicking/dragging buttons and sliders always works on whichever window you are using.
+Transport and window shortcuts are bound on **Main, EQ and Playlist** unless noted (open popup menus suppress panel hotkeys until closed with `Esc`). Clicking/dragging buttons and sliders always works on whichever window you are using.
 
 | Input (Main window focused unless noted) | Action |
 | --- | --- |
@@ -248,15 +252,16 @@ Most hotkeys below are bound on the **Main window** (click the main window first
 | `D` | Dock EQ/Playlist layout relative to main window |
 | `Cmd+D` (or `Ctrl+D`) | Toggle Double Size |
 | `Cmd+=` / `Cmd+-` | Increase / decrease window scale (100%–250%) |
-| `Ctrl+W` or titlebar shade button | Windowshade (compact titlebar-only view) |
+| `` ` `` or `Ctrl+W` or titlebar shade button | Windowshade this window (compact titlebar-only view) |
+| `Cmd+W` | Close focused EQ/Playlist window (from Main: save settings and quit) |
 | `O` or clicking the LCD visualizer area | Cycle Spectrum → Oscilloscope → Off |
-| BOLT button on main window | Toggle Spectrum ↔ Oscilloscope |
-| `1` / `2` | Select Spectrum (`Bars`) / Oscilloscope (`Scope`) directly |
-| `Shift+?` (on Main) | Toggle Help overlay |
+| `Shift+O` | Cycle Oscilloscope style (Dots / Line / Solid) |
+| `1` / `2` / `3` / `4` | Select Spectrum (`Bars`) / Oscilloscope (`Scope`) / `Wave` / `Plasma` directly |
+| `Shift+?` | Toggle Help overlay |
 | `J` | Jump-to-File modal |
 | `Ctrl+J` | Jump-to-Time modal |
 | `Cmd+O` or `Ctrl+O` | Open playlist file (`.m3u`, `.m3u8`, `.pls`) — replaces playlist |
-| `Cmd+S` or `Ctrl+S` | Save playlist as `.m3u` |
+| `Cmd+S` or `Ctrl+S` (or `MISC → SAVE LIST`) | Save playlist as `.m3u` or `.pls` (choose extension in Save dialog) |
 | `Cmd+P` | Path-entry modal (absolute path; replaces playlist) |
 | `Cmd+A` | Select all playlist entries |
 | `Cmd+I` (on Main) | Invert playlist selection |
@@ -265,7 +270,8 @@ Most hotkeys below are bound on the **Main window** (click the main window first
 | `Option + Arrow keys` | Nudge window position by 10 px |
 | `Esc` | Dismiss open menu/modal overlay |
 | Double-click playlist row | Play that track |
-| Scroll wheel over playlist | Scroll playlist rows |
+| Scroll wheel over playlist / scrollbar arrow click | Scroll playlist rows (arrows scroll 1 row, wheel 1 row, PageUp/Down page) |
+| Scroll wheel over volume slider | Volume up / down (double-click slider resets volume) |
 
 Native dialogs (opened from Playlist `ADD`, `MISC` menu save, Eject, or playlist open shortcuts) support standard macOS Cancel. Multi-select is enabled in the Add audio files picker.
 
@@ -273,14 +279,14 @@ Native dialogs (opened from Playlist `ADD`, `MISC` menu save, Eject, or playlist
 
 ## Configuration
 
-Settings are stored as `key=value` lines in `~/Library/Application Support/MacAMP/config.txt` and written on normal Quit or window Close.
+Settings are stored as `key=value` lines in `~/Library/Application Support/MacAMP/config.txt` and saved atomically (temporary file + rename) on normal Quit, window Close and debounced autosave after state changes.
 
 | Key | Meaning | Values |
 | --- | --- | --- |
 | `volume` | Playback volume | `0`–`100` |
-| `balance` | Balance slider position | `0`–`100` (saved, audio pan not wired yet) |
+| `balance` | Balance slider position (real stereo pan DSP, smoothed) | `0`–`100` |
 | `eq` | EQ window visible | `0` or `1` |
-| `eqdsp` | EQ DSP enabled flag | `0` or `1` (see persistence limitation below) |
+| `eqdsp` | EQ DSP enabled flag (applied to audio worker on boot) | `0` or `1` |
 | `eqauto` | EQ Auto lamp state | `0` or `1` (default `1`) |
 | `plwin` | Playlist window visible | `0` or `1` |
 | `shuffle` | Shuffle enabled | `0` or `1` |
@@ -288,10 +294,11 @@ Settings are stored as `key=value` lines in `~/Library/Application Support/MacAM
 | `repeat_one` | Repeat one enabled | `0` or `1` |
 | `double` | Double Size window mode | `0` or `1` |
 | `scale` | Window scale percentage | `100`–`250` |
-| `vismode` | Visualizer mode | `0` Spectrum, `1` Oscilloscope, `2` Off |
+| `vismode` | Visualizer mode | `0` Spectrum, `1` Oscilloscope, `2` Off, `3` Wave, `4` Plasma |
 | `oscstyle` | Oscilloscope style | `0` Dots, `1` Line, `2` Solid |
-
-To select Oscilloscope Solid or Dots while the `Shift+O` shortcut is affected by a known keybinding issue, set `vismode=1` and `oscstyle=0` (Dots) or `2` (Solid) in `config.txt` before launching.
+| `preamp` | EQ preamp in hundredths of dB | `-1200`–`1200` (−12.00 to +12.00 dB) |
+| `eq0` … `eq9` | Ten band gains in hundredths of dB | `-1200`–`1200` |
+| `preset` | Selected EQ preset index | `0`–`11`, `255` for custom |
 
 ---
 
@@ -364,9 +371,9 @@ blood test --asan      # Optional: same suite under AddressSanitizer
 blood lint app         # Lint (currently reports warnings; see below)
 ```
 
-Current status on `main`:
-- `blood test` runs **109 tests** (75 app, 29 `sound`, 5 `plugins`) and all pass — including a full uncached run and a `--asan` run. `blood check app`, `blood check sound` and `blood check plugins` pass.
-- `blood lint app` currently reports 34 non-fatal findings (mostly legacy unused helpers and silent `catch` blocks). `blood lint sound` and `blood lint plugins` report 0 findings.
+Current status on `main` (`v0.1.1`):
+- `blood test` runs **172 tests** across `app`, `sound` and `plugins` and all pass — both normally and uncached under `blood test --asan` (172 executed, 0 sanitizer errors). `blood check app` and workspace checks pass.
+- `blood lint` still reports non-fatal style advisories (intentional audio-thread sleeps in tests, multi-boolean helpers and package-internal exports); silent-catch and unused-local lint categories are clean.
 - Manual C/ObjC audio-callback stress checks (device-disconnect simulation and tap lifecycle checks that do not open real audio devices) live in `sound/mac/check.sh`.
 - The test suite is strongest on DSP, file decoding/tags, spectrum math, playlist algorithms, headless click routing and linear ownership; reducer (`on`), config round-trip and worker-loop integration tests are still limited (tracked in the review doc below).
 
@@ -379,43 +386,25 @@ Project layout:
 - `plugins/` — standalone plugin manifest/protocol/lifecycle types and a credential-gated Spotify scaffold (not yet wired into the app runtime).
 - `references/visual-manifest.md` and `BRIEF.md` — historical design/reference documents; some sections describe earlier milestone targets rather than current shipped behavior.
 
-A full independent feature/code review with prioritized findings and file/line citations is checked in at **[`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md)**.
+The initial review is archived at [`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md) — its P0/P1 findings (seek storms, unbounded queues, EOF race, balance/mute/EQ persistence, hotkeys, menu split, tag loading, scaling and packaging) are addressed in `v0.1.1`; see **[`docs/reviews/hardening-0.1.1.md`](docs/reviews/hardening-0.1.1.md)** for resolution status and live verification evidence.
 
 ---
 
 ## Known limitations
 
-Honest list of what does **not** work fully yet (details and line numbers in the review document):
+Honest list of what still does **not** work or has not been physically verified yet:
 
-**Crashes and audio/playback edge cases**
-- **Seek storms on scrubbing (P0):** dragging the seek bar queues a seek order on every drag movement. AAC/M4A seeks re-decode from the start of the file, and the worker processes only one queued order per 20 ms loop, so scrubbing M4A can stutter audio or delay Stop/Quit behind queued seeks.
-- **Unbounded telemetry queue during UI stalls:** while native modal file dialogs block the UI loop (or the screen is locked), the audio worker keeps enqueueing position/wave/level messages, so memory grows slowly until the UI resumes and drains the backlog.
-- **End-of-track handling:** EOF uses a fixed 250 ms sleep rather than waiting for the speaker ring to drain, which can cut the last fraction of a second on high-latency/Bluetooth outputs, or advance playback after Stop if Stop arrived in that final window. A missing or corrupt track shows an error modal rather than skipping automatically to the next playable track.
+**Verification pending on an unlocked screen**
+- **Live physical keyboard / pointer re-test on this Mac:** during the `v0.1.1` hardening pass the host Mac's console was **locked** (`IOConsoleLocked=true`), which makes macOS freeze Metal drawable presentation after first reveal and blocks CuaDriver pointer and physical-keyboard delivery. All bindings and click routes are covered by headless `ui.Scene` pick/input tests and 172 automated tests (ASan-clean), and live cold/warm `open -a` plus native window geometry/docking were verified on the real Mac. Physical `Cmd+W` delivery and post-fix window dragging on an unlocked desktop are still queued for a quick interactive check.
 
-**EQ, volume and balance**
-- **Balance is visual-only:** dragging the balance slider moves and persists its position, but audio remains centred.
-- **Mute has no visual indicator:** pressing `M` or clicking mute silences audio, but the volume slider and thumb render the same as when unmuted.
-- **EQ state not fully restored on launch:** EQ band and preamp values reset to flat (`0 dB`) on relaunch, and a saved EQ DSP bypass (`eqdsp=0`) updates the UI flag but is not sent to the audio worker on boot — so the EQ lamp state and actual audio filtering can disagree after relaunch.
-- **EQ Auto and main EQ lamp semantics:** the EQ `AUTO` flag is saved but does not automatically engage/release DSP; the main window’s `EQ` lamp lights when the EQ *window* is open (`s.eq_on`), not strictly when DSP is active.
-- **EQ label vs DSP frequency mismatch:** printed EQ labels use classic Winamp numerals (`60, 170, …, 12K, 14K, 16K`) while DSP bands are octave-spaced (`31.25 Hz`–`16 kHz`) mapped by slider index. The EQ curve preview draws straight segments between band gains rather than true summed biquad responses.
-
-**Keyboard, window scaling and modals**
-- **Broken host-consumed chords:** `Cmd+W` and `Shift+O` do not fire reliably on physical Mac keyboards because of Blood macOS host menu/key decoding (unshifted `` ` `` and unshifted `?` bindings likewise never receive those characters; `Shift+?` works on Main). Use titlebar `X` buttons, `E`/`L`, `O`, `1`/`2`, `Ctrl+W` and `Cmd+Q` instead.
-- **Windowshade modal trap:** opening `Cmd+P` path entry or Help from EQ/Playlist while the main window is windowshaded hides the modal (it only draws in the unshaded main view) while suppressing panel hotkeys. Avoid opening dialogs while Main is shaded.
-- **Double Size / custom scaling slider math:** at scales other than 100%, EQ slider drags use unscaled travel heights (clamping much of the track to −12 dB) and horizontal slider thumbs track with slight offset/dead zones. Docking (`D`) also assumes 2× Retina backing scale and does not recompute offsets after resizing.
-
-**Playlist, tags and unfinished modes**
-- **Visualizer `3` (Wave) and `4` (Plasma) modes are non-reactive placeholders** (they do not receive live FFT levels and overwrite live PCM wave with a tiny synthetic sine). Use Spectrum (`1`) or Oscilloscope (`2`).
-- **`.milk` presets** only parse INI-style settings text; `per_frame`/`warp`/`comp` EEL/HLSL scripts are stored as strings and never executed.
-- **Playlist label/tag loading is synchronous and heavy:** label caching reads whole MP3 files on the UI thread with a simple ID3v2 parser (ignoring text encodings and M4A/MP4 tags, so M4A titles fall back to filenames), never evicts cache entries, and probes durations by synchronously opening each file on import. `#EXTINF` / PLS embedded titles and lengths are not used. M3U/PLS internet radio URLs are not supported as streams.
-- **Menus and shortcuts gaps:** `MISC` and `LIST OPTS` currently open the same menu (`SORT` / `RANDOMIZE` / `REVERSE` / `CLEAR`); saving playlists is via `Cmd+S`/`Ctrl+S` (bound on Main) rather than a dedicated UI menu entry. Playlist hotkeys are not suppressed while popup menus are open.
-- **Play/Pause/selection quirks:** Pause sets paused state even when stopped and does not resume on second press; pressing Enter on an already-playing playlist row restarts it; track auto-advance and Next/Prev clear multi-selection; several hotkeys still work behind menus.
-
-**Distribution and platform scope**
-- **No `.wsz` skin support** and no skin switcher — the single vector Winamp-style chrome is fixed. Legacy raster skin files are not loaded.
-- **No Finder drag-and-drop, no Finder double-click / “Open With” association, and no native Dock minimize** on these borderless panels (use Windowshade instead). Use CLI file arguments or the app’s file pickers.
-- **Packaging hygiene:** `build_app.sh` currently does not clean stale files in `Contents/MacOS` before copying and ships some non-runtime helper files inside `assets/skin`. The bundle has no `CFBundleDocumentTypes` or `LSMinimumSystemVersion` entries and no Apple Event open-documents handler.
-- **Plugins and Spotify not wired:** `plugins/` is a separate workspace package with manifest validation and a credential-free stub returning error strings. It is not linked into `app` and provides no Spotify playback or process-audio tap integration (and process taps would need `NSAudioCaptureUsageDescription` and macOS 14.2+).
+**Distribution and platform scope (non-goals / separate scope)**
+- **No `.wsz` raster skin support:** chrome is vector SVG/native geometry by design; classic bitmap skins are not loaded.
+- **`.milk` presets are INI-settings only:** wave color, dots and thickness settings apply, but MilkDrop `per_frame` / `warp` / `comp` EEL scripts and HLSL shaders are not executed (no MilkDrop/projectM VM bundled).
+- **No internet radio or CD audio:** HTTP/HTTPS URLs in playlists are skipped rather than streamed; no CD audio playback/ripping.
+- **No Winamp plugin ABI and plugins not wired into runtime:** `plugins/` has manifest/protocol types and a Spotify credential-gated scaffold, not linked into playback.
+- **AudioToolbox formats only:** MP3, AAC/M4A/M4B (AAC & ALAC), FLAC, WAV, AIFF and CAF. Ogg Vorbis/Opus, tracker modules and MIDI are not decoded.
+- **Ad-hoc signature, no notarization:** Gatekeeper needs Right-click → Open or `xattr` on quarantined downloads (see Installation).
+- **Borderless panels, no native Dock minimize, no drop-onto-window handler:** use Windowshade to collapse panels; file drops are accepted via Finder / “Open With” / `open -a` or `ADD`, not drag-and-drop onto custom chrome.
 - **No Winamp startup sound** (omitted intentionally pending audio-rights clearance).
 
 ---

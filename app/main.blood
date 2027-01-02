@@ -178,6 +178,18 @@ pub fn main_logical_height(s: State) -> f64 {
     if s.shade { 14.0 * sc } else { 116.0 * sc }
 }
 
+/// EQ window logical height from its own `eq_shade` flag (independent of Main's `shade`).
+pub fn eq_logical_height(s: State) -> f64 {
+    let sc = macamp.view_scale(s).to_f64()
+    if s.eq_shade { 14.0 * sc } else { 116.0 * sc }
+}
+
+/// Playlist window logical height from its own `pl_shade` flag (independent of Main's `shade`).
+pub fn pl_logical_height(s: State) -> f64 {
+    let sc = macamp.view_scale(s).to_f64()
+    if s.pl_shade { 14.0 * sc } else { 116.0 * sc }
+}
+
 pub fn main_logical_size(s: State) -> (f64, f64) {
     (macamp.main_logical_width(s), macamp.main_logical_height(s))
 }
@@ -204,6 +216,7 @@ pub struct State {
     pub loaded_ix: u64 = 0
     pub loaded: bool = false
     pub loading: bool = false
+    pub booted: bool = false
     pub playing: bool = false
     pub volume: f64 = 0.7
     pub balance: f64 = 0.5
@@ -383,7 +396,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if !s.headless || (!s.eq_on && !s.pl_on) {
         sh.window_with(WinId.Main, "MacAMP", ui.app.WindowSpec {
             kind: .FloatingPanel {
-                size: ui.app.Size { w: 275.0 * sc, h: if s.shade { 14.0 * sc } else { 116.0 * sc } }
+                size: ui.app.Size { w: macamp.main_logical_width(s).to_f32(), h: macamp.main_logical_height(s).to_f32() }
                 origin: .Some(ui.app.Point { x: s.origin_x, y: s.origin_y })
                 focus: ui.PanelFocus.Activating
                 ignores_mouse: false
@@ -396,7 +409,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if s.eq_on {
         sh.window_with(WinId.Eq, "MacAMP Equalizer", ui.app.WindowSpec {
             kind: .FloatingPanel {
-                size: ui.app.Size { w: 275.0 * sc, h: if s.eq_shade { 14.0 * sc } else { 116.0 * sc } }
+                size: ui.app.Size { w: macamp.main_logical_width(s).to_f32(), h: macamp.eq_logical_height(s).to_f32() }
                 origin: .Some(ui.app.Point { x: s.eq_x, y: s.eq_y })
                 focus: ui.PanelFocus.Activating
                 ignores_mouse: false
@@ -409,7 +422,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
     if s.pl_on {
         sh.window_with(WinId.Pl, "MacAMP Playlist", ui.app.WindowSpec {
             kind: .FloatingPanel {
-                size: ui.app.Size { w: 275.0 * sc, h: if s.pl_shade { 14.0 * sc } else { 116.0 * sc } }
+                size: ui.app.Size { w: macamp.main_logical_width(s).to_f32(), h: macamp.pl_logical_height(s).to_f32() }
                 origin: .Some(ui.app.Point { x: s.pl_x, y: s.pl_y })
                 focus: ui.PanelFocus.Activating
                 ignores_mouse: false
@@ -482,6 +495,8 @@ pub fn main() -> u8 {
             }
         }
         // CLI audio/playlist arguments are loaded once in Msg.Boot (never duplicated here).
+        // Install Apple Event handler before windows open so cold-start `open -a` / Finder launches are captured immediately.
+        sound.install_open_handler()
         let runner = ui.app.Runner.open<WinId, Msg>()
         runner.set_idle_wait_ms(50u64)
         defer runner.close()
@@ -498,8 +513,12 @@ pub fn main() -> u8 {
             let eq_ready = false
             let pl_ready = false
             let initial_arranged = false
+            let applied_main_h = 0.0
+            let applied_eq_h = 0.0
+            let applied_pl_h = 0.0
             let loop_ticks = 0u64
             loop {
+                loop_ticks += 1u64
                 if !main_ready && runner.is_open(WinId.Main) {
                     main_ready = runner.with_window(WinId.Main, |mut sh| {
                         let _ = macamp.upload_skin(mut sh, 1u32, "assets/skin/vector/main.svg");
@@ -516,7 +535,7 @@ pub fn main() -> u8 {
                         let _ = macamp.upload_skin(mut sh, 2u32, "assets/skin/vector/eq.svg");
                         let _ = sh.set_ui_scale(2500u64);
                         let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
-                        let hu = (if s.eq_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                        let hu = macamp.eq_logical_height(s).round().to_u64().to_u32()
                         sh.set_logical_size(wu, hu)
                     });
                 }
@@ -525,38 +544,41 @@ pub fn main() -> u8 {
                     pl_ready = runner.with_window(WinId.Pl, |mut sh| {
                         let _ = sh.set_ui_scale(2500u64);
                         let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
-                        let hu = (if s.pl_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                        let hu = macamp.pl_logical_height(s).round().to_u64().to_u32()
                         sh.set_logical_size(wu, hu)
                     });
                 }
-                // Re-assert panel scale/size during the opening settle window (host reveal can reset initial frames).
-                loop_ticks += 1u64
-                if main_ready && loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64 {
+                // Apply per-panel native logical size whenever shade/scale/double-size changes (plus early settle window).
+                let target_main_h = macamp.main_logical_height(s).round()
+                if main_ready && ((applied_main_h - target_main_h).abs() > 0.5 || (loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64)) {
+                    let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
                     let _ = runner.with_window(WinId.Main, |mut sh| {
                         let _ = sh.set_ui_scale(2500u64)
-                        sh.set_logical_size(macamp.main_logical_width(s).round().to_u64().to_u32(), macamp.main_logical_height(s).round().to_u64().to_u32())
+                        sh.set_logical_size(wu, target_main_h.to_u64().to_u32())
                         s.panel_ui_actual = sh.ui_scale().to_f64()
                     });
+                    applied_main_h = target_main_h
                 }
-                if eq_ready && s.eq_on && loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64 {
+                let target_eq_h = macamp.eq_logical_height(s).round()
+                if eq_ready && s.eq_on && ((applied_eq_h - target_eq_h).abs() > 0.5 || (loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64)) {
                     let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
-                    let hu = (if s.eq_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
                     let _ = runner.with_window(WinId.Eq, |mut sh| {
                         let _ = sh.set_ui_scale(2500u64)
-                        sh.set_logical_size(wu, hu)
+                        sh.set_logical_size(wu, target_eq_h.to_u64().to_u32())
                     });
+                    applied_eq_h = target_eq_h
                 }
-                if pl_ready && s.pl_on && loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64 {
+                let target_pl_h = macamp.pl_logical_height(s).round()
+                if pl_ready && s.pl_on && ((applied_pl_h - target_pl_h).abs() > 0.5 || (loop_ticks % 10u64 == 2u64 && loop_ticks <= 120u64)) {
                     let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
-                    let hu = (if s.pl_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
                     let _ = runner.with_window(WinId.Pl, |mut sh| {
                         let _ = sh.set_ui_scale(2500u64)
-                        sh.set_logical_size(wu, hu)
+                        sh.set_logical_size(wu, target_pl_h.to_u64().to_u32())
                     });
+                    applied_pl_h = target_pl_h
                 }
                 if main_ready {
                     if loop_ticks % 24u64 == 1u64 {
-                        sound.install_open_handler()
                         let _ = sound.clear_menu_shortcut("w")
                         let _ = sound.clear_menu_shortcut("o")
                         let _ = sound.clear_menu_shortcut("s")
@@ -572,7 +594,8 @@ pub fn main() -> u8 {
                         macamp.on_with_picker(mut s, move msg, mut cmds, orders, told)
                     } },
                 ) { break }
-                // Pump telemetry and external open paths even when occluded/locked-screen Tick timers are paused.
+                // Re-assert Apple Event open handlers after runner.next/finishLaunching and pump external opens/telemetry.
+                sound.install_open_handler()
                 if !macamp.demo_mode_active() { macamp.pump_ui(mut s, orders, told) }
                 // Sync actual native origins back into State so external OS placement/clamping never desyncs docks.
                 if !s.move_pending {
@@ -594,7 +617,7 @@ pub fn main() -> u8 {
                         if sh.ui_scale() < 1.5 {
                             let _ = sh.set_ui_scale(2500u64)
                             let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
-                            let hu = (if s.pl_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                            let hu = macamp.pl_logical_height(s).round().to_u64().to_u32()
                             sh.set_logical_size(wu, hu)
                         }
                     });
@@ -604,7 +627,7 @@ pub fn main() -> u8 {
                         if sh.ui_scale() < 1.5 {
                             let _ = sh.set_ui_scale(2500u64)
                             let wu = macamp.main_logical_width(s).round().to_u64().to_u32()
-                            let hu = (if s.eq_shade { 14.0 * macamp.view_scale(s).to_f64() } else { macamp.main_logical_height(s) }).round().to_u64().to_u32()
+                            let hu = macamp.eq_logical_height(s).round().to_u64().to_u32()
                             sh.set_logical_size(wu, hu)
                         }
                     });

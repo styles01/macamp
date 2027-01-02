@@ -461,9 +461,10 @@ pub fn handle_external_paths(mut s: State, orders: std.sync.Channel<Order>, path
     }
     if !audio.is_empty() {
         let before = s.playlist.tracks.len()
+        let was_empty = before == 0u64
         macamp.add_valid_paths(mut s, orders, audio)
         let after = s.playlist.tracks.len()
-        if after > before {
+        if !was_empty && after > before {
             let first_new = before
             s.playlist.move_cursor(first_new)
             macamp.sync_playlist(mut s)
@@ -803,6 +804,7 @@ priv fn handle_boot(mut s: State, orders: std.sync.Channel<Order>) needs { std.s
     let _ = orders.try_send(.Volume { v: if s.muted { 0.0 } else { s.volume } })
     let _ = orders.try_send(.Balance { v: s.balance })
     if macamp.demo_mode_active() { macamp.apply_demo_from_args(mut s) }
+    s.booted = true
 }
 
 priv fn handle_jump_submit(mut s: State, orders: std.sync.Channel<Order>) needs { sound.Mac } {
@@ -886,8 +888,12 @@ priv fn permute_list(mut s: State, kind: u64, orders: std.sync.Channel<Order>) n
 /// Non-UI tick pump callable from the main loop even when host Tick timers pause (occluded/locked screen).
 /// Drains coalesced worker telemetry, loads any Apple Event open paths, and ticks visual decays.
 pub fn pump_ui(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
-    let ext_open = sound.take_open_paths()
-    if !ext_open.is_empty() { macamp.handle_external_paths(mut s, orders, ext_open) }
+    // Hold Apple Event / Finder paths in the C FIFO until Msg.Boot has applied config and CLI list
+    // (otherwise a pre-Boot external add gets wiped when Boot calls replace_playlist).
+    if s.booted {
+        let ext_open = sound.take_open_paths()
+        if !ext_open.is_empty() { macamp.handle_external_paths(mut s, orders, ext_open) }
+    }
     macamp.tick_step(mut s, orders, told, false)
 }
 

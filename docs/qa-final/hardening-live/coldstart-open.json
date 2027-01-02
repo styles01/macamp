@@ -1,0 +1,37 @@
+{
+  "verified_on": "2027-01-01",
+  "app_version": "0.1.1",
+  "method": "Real macOS LaunchServices `open -a` against packaged packaging/MacAMP.app (External Headphones default output verified via system_profiler)",
+  "cold_open_two_files_args_geom_dump": {
+    "command": "open -a MacAMP.app FirstTrackAlpha.wav FinderOpenBetaTrack.wav --args --geom-dump (with zero MacAMP processes running)",
+    "sample1": "loop_ticks=85 pos=2113 playing=true paused=false loaded=true kbps=1411200 rate=44100 tracks=2 loadgen=1 err=",
+    "sample2_1_5s_later": "loop_ticks=142 pos=3687 playing=true paused=false loaded=true kbps=1411200 rate=44100 tracks=2 loadgen=1 err="
+  },
+  "warm_open_third_file": {
+    "command": "open -a MacAMP.app AppleEventThirdGamma.wav",
+    "sample": "loop_ticks=239 pos=2363 playing=true paused=false loaded=true kbps=1411200 rate=44100 tracks=3 loadgen=2 err="
+  },
+  "plain_cold_open_no_args": {
+    "command": "open -a MacAMP.app AppleEventThirdGamma.wav (Finder-equivalent, no CLI file argument)",
+    "lsof_fd_line": "MacAMP-bi 31287 clawdio    3r   REG   1,18   3528044           527457999 /private/tmp/macamp-apple-open/AppleEventThirdGamma.wav",
+    "nsalert_modal_frames_in_sample_stack": 0
+  },
+  "shade_independence_check": {
+    "flag": "--demo-shade (Main shaded, EQ shaded, Playlist NOT shaded)",
+    "native_bounds": {
+      "MacAMP": {
+        "width": 440.0,
+        "height": 22.0
+      },
+      "MacAMP Equalizer": {
+        "width": 440.0,
+        "height": 22.0
+      },
+      "MacAMP Playlist": {
+        "width": 440.0,
+        "height": 186.0
+      }
+    }
+  },
+  "cleanup": "All test instances terminated afterwards and user config.txt restored from clean backup."
+}

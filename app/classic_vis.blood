@@ -311,7 +311,7 @@ pub fn apply_demo_visuals(mut s: State, osc: bool) {
     s.preamp = 1.5
     s.preset = 255u64
     if s.playlist.tracks.len() > 1u64 {
-        // Select row 2 (blue Winamp bar) while row 1 stays playing (bright green) to show both states at once.
+        // Select row 2 (blue Winamp bar) while row 1 stays playing (PLEDIT Current=#FFFFFF white) to show both states.
         s.playlist.select(1u64)
         macamp.sync_playlist(mut s)
         s.playing = true
@@ -322,7 +322,7 @@ pub fn apply_demo_visuals(mut s: State, osc: bool) {
 /// True when the process was launched with a visual proof seed flag (`--demo-vis` or `--demo-osc`).
 pub fn demo_mode_active() -> bool needs { std.sys.Env } {
     for a in std.os.args() {
-        if a == "--demo-vis" || a == "--demo-osc" { return true }
+        if a == "--demo-vis" || a == "--demo-osc" || a == "--demo-shade" { return true }
     }
     false
 }
@@ -330,8 +330,14 @@ pub fn demo_mode_active() -> bool needs { std.sys.Env } {
 /// Applies the demo visual seed matching the command-line flag (called at end of Boot so load() does not wipe it).
 pub fn apply_demo_from_args(mut s: State) needs { std.sys.Env } {
     let is_osc = false
+    let shade_all = false
     for a in std.os.args() {
         if a == "--demo-osc" { is_osc = true }
+        if a == "--demo-shade" { shade_all = true }
     }
     macamp.apply_demo_visuals(mut s, is_osc)
+    if shade_all {
+        s.shade = true
+        s.eq_shade = true
+    }
 }

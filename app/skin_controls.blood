@@ -401,6 +401,11 @@ pub fn volume_input_reply(ev: ui.InputEvent) -> ui.Reply<Msg> {
         .Down { clicks, .. } => {
             if clicks >= 2u32 { .Send(Msg.VolumeReset) } else { .Pass }
         }
+        .Wheel { dy, .. } => {
+            if dy > 0.0 { .Send(Msg.VolUp) }
+            else if dy < 0.0 { .Send(Msg.VolDown) }
+            else { .Pass }
+        }
         _ => .Pass
     }
 }
@@ -514,7 +519,10 @@ pub fn draw_transport_hits(s: State, mut v: ui.View<Msg>) {
             macamp.lamp_button(mut v, "rep", "", s.repeat, LampSpec { w: 28.0, h: 15.0, bx: 1.0, by: 1.0, bw: 27.0, bh: 13.0, led_w: 3.0, label_cx: 0.0, label_cy: 0.0, label_w: 0.0, font_pt: 6.0, loop_icon: true }, s.repeat_one, Msg.Repeat)
         }
         v.spacer("transport_gap_bolt", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 28.0 })
-        macamp.hit_button(mut v, "bolt", 22.0, 22.0, Msg.Scope)
+        // Invisible osc-style hit zone (no cartoon starburst bolt or rectangular hover wash; reference bottom-right is dark body).
+        let bolt_clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+        let bolt_st = v.style(ui.Style { bg: .Some(bolt_clear), border_w: 0.0, border: .Some(bolt_clear), hover_bg: .Some(bolt_clear), pressed_bg: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 0.05)), pad: ui.Insets.all(0.0) })
+        v.stack("bolt", ui.Box.fixed(22.0, 22.0).with_style(bolt_st)) { mut v => v.on_click(Msg.Scope) }
         v.spacer("transport_right", ui.Sizing.Fixed { pt: 5.0 }, ui.Sizing.Fixed { pt: 28.0 })
     }
 }

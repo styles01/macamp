@@ -308,31 +308,31 @@ pub fn eq_hz_at_x(x_local: f64) -> f64 {
     f0 * (f1 / f0).pow(u)
 }
 
-/// Canvas y (0..63 logical track travel) for summed filter response at `x_frac` of the 60 Hz..16 kHz log span.
-/// Exact thumb-centre mapping: 0 dB maps to y=30.5 (thumb centre), +12 dB to y=5.5 and -12 dB to y=55.5.
-pub fn eq_curve_point_y(s: State, x_frac: f64) -> f32 {
-    let xf = std.f64.clamp(x_frac, 0.0, 1.0)
-    let hz = macamp.eq_hz_at_x(xf * 176.0)
+/// Curve y (0..63 logical track travel) at slider-bank local x for summed filter response.
+/// Exact thumb-centre mapping: 0 dB -> y=30.5 (thumb centre), +12 dB -> y=5.5, -12 dB -> y=55.5.
+pub fn eq_curve_point_at_x(s: State, x_local: f64) -> f32 {
+    let hz = macamp.eq_hz_at_x(x_local)
     let curve = sound.Curve.of(s.preamp, s.eq)
     let db = curve.response_db(hz)
     std.num.clamp(macamp.eq_local_thumb_y(db).to_f64() + 5.5, 1.5, 61.5).to_f32()
 }
 
-/// Live true-response EQ curve drawn across the 10-band slider bank [78,38,176,63], passing through thumb travel.
+/// Canvas y for fraction `x_frac` of the [0,176] slider-bank canvas (kept for pure tests).
+pub fn eq_curve_point_y(s: State, x_frac: f64) -> f32 {
+    macamp.eq_curve_point_at_x(s, std.f64.clamp(x_frac, 0.0, 1.0) * 176.0)
+}
+
+/// Live true-response EQ curve drawn strictly between first (60 Hz) and last (16 kHz) band centres (local x 7..169).
 pub fn paint_eq_curve(mut c: ui.canvas.Ctx, s: State) {
     let on = s.eq_enabled
     let ink = if on { ui.Color.srgb(232u8, 180u8, 60u8, 1.0) } else { ui.Color.srgb(110u8, 118u8, 130u8, 1.0) }
     let st = ui.canvas.StrokeStyle.plain(ink)
-    let preamp_y = std.num.clamp(macamp.eq_local_thumb_y(s.preamp).to_f64() + 5.5, 1.5, 61.5).to_f32()
-    let pst = ui.canvas.StrokeStyle.plain(ui.Color.srgb(232u8, 180u8, 60u8, 0.30))
-    c.line(ui.canvas.Pt.new(0.0, preamp_y), ui.canvas.Pt.new(176.0, preamp_y), pst)
+    let step = 162.0 / 56.0
     for i in 0..56u64 {
-        let t0 = i.to_f64() / 56.0
-        let t1 = (i + 1u64).to_f64() / 56.0
-        let x0 = i.to_f32() * (176.0 / 56.0)
-        let x1 = (i + 1u64).to_f32() * (176.0 / 56.0)
-        let y0 = macamp.eq_curve_point_y(s, t0)
-        let y1 = macamp.eq_curve_point_y(s, t1)
+        let x0 = (7.0 + i.to_f64() * step).to_f32()
+        let x1 = (7.0 + (i + 1u64).to_f64() * step).to_f32()
+        let y0 = macamp.eq_curve_point_at_x(s, x0.to_f64())
+        let y1 = macamp.eq_curve_point_at_x(s, x1.to_f64())
         c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), st)
     }
 }
@@ -340,7 +340,7 @@ pub fn paint_eq_curve(mut c: ui.canvas.Ctx, s: State) {
 /// One exact 11x11 chrome thumb in a 14x63 track-local canvas (7 rects, far below budget).
 pub fn paint_eq_thumb_one(mut c: ui.canvas.Ctx, db: f64) {
     let ty = macamp.eq_local_thumb_y(db)
-    let tx = 1.0
+    let tx = 1.5
     macamp.vector_fill(mut c, tx, ty, 11.0, 11.0, ui.Color.srgb(8u8, 8u8, 16u8, 1.0))
     macamp.vector_fill(mut c, tx + 1.0, ty + 1.0, 9.0, 9.0, ui.Color.srgb(173u8, 189u8, 198u8, 1.0))
     macamp.vector_fill(mut c, tx + 1.0, ty + 1.0, 9.0, 2.0, ui.Color.srgb(221u8, 230u8, 233u8, 1.0))
@@ -350,15 +350,22 @@ pub fn paint_eq_thumb_one(mut c: ui.canvas.Ctx, db: f64) {
     macamp.vector_fill(mut c, tx + 6.0, ty + 3.0, 1.0, 5.0, ui.Color.srgb(8u8, 8u8, 16u8, 1.0))
 }
 
-/// Playlist scrollbar track (canvas [260,20,8,58]): dark groove plus moving gold 8x18 thumb.
+/// Playlist scrollbar track (canvas [260,20,8,58]): dark groove plus proportional metallic bevel thumb.
 pub fn paint_pl_thumb(mut c: ui.canvas.Ctx, s: State) {
     macamp.vector_fill(mut c, 0.0, 0.0, 8.0, 58.0, ui.Color.srgb(41u8, 41u8, 64u8, 1.0))
     let mx = s.playlist.max_scroll()
+    let total = s.playlist.tracks.len().to_f32()
+    let vis = macamp.PLAYLIST_VISIBLE_ROWS.to_f32()
+    let th = 58.0
+    if total > vis && mx > 0i64 {
+        th = std.num.max(12.0, (58.0 * vis / total).round())
+    }
     let off = if mx > 0i64 { s.playlist.scroll_offset.to_f64() / mx.to_f64() } else { 0.0 }
-    let ty = (std.num.clamp(off, 0.0, 1.0) * 40.0).round().to_f32()
-    macamp.vector_fill(mut c, 0.0, ty, 8.0, 18.0, ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
+    let travel = 58.0 - th
+    let ty = (std.num.clamp(off, 0.0, 1.0).to_f32() * travel).round()
+    macamp.vector_fill(mut c, 0.0, ty, 8.0, th, ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
     macamp.vector_fill(mut c, 0.0, ty, 7.0, 1.0, ui.Color.srgb(239u8, 255u8, 255u8, 1.0))
-    macamp.vector_fill(mut c, 0.0, ty, 1.0, 17.0, ui.Color.srgb(239u8, 255u8, 255u8, 1.0))
-    macamp.vector_fill(mut c, 1.0, ty + 1.0, 6.0, 15.0, ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
-    macamp.vector_fill(mut c, 1.0, ty + 16.0, 6.0, 1.0, ui.Color.srgb(123u8, 132u8, 148u8, 1.0))
+    macamp.vector_fill(mut c, 0.0, ty, 1.0, th - 1.0, ui.Color.srgb(239u8, 255u8, 255u8, 1.0))
+    macamp.vector_fill(mut c, 1.0, ty + 1.0, 6.0, th - 3.0, ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
+    macamp.vector_fill(mut c, 1.0, ty + th - 2.0, 6.0, 1.0, ui.Color.srgb(123u8, 132u8, 148u8, 1.0))
 }

@@ -122,3 +122,15 @@ test "cached label reads playlist labels and shell close messages have stable Ms
     assert close_eq == .WindowClose { id: WinId.Eq }
     assert close_eq != .WindowClose { id: WinId.Pl }
 }
+
+
+test "eq and pl logical heights use their own shade flags independently of main shade" {
+    let s1 = State { shade: true, eq_shade: false, pl_shade: false }
+    assert macamp.main_logical_height(s1) == 14.0
+    assert macamp.eq_logical_height(s1) == 116.0
+    assert macamp.pl_logical_height(s1) == 116.0
+    let s2 = State { shade: true, eq_shade: true, pl_shade: true }
+    assert macamp.eq_logical_height(s2) == 14.0 && macamp.pl_logical_height(s2) == 14.0
+    let s3 = State { shade: false, eq_shade: true, pl_shade: false }
+    assert macamp.eq_logical_height(s3) == 14.0 && macamp.pl_logical_height(s3) == 116.0
+}

@@ -264,27 +264,47 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
     v.stack("root", ui.Box.fixed(root_w, root_h).with_style(root_style)) { mut v =>
         if s.shade {
             let shade_bg = v.style(ui.Style {
-                bg: .Some(ui.Color.srgb(60u8, 58u8, 40u8, 1.0))
-                gradient: .Some(ui.Gradient { from: ui.Color.srgb(85u8, 82u8, 60u8, 1.0), to: ui.Color.srgb(48u8, 46u8, 32u8, 1.0), vertical: true })
+                bg: .Some(ui.Color.srgb(108u8, 120u8, 152u8, 1.0))
+                gradient: .Some(ui.Gradient { from: ui.Color.srgb(134u8, 146u8, 178u8, 1.0), to: ui.Color.srgb(88u8, 98u8, 134u8, 1.0), vertical: true })
                 scale: sc
                 anchor_x: 0.0
                 anchor_y: 0.0
+                border_w: 0.0
                 pad: ui.Insets.all(0.0)
             })
+            let chrome_btn_style = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(182u8, 156u8, 84u8, 1.0))
+                border_w: 1.0
+                border: .Some(ui.Color.srgb(53u8, 45u8, 16u8, 1.0))
+                hover_bg: .Some(ui.Color.srgb(216u8, 196u8, 124u8, 1.0))
+                pressed_bg: .Some(ui.Color.srgb(141u8, 117u8, 58u8, 1.0))
+                corners: .Sharp
+                pad: ui.Insets.all(0.0)
+                color: .Some(ui.Color.srgb(53u8, 45u8, 16u8, 1.0))
+                font: ui.Font.aligned(6.0, ui.FACE_BOLD, .Center)
+                text_trim: .Cap
+            })
+            let shade_title_style = v.style(ui.Style.plain()
+                .with_color(ui.Color.srgb(235u8, 240u8, 252u8, 1.0))
+                .with_font(ui.Font.aligned(6.0, ui.FACE_BOLD, .Center))
+                .with_pad(ui.Insets.all(0.0)))
             v.row("shade_strip", ui.Box.fixed(275.0, 14.0).with_style(shade_bg)) { mut v =>
                 v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
                     if ev.kind is .Cancel { .None }
                     else { .Some(Msg.DragWindow { id: WinId.Main, dx: ev.x, dy: ev.y, start: ev.kind is .Start, rw: ev.rect.w }) }
                 })
-                v.spacer("shade_strip_space", ui.Sizing.Fixed { pt: 245.0 }, ui.Sizing.Fixed { pt: 14.0 })
+                // Total left block before unshade stays 245pt (86 + 74 + 85 = 245) so hit centers are unchanged.
+                v.spacer("shade_strip_space", ui.Sizing.Fixed { pt: 86.0 }, ui.Sizing.Fixed { pt: 14.0 })
+                v.text_box("shade_title_text", "MACAMP", ui.Sizing.Fixed { pt: 74.0 }, ui.Sizing.Fixed { pt: 14.0 }, shade_title_style)
+                v.spacer("shade_space_after_title", ui.Sizing.Fixed { pt: 85.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 v.col("shade_unshade_col", ui.Box.fixed(10.0, 14.0)) { mut v =>
                     v.spacer("shade_unshade_top", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 3.0 })
-                    macamp.hit_button(mut v, "shade_unshade_hit", 8.0, 8.0, Msg.Shade)
+                    v.button_box("shade_unshade_hit", "-", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 8.0 }, chrome_btn_style, Msg.Shade)
                 }
                 v.spacer("shade_strip_gap", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 14.0 })
                 v.col("shade_close_col", ui.Box.fixed(10.0, 14.0)) { mut v =>
                     v.spacer("shade_close_top", ui.Sizing.Fixed { pt: 10.0 }, ui.Sizing.Fixed { pt: 3.0 })
-                    macamp.hit_button(mut v, "shade_close_hit", 8.0, 8.0, Msg.Close)
+                    v.button_box("shade_close_hit", "X", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 8.0 }, chrome_btn_style, Msg.Close)
                 }
                 v.spacer("shade_strip_right", ui.Sizing.Fixed { pt: 2.0 }, ui.Sizing.Fixed { pt: 14.0 })
             }

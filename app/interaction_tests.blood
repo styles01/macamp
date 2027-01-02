@@ -201,8 +201,8 @@ test "playlist shade and close buttons route clicks at exact reference positions
 test "playlist scrollbar up and down buttons route page PlScroll at exact positions" {
     let s = populated_pl_state(false)
     assert s.playlist.max_scroll() > 0i64
-    check_button_at(WinId.Pl, s, "pl_shell/pl_body/sb_up_row/pl_scroll_up", 264.0, 82.5, Msg.PlScroll { delta: -4i64 })
-    check_button_at(WinId.Pl, s, "pl_shell/pl_body/bottom_mid/pl_scroll_down", 264.0, 87.5, Msg.PlScroll { delta: 4i64 })
+    check_button_at(WinId.Pl, s, "pl_shell/pl_body/sb_up_row/pl_scroll_up", 264.0, 82.5, Msg.PlScroll { delta: -1i64 })
+    check_button_at(WinId.Pl, s, "pl_shell/pl_body/bottom_mid/pl_scroll_down", 264.0, 87.5, Msg.PlScroll { delta: 1i64 })
 }
 
 test "playlist ADD REM SEL MISC buttons route exact messages at centre" {
@@ -436,4 +436,44 @@ test "eq thumb position and db mapping are exact inverses within clamp bounds" {
         let back = macamp.eq_db_from_local_y(top_local + 5.5)
         assert (db - back).abs() < 0.05
     }
+}
+
+
+
+priv fn check_shade_button(win: WinId, s: State, path: str, expected: Msg) {
+    provide { std.sys.MemFs } {
+        let sh1 = ui.Window.headless(.Dark)
+        let text1 = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = ClickApp { s: s.clone(), win: win }
+        let _ = w.step_outline_with(app, mut sh1, text1, click_draw)
+        match w.rect_of(click_key_id(path)) {
+            .Some(r) => {
+                assert r.w > 0.0 && r.h > 0.0
+                let pk = w.pick(.Control, r.x + r.w * 0.5, r.y + r.h * 0.5)
+                assert pk is .Some(_)
+                if pk is .Some(p) {
+                    let got = ui.take_pick_msg(mut w, p)
+                    assert got is .Some(_)
+                    if got is .Some(mm) { assert mm == expected }
+                }
+            }
+            .None => assert false
+        }
+    }
+}
+
+test "windowshade Main and EQ chrome buttons render hit boxes and route clicks at rect centres" {
+    check_shade_button(WinId.Main, State { shade: true }, "root/shade_strip/shade_unshade_col/shade_unshade_hit", Msg.Shade)
+    check_shade_button(WinId.Main, State { shade: true }, "root/shade_strip/shade_close_col/shade_close_hit", Msg.Close)
+    check_shade_button(WinId.Eq, State { eq_on: true, eq_shade: true }, "eq_shade_root/eq_titlebar/panel_shade", Msg.ShadeEq)
+    check_shade_button(WinId.Eq, State { eq_on: true, eq_shade: true }, "eq_shade_root/eq_titlebar/panel_close", Msg.Eq)
+}
+
+test "volume wheel scrolls volume and leaves zero wheel to pass" {
+    let up_ev = ui.InputEvent { kind: .Wheel { dx: 0.0, dy: 1.0, precise: false }, x: 30.0, y: 10.0, rect: ui.Rect.zero(), mods: ui.Mods {}, time_ns: 0u64 }
+    match macamp.volume_input_reply(up_ev) { .Send(m) => assert m == Msg.VolUp, _ => assert false }
+    let down_ev = ui.InputEvent { kind: .Wheel { dx: 0.0, dy: -1.0, precise: false }, x: 30.0, y: 10.0, rect: ui.Rect.zero(), mods: ui.Mods {}, time_ns: 0u64 }
+    match macamp.volume_input_reply(down_ev) { .Send(m) => assert m == Msg.VolDown, _ => assert false }
 }
