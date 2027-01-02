@@ -306,9 +306,12 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
                     c.line(ui.canvas.Pt.new(270.5, 5.5), ui.canvas.Pt.new(266.5, 9.5), st)
                 })
                 v.row("shade_flow", ui.Box.fixed(275.0, 14.0).with_style(flow_clear)) { mut v =>
-                    v.spacer("shade_strip_space", ui.Sizing.Fixed { pt: 80.0 }, ui.Sizing.Fixed { pt: 14.0 })
-                    v.text_box("shade_title_text", "MACAMP", ui.Sizing.Fixed { pt: 80.0 }, ui.Sizing.Fixed { pt: 14.0 }, shade_title_style)
-                    v.spacer("shade_space_after_title", ui.Sizing.Fixed { pt: 84.0 }, ui.Sizing.Fixed { pt: 14.0 })
+                    v.spacer("shade_strip_space", ui.Sizing.Fixed { pt: 91.5 }, ui.Sizing.Fixed { pt: 14.0 })
+                    v.col("shade_title_col", ui.Box.fixed(92.0, 14.0)) { mut v =>
+                        v.spacer("shade_title_vpad", ui.Sizing.Fixed { pt: 92.0 }, ui.Sizing.Fixed { pt: 3.0 })
+                        v.text_box("shade_title_text", "MACAMP", ui.Sizing.Fixed { pt: 92.0 }, ui.Sizing.Fixed { pt: 8.0 }, shade_title_style)
+                    }
+                    v.spacer("shade_space_after_title", ui.Sizing.Fixed { pt: 60.5 }, ui.Sizing.Fixed { pt: 14.0 })
                     v.col("shade_unshade_col", ui.Box.fixed(9.0, 14.0)) { mut v =>
                         v.spacer("shade_unshade_top", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 3.0 })
                         v.button_box("shade_unshade_hit", "", ui.Sizing.Fixed { pt: 9.0 }, ui.Sizing.Fixed { pt: 9.0 }, hit_style, Msg.Shade)
