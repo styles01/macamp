@@ -1,0 +1,4 @@
+loop_ticks=237 pos=10215 playing=true paused=false loaded=true kbps=1411200 rate=44100 tracks=3 loadgen=1 err=
+MAIN origin=(18.0,550.0) scale=1.6 px=(880,371)
+EQ origin=(18.0,364.0) scale=1.6 px=(880,371)
+PL origin=(458.0,550.0) scale=1.6 px=(880,371)

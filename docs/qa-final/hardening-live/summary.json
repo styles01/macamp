@@ -1,0 +1,35 @@
+[
+  {
+    "file": "docs/qa-final/hardening-live/main.png",
+    "title": "MacAMP",
+    "bounds": {
+      "height": 186.0,
+      "width": 440.0,
+      "x": 18.0,
+      "y": 344.0
+    },
+    "on_screen": true
+  },
+  {
+    "file": "docs/qa-final/hardening-live/eq.png",
+    "title": "MacAMP Equalizer",
+    "bounds": {
+      "height": 186.0,
+      "width": 440.0,
+      "x": 18.0,
+      "y": 530.0
+    },
+    "on_screen": true
+  },
+  {
+    "file": "docs/qa-final/hardening-live/playlist.png",
+    "title": "MacAMP Playlist",
+    "bounds": {
+      "height": 186.0,
+      "width": 440.0,
+      "x": 458.0,
+      "y": 344.0
+    },
+    "on_screen": true
+  }
+]

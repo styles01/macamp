@@ -1,0 +1,65 @@
+{
+  "current_space_id": 1,
+  "windows": [
+    {
+      "app_name": "MacAMP",
+      "bounds": {
+        "height": 186.0,
+        "width": 440.0,
+        "x": 458.0,
+        "y": 344.0
+      },
+      "current_space_id": 1,
+      "is_on_screen": true,
+      "layer": 3,
+      "on_current_space": true,
+      "pid": 91398,
+      "space_ids": [
+        1
+      ],
+      "title": "MacAMP Playlist",
+      "window_id": 3796,
+      "z_index": 2
+    },
+    {
+      "app_name": "MacAMP",
+      "bounds": {
+        "height": 186.0,
+        "width": 440.0,
+        "x": 18.0,
+        "y": 530.0
+      },
+      "current_space_id": 1,
+      "is_on_screen": true,
+      "layer": 3,
+      "on_current_space": true,
+      "pid": 91398,
+      "space_ids": [
+        1
+      ],
+      "title": "MacAMP Equalizer",
+      "window_id": 3795,
+      "z_index": 1
+    },
+    {
+      "app_name": "MacAMP",
+      "bounds": {
+        "height": 186.0,
+        "width": 440.0,
+        "x": 18.0,
+        "y": 344.0
+      },
+      "current_space_id": 1,
+      "is_on_screen": true,
+      "layer": 3,
+      "on_current_space": true,
+      "pid": 91398,
+      "space_ids": [
+        1
+      ],
+      "title": "MacAMP",
+      "window_id": 3794,
+      "z_index": 0
+    }
+  ]
+}
