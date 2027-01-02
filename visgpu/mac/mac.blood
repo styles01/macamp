@@ -15,6 +15,7 @@ pub shareable extern service Gpu {
     priv fn read_pixels_buf(eng: u64, mut out: [u8]) -> u64 = "mvg_c_read_pixels"
     priv fn native_vis_diag_bits() -> u64 = "mvg_c_vis_diag"
     priv fn crossfade_engine(eng: u64, dur: f64) = "mvg_c_crossfade"
+    priv fn import_preset_file(src: [u8], out_dir: [u8], mut err: [u8]) -> i32 = "mvg_c_import_preset"
 }
 
 pub fn create(w: u32, h: u32) -> u64 needs { Gpu } { Gpu.create_engine(w, h) }
@@ -51,3 +52,23 @@ pub fn render(eng: u64, handle: u64, dt: f64) needs { Gpu } {
 pub fn native_vis_diag() -> u64 needs { Gpu } { Gpu.native_vis_diag_bits() }
 
 pub fn crossfade(eng: u64, dur: f64) needs { Gpu } { Gpu.crossfade_engine(eng, dur) }
+
+
+priv fn bytes_to_utf8(b: Vec<u8>, n: u64) -> str {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..n { out.push(b[i]) }
+    try { std.text.from_utf8(out)? } catch { std.Malformed { .. } => "" }
+}
+
+/// Converts a local `.milk` or `.frag` file into native `.metal` + `.json` in `out_dir` (empty = user Metal folder).
+/// Returns (success, preset_base_name_or_error_message). Runs synchronously (~0.1-0.5s per file).
+pub fn import_preset(src: str, out_dir: str) -> (bool, str) needs { Gpu } {
+    let err: Vec<u8> = Vec.filled(512, 0u8)
+    let rc = Gpu.import_preset_file(src, out_dir, mut err.items.slice_mut(0, err.len()))
+    let n = 0u64
+    for i in 0..err.len() {
+        if err[i] == 0u8 { break }
+        n += 1u64
+    }
+    (rc == 1i32, bytes_to_utf8(err, n))
+}

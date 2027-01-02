@@ -1,0 +1,69 @@
+namespace macamp
+
+priv struct VisImpApp {
+    pub s: State = State {}
+}
+priv fn vis_imp_draw(app: VisImpApp, mut v: ui.View<Msg>) {
+    macamp.vis_panel(app.s, mut v)
+}
+priv fn vis_imp_key_id(path: str) -> ui.Id {
+    let parts = std.text.split(path, "/")
+    let id = ui.key(parts[0u64])
+    let i: u64 = 1u64
+    while i < parts.len() {
+        id = id.child(parts[i])
+        i += 1u64
+    }
+    id
+}
+
+test "vis_queue_import_paths filters .milk and .frag extensions case-insensitively and flags window/HUD" {
+    let s = State { vis_on: false }
+    let paths: Vec<str> = ["/tmp/cool.milk", "/tmp/shader.FRAG", "/tmp/tone.MILK", "/tmp/song.mp3", "/tmp/readme.txt"]
+    macamp.vis_queue_import_paths(mut s, paths)
+    assert s.vis_on
+    assert !s.vis_browser
+    assert s.vis_pending_import.len() == 3u64
+    assert s.vis_pending_import[0] == "/tmp/cool.milk"
+    assert s.vis_pending_import[1] == "/tmp/shader.FRAG"
+    assert s.vis_pending_import[2] == "/tmp/tone.MILK"
+    assert s.vis_hud_override == "Importing presets..."
+    assert s.vis_hud_ticks == 40u64
+
+    // Non-import input leaves queue untouched.
+    let s2 = State {}
+    macamp.vis_queue_import_paths(mut s2, ["/tmp/song.mp3"])
+    assert s2.vis_pending_import.is_empty() && !s2.vis_on
+}
+
+test "OPEN button in visualization window routes to VisOpenDialog via real click picking" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 640.0, 480.0)
+        w.prefer(.Instant)
+        let app = VisImpApp { s: State { vis_on: true } }
+        let _ = w.step_outline_with(app, mut sh, text, vis_imp_draw)
+        let r = w.rect_of(vis_imp_key_id("vis_root/vis_topbar/vis_open_import_btn")).get()?
+        assert r.w > 20.0 && r.h > 10.0
+        let pk = w.pick(.Control, r.x + r.w * 0.5, r.y + r.h * 0.5).get()?
+        let got = ui.take_pick_msg(mut w, pk).get()?
+        assert got == Msg.VisOpenDialog
+    }
+}
+
+test "HUD import override replaces title and clears when countdown ends" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.new(256)
+        defer {
+            let _ = orders.try_send(.Quit)
+            std.sync.Channel.release(move orders)
+            std.sync.Channel.release(move told)
+        }
+        let s = State { vis_on: true, vis_hud_ticks: 1u64, vis_hud_override: "Imported: cool" }
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.vis_hud_ticks == 0u64
+        assert s.vis_hud_override == ""
+    }
+}

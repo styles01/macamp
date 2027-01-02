@@ -451,6 +451,45 @@ priv fn milk_open_dialog(mut s: State, mut cmds: ui.Cmds<Msg>, orders: std.sync.
     }
 }
 
+/// Queues `.milk` and `.frag` file paths for native conversion into MacAMP's user preset folder.
+/// Non-preset files are ignored. Pure reducer-friendly: no I/O, no GPU calls.
+pub fn vis_queue_import_paths(mut s: State, paths: Vec<str>) {
+    for p in paths {
+        let ext = (std.path.extension(p) ?? "").lower()
+        if ext == "milk" || ext == "frag" {
+            s.vis_pending_import.push(p.clone())
+        }
+    }
+    if !s.vis_pending_import.is_empty() {
+        s.vis_on = true
+        s.vis_browser = false
+        s.vis_hud_override = "Importing presets..."
+        s.vis_hud_ticks = 40u64
+    }
+}
+
+/// Native multi-select file picker for `.milk` and `.frag` presets from the Visualization window.
+pub fn vis_handle_open_dialog(mut s: State) needs { std.sys.Fs, ui.desktop.Host } {
+    macamp.prepare_dialog(mut s)
+    let opts = ui.desktop.OpenFileOptions {
+        title: .Some("Import MilkDrop or .frag preset")
+        prompt: .Some("Import")
+        can_choose_files: true
+        can_choose_directories: false
+        allows_multiple: true
+        allowed_extensions: ["milk", "frag"]
+    }
+    let result = try { ui.desktop.open_files(opts)? } catch {
+        ui.desktop.Error.Unsupported => { s.vis_hud_override = "File picker unavailable"; s.vis_hud_ticks = 60u64; .None }
+        ui.desktop.Error.InvalidUrl { .. } => { s.vis_hud_override = "File picker unavailable"; s.vis_hud_ticks = 60u64; .None }
+        ui.desktop.Error.InvalidInput { .. } => { s.vis_hud_override = "File picker unavailable"; s.vis_hud_ticks = 60u64; .None }
+        ui.desktop.Error.Failed { .. } => { s.vis_hud_override = "File picker unavailable"; s.vis_hud_ticks = 60u64; .None }
+    }
+    if result is .Some(paths) {
+        macamp.vis_queue_import_paths(mut s, paths)
+    }
+}
+
 /// Handles paths delivered by macOS open-documents / open-URLs Apple Events (Finder, Open With, `open -a`).
 priv fn read_text_opt(path: str) -> std.Option<str> needs { std.sys.Fs } {
     try { .Some(std.sys.Fs.read_text(path)?) } catch { std.sys.IoError { .. } => .None, std.Malformed { .. } => .None }
@@ -492,7 +531,9 @@ pub fn handle_external_paths(mut s: State, orders: std.sync.Channel<Order>, path
 }
 
 pub fn on_with_picker(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, ui.desktop.Host, sound.Mac } {
-    if msg is .PickFiles {
+    if msg is .VisOpenDialog {
+        macamp.vis_handle_open_dialog(mut s)
+    } else if msg is .PickFiles {
         macamp.pick_files(mut s, orders)
     } else if msg is .OpenPlaylist {
         macamp.open_playlist(mut s, orders)
@@ -905,18 +946,49 @@ priv fn permute_list(mut s: State, kind: u64, orders: std.sync.Channel<Order>) n
 
 /// Non-UI tick pump callable from the main loop even when host Tick timers pause (occluded/locked screen).
 /// Drains coalesced worker telemetry, loads any Apple Event open paths, and ticks visual decays.
-pub fn pump_ui(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
+pub fn pump_ui(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, sound.Mac, visgpu.Gpu } {
     // Hold Apple Event / Finder paths in the C FIFO until Msg.Boot has applied config and CLI list
     // (otherwise a pre-Boot external add gets wiped when Boot calls replace_playlist).
     if s.booted {
         let ext_open = sound.take_open_paths()
         if !ext_open.is_empty() { macamp.handle_external_paths(mut s, orders, ext_open) }
+        let vis_drops = sound.take_vis_dropped()
+        if !vis_drops.is_empty() { macamp.vis_queue_import_paths(mut s, vis_drops) }
+    }
+    if !s.vis_pending_import.is_empty() {
+        let empty_imports: Vec<str> = Vec.new()
+        let batch = std.mem.replace(mut s.vis_pending_import, empty_imports)
+        let last_name = ""
+        let last_err = ""
+        let ok_count = 0u64
+        let fail_count = 0u64
+        for p in batch {
+            let res = visgpu.import_preset(p, "")
+            if res.0 {
+                ok_count += 1u64
+                last_name = res.1
+            } else {
+                fail_count += 1u64
+                last_err = res.1
+            }
+        }
+        if ok_count > 0u64 {
+            s.vis_select_target = last_name.clone()
+            s.vis_ix = 0u64
+            s.vis_rescan_req = true
+            s.vis_on = true
+            s.vis_hud_override = if ok_count == 1u64 { "Imported: ${last_name}" } else { "Imported ${ok_count} presets" }
+            s.vis_hud_ticks = 60u64
+        } else if fail_count > 0u64 {
+            s.vis_hud_override = "Import failed: ${last_err}"
+            s.vis_hud_ticks = 90u64
+        }
     }
     macamp.tick_step(mut s, orders, told, false)
 }
 
 priv fn tick_step(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>, is_tick: bool) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
-    if s.vis_hud_ticks > 0u64 { s.vis_hud_ticks -= 1u64 }
+    if s.vis_hud_ticks > 0u64 { s.vis_hud_ticks -= 1u64; if s.vis_hud_ticks == 0u64 { s.vis_hud_override = "" } }
     if is_tick { s.marquee_ms += macamp.TICK_MS }
     let fresh = macamp.drain(mut s, told, orders)
     let has_f = fresh is .Some(_)
@@ -1112,6 +1184,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             if s.vis_count > 0u64 {
                 s.vis_ix = (s.vis_ix + 1u64) % s.vis_count
                 s.vis_hud_ticks = 30u64
+                s.vis_hud_override = ""
                 s.vis_browser = false
                 macamp.save_config(mut s)
             }
@@ -1120,6 +1193,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             if s.vis_count > 0u64 {
                 s.vis_ix = if s.vis_ix == 0u64 { s.vis_count - 1u64 } else { s.vis_ix - 1u64 }
                 s.vis_hud_ticks = 30u64
+                s.vis_hud_override = ""
                 s.vis_browser = false
                 macamp.save_config(mut s)
             }
@@ -1129,6 +1203,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 let nx = (s.vis_ix * 73u64 + 41u64) % s.vis_count
                 s.vis_ix = if nx == s.vis_ix { (s.vis_ix + 1u64) % s.vis_count } else { nx }
                 s.vis_hud_ticks = 30u64
+                s.vis_hud_override = ""
                 s.vis_browser = false
                 macamp.save_config(mut s)
             }
@@ -1137,6 +1212,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             if s.vis_count == 0u64 || ix < s.vis_count {
                 s.vis_ix = ix
                 s.vis_hud_ticks = 30u64
+                s.vis_hud_override = ""
                 s.vis_browser = false
                 macamp.save_config(mut s)
             }
@@ -1155,8 +1231,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 s.vis_rescan_req = true
                 s.vis_browser = false
                 s.vis_hud_ticks = 30u64
+                s.vis_hud_override = ""
             }
         },
+        Msg.VisOpenDialog => { s.main_menu = false },
         Msg.VisBrowserToggle => {
             if s.vis_on {
                 s.vis_browser = !s.vis_browser
@@ -1183,6 +1261,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 s.vis_ix = ix
                 s.vis_browser = false
                 s.vis_hud_ticks = 30u64
+                s.vis_hud_override = ""
                 macamp.save_config(mut s)
             }
         },
@@ -1191,6 +1270,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 s.vis_ix = s.vis_cursor
                 s.vis_browser = false
                 s.vis_hud_ticks = 30u64
+                s.vis_hud_override = ""
                 macamp.save_config(mut s)
             }
         },

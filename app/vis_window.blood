@@ -55,7 +55,7 @@ pub fn vis_panel(s: State, mut v: ui.View<Msg>) {
 
         // Compact clickable PRESETS button in the top-right corner when browser is closed.
         if !s.vis_browser {
-            let btn_left = if w > 132.0 { w - 122.0 } else { 4.0 }
+            let btn_left = if w > 198.0 { w - 190.0 } else { 4.0 }
             let topbar_style = v.style(ui.Style {
                 overlay: true
                 blocks_input: false
@@ -76,6 +76,8 @@ pub fn vis_panel(s: State, mut v: ui.View<Msg>) {
                 font: ui.Font.aligned(11.0, ui.FACE_BOLD, .Center)
             })
             v.row("vis_topbar", ui.Box.fixed(w, 32.0).with_style(topbar_style)) { mut v => {
+                v.button_box("vis_open_import_btn", "OPEN", ui.Sizing.Fixed { pt: 58.0 }, ui.Sizing.Fixed { pt: 22.0 }, pill_style, Msg.VisOpenDialog)
+                v.spacer("vis_top_sp", ui.Sizing.Fixed { pt: 6.0 }, ui.Sizing.Fixed { pt: 22.0 })
                 v.button_box("vis_open_browser_btn", "PRESETS (M)", ui.Sizing.Fixed { pt: 114.0 }, ui.Sizing.Fixed { pt: 22.0 }, pill_style, Msg.VisBrowserToggle)
             } }
         }
@@ -97,10 +99,10 @@ pub fn vis_panel(s: State, mut v: ui.View<Msg>) {
                 border: .Some(ui.Color.srgb(90u8, 170u8, 255u8, 0.8))
                 pad: ui.Insets.all(2.0)
             })
-            let hud_txt = v.style(ui.Style.plain().with_color(ui.Color.srgb(230u8, 244u8, 255u8, 1.0)).with_font(ui.Font.aligned(13.0, ui.FACE_BOLD, .Center)))
+            let hud_txt = v.style(ui.Style { color: .Some(ui.Color.srgb(230u8, 244u8, 255u8, 1.0)), font: ui.Font.aligned(13.0, ui.FACE_BOLD, .Center), text_trim: .Cap })
             v.col("vis_hud_layer", ui.Box.fixed(w, 40.0).with_style(hud_style)) { mut v => {
                 v.col("vis_hud_box", ui.Box.fixed(hud_w, 30.0).with_style(hud_bg)) { mut v => {
-                    v.text_box("vis_hud_text", "${s.vis_title}   (${s.vis_ix + 1u64}/${s.vis_count})", ui.Sizing.Fixed { pt: hud_w - 8.0 }, ui.Sizing.Fixed { pt: 22.0 }, hud_txt)
+                    v.text_box("vis_hud_text", (if !s.vis_hud_override.is_empty() { s.vis_hud_override } else { "${s.vis_title}   (${s.vis_ix + 1u64}/${s.vis_count})" }), ui.Sizing.Fixed { pt: hud_w - 8.0 }, ui.Sizing.Fixed { pt: 22.0 }, hud_txt)
                 } }
             } }
         }
@@ -212,5 +214,6 @@ pub fn vis_panel(s: State, mut v: ui.View<Msg>) {
         v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods {}, Msg.VisPrev)
         v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods {}, Msg.VisRandom)
         v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.VisRescan)
+        v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods {}, Msg.VisOpenDialog)
     }
 }

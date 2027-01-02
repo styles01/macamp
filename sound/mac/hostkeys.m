@@ -324,6 +324,31 @@ static void sm_add_app_delegate_open_methods(void) {
 
 
 // --- Finder file drag-and-drop onto Main / EQ / Playlist content views ---
+// Dedicated queue for .milk / .frag drops targeted at the Visualization window.
+static NSMutableArray<NSString *> *g_vis_drop_paths = nil;
+
+static uint64_t sm_enqueue_vis_pasteboard_files(NSPasteboard *pb) {
+    if (pb == nil) return 0;
+    uint64_t added = 0;
+    @try {
+        NSArray *objs = [pb readObjectsForClasses:@[[NSURL class]] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+        for (id o in objs) {
+            if ([o isKindOfClass:[NSURL class]] && [(NSURL *)o isFileURL]) {
+                NSString *p = [(NSURL *)o path];
+                NSString *ext = [p pathExtension].lowercaseString;
+                if ([ext isEqualToString:@"milk"] || [ext isEqualToString:@"frag"]) {
+                    pthread_mutex_lock(&g_open_mu);
+                    if (g_vis_drop_paths == nil) g_vis_drop_paths = [[NSMutableArray alloc] init];
+                    [g_vis_drop_paths addObject:p];
+                    pthread_mutex_unlock(&g_open_mu);
+                    added++;
+                }
+            }
+        }
+    } @catch (__unused NSException *e) {}
+    return added;
+}
+
 static uint64_t sm_enqueue_pasteboard_files(NSPasteboard *pb) {
     if (pb == nil) return 0;
     uint64_t added = 0;
@@ -359,7 +384,27 @@ static NSUInteger sm_view_dragging_entered(id self, SEL _cmd, id sender) {
 static BOOL sm_view_perform_drag(id self, SEL _cmd, id sender) {
     (void)self; (void)_cmd;
     @try {
-        uint64_t added = sm_enqueue_pasteboard_files([sender draggingPasteboard]);
+        NSPasteboard *pb = [sender draggingPasteboard];
+        NSWindow *w = nil;
+        if (self != nil && [self isKindOfClass:[NSView class]]) w = [(NSView *)self window];
+        BOOL isVis = (w != nil && [[w.title lowercaseString] rangeOfString:@"visualization"].location != NSNotFound);
+        uint64_t added = 0;
+        if (isVis) {
+            added = sm_enqueue_vis_pasteboard_files(pb);
+            // Any non-preset files (e.g. audio) dropped on Vis still go to the playlist.
+            NSArray *objs = [pb readObjectsForClasses:@[[NSURL class]] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}] ?: @[];
+            for (id o in objs) {
+                if ([o isKindOfClass:[NSURL class]] && [(NSURL *)o isFileURL]) {
+                    NSString *ext = [[(NSURL *)o path] pathExtension].lowercaseString;
+                    if (![ext isEqualToString:@"milk"] && ![ext isEqualToString:@"frag"]) {
+                        enqueue_path([(NSURL *)o path]);
+                        added++;
+                    }
+                }
+            }
+        } else {
+            added = sm_enqueue_pasteboard_files(pb);
+        }
         return added > 0 ? YES : NO;
     } @catch (__unused NSException *e) {
         return NO;
@@ -449,4 +494,34 @@ uint64_t sm_host_pop_open_path(char *buf, uint64_t cap) {
     [g_open_paths removeObjectAtIndex:0];
     pthread_mutex_unlock(&g_open_mu);
     return len;
+}
+
+uint64_t sm_vis_drop_count(void) {
+    pthread_mutex_lock(&g_open_mu);
+    uint64_t n = g_vis_drop_paths ? (uint64_t)g_vis_drop_paths.count : 0;
+    pthread_mutex_unlock(&g_open_mu);
+    return n;
+}
+
+uint64_t sm_vis_drop_pop(char *buf, uint64_t cap) {
+    if (buf == NULL || cap == 0) return 0;
+    pthread_mutex_lock(&g_open_mu);
+    if (g_vis_drop_paths == nil || g_vis_drop_paths.count == 0) {
+        pthread_mutex_unlock(&g_open_mu);
+        buf[0] = '\0';
+        return 0;
+    }
+    NSString *p = g_vis_drop_paths[0];
+    const char *utf = p.UTF8String;
+    uint64_t len = utf ? (uint64_t)strlen(utf) : 0;
+    if (len >= cap) len = cap - 1;
+    if (len > 0) memcpy(buf, utf, (size_t)len);
+    buf[len] = '\0';
+    [g_vis_drop_paths removeObjectAtIndex:0];
+    pthread_mutex_unlock(&g_open_mu);
+    return len;
+}
+
+uint64_t sm_dnd_test_vis_pasteboard_count(NSPasteboard *pb) {
+    return sm_enqueue_vis_pasteboard_files(pb);
 }

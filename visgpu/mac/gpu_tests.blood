@@ -120,3 +120,44 @@ priv fn mean_abs_diff(a: Vec<u8>, b: Vec<u8>) -> f64 {
     }
     (sum.to_f64() / (n.to_f64() * 0.75))
 }
+
+
+test "Import preset bridge converts .milk and standalone .frag to Metal and renders them" {
+    provide { Gpu } {
+        let base = "/tmp/macamp_vis_import_selftest"
+        let milk_p = "${base}_src.milk"
+        let frag_p = "${base}_src.frag"
+        let out_d = "${base}_out"
+        // Fixture files pre-created on /tmp before running blood test (no Blood FS capability needed).
+
+        let r1 = import_preset(milk_p, out_d)
+        assert r1.0
+        assert r1.1.len() > 0u64
+        let r2 = import_preset(frag_p, out_d)
+        assert r2.0
+        assert r2.1.len() > 0u64
+
+        let eng = create(160u32, 120u32)
+        assert eng != 0u64
+        defer destroy(eng)
+        let n = scan(eng, out_d)
+        assert n >= 2i64
+
+        // Both imported presets should compile and render non-black pixels.
+        for ix in 0..2u64 {
+            let h = select(eng, ix)
+            assert h != 0u64
+            for f in 0..12u64 {
+                render(eng, h, 0.0166667)
+            }
+            let sz = 160u64 * 120u64 * 4u64
+            let px = Vec<u8>.filled(sz, 0u8)
+            assert read_pixels(eng, mut px.items.slice_mut(0, sz))
+            let mut_sum = 0u64
+            for i in 0..sz {
+                if i % 4u64 != 3u64 { mut_sum += px[i].to_u64() }
+            }
+            assert mut_sum > 0u64
+        }
+    }
+}

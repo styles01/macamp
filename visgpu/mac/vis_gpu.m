@@ -1835,3 +1835,111 @@ uint64_t mvg_c_vis_diag(void) {
 void mvg_c_crossfade(uint64_t eng, double dur) {
     mvg_crossfade_start((void*)(uintptr_t)eng, dur);
 }
+
+static NSString* mvg_find_import_script(void) {
+    NSFileManager* fm = [NSFileManager defaultManager];
+    const char* envd = getenv("MACAMP_MILK_TOOLS");
+    if (envd && *envd) {
+        NSString* p = [[NSString stringWithUTF8String:envd] stringByAppendingPathComponent:@"import_milkdrop.py"];
+        if ([fm fileExistsAtPath:p]) return p;
+    }
+    NSString* res = [[NSBundle mainBundle] resourcePath];
+    if (res) {
+        NSString* p = [res stringByAppendingPathComponent:@"tools/milkdrop/import_milkdrop.py"];
+        if ([fm fileExistsAtPath:p]) return p;
+    }
+    // Walk up from current working directory to find repo tools/
+    char cwd[1024];
+    NSString* cur = (getcwd(cwd, sizeof(cwd)) != NULL ? [NSString stringWithUTF8String:cwd] : @".");
+    for (int i = 0; i < 6 && cur.length > 0; i++) {
+        NSString* p = [cur stringByAppendingPathComponent:@"tools/import_milkdrop.py"];
+        if ([fm fileExistsAtPath:p]) return p;
+        NSString* parent = [cur stringByDeletingLastPathComponent];
+        if ([parent isEqualToString:cur]) break;
+        cur = parent;
+    }
+    NSString* rel = @"tools/import_milkdrop.py";
+    if ([fm fileExistsAtPath:rel]) return [rel stringByStandardizingPath];
+    return nil;
+}
+
+int mvg_c_import_preset(const uint8_t* src_ptr, size_t src_len, const uint8_t* out_dir_ptr, size_t out_dir_len, uint8_t* err_ptr, size_t err_cap) {
+    @autoreleasepool {
+        NSString* src = (src_ptr && src_len > 0) ? [[NSString alloc] initWithBytes:src_ptr length:src_len encoding:NSUTF8StringEncoding] : @"";
+        if (src.length == 0) {
+            if (err_ptr && err_cap) snprintf((char*)err_ptr, err_cap, "Empty source path");
+            return 0;
+        }
+        NSString* outDir = (out_dir_ptr && out_dir_len > 0) ? [[NSString alloc] initWithBytes:out_dir_ptr length:out_dir_len encoding:NSUTF8StringEncoding] : @"";
+        if (outDir.length == 0) {
+            outDir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/MacAMP/Presets/Metal"];
+        }
+        NSFileManager* fm = [NSFileManager defaultManager];
+        [fm createDirectoryAtPath:outDir withIntermediateDirectories:YES attributes:nil error:nil];
+
+        NSString* script = mvg_find_import_script();
+        if (!script) {
+            if (err_ptr && err_cap) snprintf((char*)err_ptr, err_cap, "importer script not found (tools/import_milkdrop.py)");
+            return 0;
+        }
+        NSString* py = @"/usr/bin/python3";
+        NSMutableArray* args = [NSMutableArray array];
+        if (![fm isExecutableFileAtPath:py]) {
+            py = @"/usr/bin/env";
+            [args addObject:@"python3"];
+        }
+        [args addObject:script];
+        [args addObject:src];
+        [args addObject:@"--out"];
+        [args addObject:outDir];
+
+        NSTask* task = [[NSTask alloc] init];
+        task.executableURL = [NSURL fileURLWithPath:py];
+        task.arguments = args;
+        NSPipe* outPipe = [NSPipe pipe];
+        NSPipe* errPipe = [NSPipe pipe];
+        task.standardOutput = outPipe;
+        task.standardError = errPipe;
+        NSMutableDictionary* env = [task.environment mutableCopy] ?: [NSMutableDictionary dictionary];
+        [env removeObjectForKey:@"PYTHONPATH"];
+        [env removeObjectForKey:@"VIRTUAL_ENV"];
+        task.environment = env;
+
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        task.terminationHandler = ^(__unused NSTask* t) { dispatch_semaphore_signal(sem); };
+        NSError* lerr = nil;
+        if (![task launchAndReturnError:&lerr]) {
+            if (err_ptr && err_cap) snprintf((char*)err_ptr, err_cap, "Could not launch python3: %s", lerr.localizedDescription.UTF8String ?: "error");
+            return 0;
+        }
+        long rc = dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30.0 * NSEC_PER_SEC)));
+        if (rc != 0) {
+            [task terminate];
+            if (err_ptr && err_cap) snprintf((char*)err_ptr, err_cap, "Conversion timed out after 30s");
+            return 0;
+        }
+        NSData* errData = [errPipe.fileHandleForReading readDataToEndOfFile];
+        NSData* outData = [outPipe.fileHandleForReading readDataToEndOfFile];
+        NSString* errStr = [[NSString alloc] initWithData:errData encoding:NSUTF8StringEncoding] ?: @"";
+        NSString* outStr = [[NSString alloc] initWithData:outData encoding:NSUTF8StringEncoding] ?: @"";
+        if (task.terminationStatus == 0) {
+            // Prefer exact output base reported by importer (handles disambiguated names).
+            NSString* base = [[src lastPathComponent] stringByDeletingPathExtension];
+            NSArray<NSString*>* lines = [outStr componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
+            NSString* marker = @"MACAMP_IMPORTED_BASE=";
+            for (NSString* ln in lines) {
+                if ([ln hasPrefix:marker]) base = [ln substringFromIndex:marker.length];
+            }
+            if (err_ptr && err_cap) {
+                const char* b = base.UTF8String ?: "imported";
+                snprintf((char*)err_ptr, err_cap, "%s", b);
+            }
+            return 1;
+        }
+        NSString* detail = errStr.length > 0 ? errStr : outStr;
+        detail = [detail stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (detail.length > 260) detail = [detail substringFromIndex:detail.length - 260];
+        if (err_ptr && err_cap) snprintf((char*)err_ptr, err_cap, "%s", detail.UTF8String ?: "conversion failed");
+        return 0;
+    }
+}

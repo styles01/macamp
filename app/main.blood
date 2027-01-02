@@ -63,6 +63,7 @@ namespace macamp
     VisBrowserDown
     VisBrowserCommit { ix: u64 }
     VisBrowserEnter
+    VisOpenDialog
     Add
     PickFiles
     Entry { text: str }
@@ -351,6 +352,9 @@ pub struct State {
     pub vis_cursor: u64 = 0u64
     pub vis_browser_top: u64 = 0u64
     pub vis_hud_ticks: u64 = 0u64
+    pub vis_pending_import: Vec<str> = []
+    pub vis_select_target: str = ""
+    pub vis_hud_override: str = ""
     pub marquee_ms: u64 = 0
 }
 
@@ -685,6 +689,15 @@ pub fn main() -> u8 {
                             names.push(visgpu.preset_name(vis_eng, ni))
                         }
                         s.vis_names = names
+                        if !s.vis_select_target.is_empty() {
+                            for ni in 0..cnt {
+                                if s.vis_names[ni] == s.vis_select_target {
+                                    s.vis_ix = ni
+                                    break
+                                }
+                            }
+                            s.vis_select_target = ""
+                        }
                         if s.vis_count > 0u64 && s.vis_ix >= s.vis_count { s.vis_ix = s.vis_ix % s.vis_count }
                     }
                     if !vis_ready && runner.is_open(WinId.Vis) {

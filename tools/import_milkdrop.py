@@ -42,14 +42,14 @@ def collect_milk_files(sources, limit=None):
         if not p.exists():
             raise SystemExit("Source path not found: {}".format(p))
         if p.is_file():
-            if p.suffix.lower() == ".milk":
+            if p.suffix.lower() in (".milk", ".frag"):
                 files.append(p.resolve())
             continue
         found = []
         for root, dirs, names in os.walk(str(p)):
             dirs.sort(key=lambda s: s.lower())
             for fn in sorted(names, key=str.lower):
-                if fn.lower().endswith(".milk"):
+                if os.path.splitext(fn)[1].lower() in (".milk", ".frag"):
                     found.append(Path(root) / fn)
         files.extend(found)
     files.sort(key=lambda x: str(x).lower())
@@ -65,9 +65,12 @@ def collect_milk_files(sources, limit=None):
     return dedup_in
 
 
-def assign_output_names(files):
+def assign_output_names(files, existing_stems=None):
     """Assign unique output base names, disambiguating same-name presets from different subfolders."""
     used = {}
+    if existing_stems:
+        for st in existing_stems:
+            used[st.lower()] = None
     result = []
     for f in files:
         base = f.stem
@@ -137,12 +140,13 @@ def main(argv=None):
     parser.add_argument("--verify", action="store_true", help="Also run `xcrun metal -c` on every generated shader pass (requires Xcode command-line tools; slower).")
     parser.add_argument("--jobs", type=int, default=8, help="Parallel workers for --verify (default: 8).")
     parser.add_argument("--limit", type=int, default=None, help="Convert at most this many presets (useful for a quick test).")
+    parser.add_argument("--overwrite", action="store_true", help="Allow overwriting existing .metal files with the same base name in the output folder.")
     args = parser.parse_args(argv)
 
     t0 = time.time()
     milk_files = collect_milk_files(args.sources, args.limit)
     if not milk_files:
-        print("No .milk files found in: {}".format(", ".join(args.sources)), file=sys.stderr)
+        print("No .milk or .frag files found in: {}".format(", ".join(args.sources)), file=sys.stderr)
         return 2
 
     out_dir = Path(args.out).expanduser().resolve()
@@ -158,18 +162,41 @@ def main(argv=None):
         frag_dir = Path(tmp_ctx.name)
         cleanup_tmp = True
 
-    pairs = assign_output_names(milk_files)
+    existing_stems = [] if args.overwrite else [p.stem for p in out_dir.glob("*.metal")]
+    pairs = assign_output_names(milk_files, existing_stems)
     ok = 0
+    imported_bases = []
     failures = []
 
+    default_meta = {
+        "title": "",
+        "decay_default": 0.98,
+        "gamma_default": 1.0,
+        "wave_speed": 1.0,
+        "warp_speed": 1.0,
+        "warp_scale": 1.0,
+        "flags": {"wave_alpha": 0.3, "wave_r": 0.4, "wave_g": 0.9, "wave_b": 1.0, "wave_mode": 0, "wave_dots": 0, "wave_thick": 0, "wave_additive": 1, "wrap": 1},
+        "scalars": {},
+        "shapes": {},
+        "waves": {},
+        "default_motion": {"zoom": 1.0, "zoomexp": 1.0, "rot": 0.0, "warp": 0.0, "cx": 0.5, "cy": 0.5, "dx": 0.0, "dy": 0.0, "sx": 1.0, "sy": 1.0},
+    }
     for src, base in pairs:
         dst = frag_dir / (base + ".frag")
         try:
-            good, msg = milk_to_frag.convert_preset_file(str(src), str(dst))
+            if src.suffix.lower() == ".frag":
+                meta = dict(default_meta)
+                meta["title"] = base
+                raw_frag = src.read_text(errors="replace")
+                dst.write_text("/* @milk-meta\n" + json.dumps(meta) + "\n*/\n" + raw_frag)
+                good, msg = True, "ok"
+            else:
+                good, msg = milk_to_frag.convert_preset_file(str(src), str(dst))
         except Exception as exc:  # keep batch going on individual malformed presets
             good, msg = False, "exception: {}".format(exc)
         if good and dst.exists():
             ok += 1
+            imported_bases.append(base)
         else:
             failures.append((src.name, str(msg or "conversion failed")))
 
@@ -183,6 +210,8 @@ def main(argv=None):
 
     elapsed = time.time() - t0
     print("")
+    for b in imported_bases:
+        print("MACAMP_IMPORTED_BASE=" + b)
     print("MacAMP MilkDrop preset import complete in {:.1f}s".format(elapsed))
     print("  .milk files found:      {}".format(len(milk_files)))
     print("  Converted to shader:    {}".format(ok))
