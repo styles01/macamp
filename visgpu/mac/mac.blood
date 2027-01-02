@@ -1,0 +1,50 @@
+namespace visgpu
+
+/// Native Metal GPU visual engine (MilkDrop / GLSL -> MSL shaders, EEL per-frame VM, ping-pong feedback).
+pub shareable extern service Gpu {
+    priv fn create_engine(w: u32, h: u32) -> u64 = "mvg_c_create"
+    priv fn destroy_engine(eng: u64) = "mvg_c_destroy"
+    priv fn resize_engine(eng: u64, w: u32, h: u32) -> u64 = "mvg_c_resize"
+    priv fn output_texture(eng: u64) -> u64 = "mvg_c_texture"
+    priv fn scan_presets(eng: u64, dir: [u8]) -> i64 = "mvg_c_scan"
+    priv fn preset_count(eng: u64) -> u64 = "mvg_c_count"
+    priv fn preset_name_buf(eng: u64, idx: u64, mut out: [u8]) -> u64 = "mvg_c_name"
+    priv fn select_preset(eng: u64, idx: u64) -> u64 = "mvg_c_select"
+    priv fn set_audio(eng: u64, bass: f32, mid: f32, treb: f32, vol: f32, wave: [f32]) = "mvg_c_audio"
+    priv fn render_frame(eng: u64, handle: u64, dt: f64, wait_flag: u64) -> i64 = "mvg_c_render"
+    priv fn read_pixels_buf(eng: u64, mut out: [u8]) -> u64 = "mvg_c_read_pixels"
+    priv fn native_vis_diag_bits() -> u64 = "mvg_c_vis_diag"
+}
+
+pub fn create(w: u32, h: u32) -> u64 needs { Gpu } { Gpu.create_engine(w, h) }
+pub fn destroy(eng: u64) needs { Gpu } { Gpu.destroy_engine(eng) }
+pub fn resize(eng: u64, w: u32, h: u32) -> bool needs { Gpu } { Gpu.resize_engine(eng, w, h) == 1u64 }
+pub fn texture(eng: u64) -> u64 needs { Gpu } { Gpu.output_texture(eng) }
+
+pub fn scan(eng: u64, dir: str) -> i64 needs { Gpu } { Gpu.scan_presets(eng, dir) }
+pub fn count(eng: u64) -> u64 needs { Gpu } { Gpu.preset_count(eng) }
+
+priv fn utf8_prefix(b: Vec<u8>, n: u64) -> str {
+    let out: Vec<u8> = Vec.new()
+    out.reserve(n)
+    for i in 0..n { out.push(b[i]) }
+    try { std.text.from_utf8(out)? } catch { std.Malformed { .. } => "" }
+}
+
+pub fn preset_name(eng: u64, idx: u64) -> str needs { Gpu } {
+    let buf = Vec<u8>.filled(1024, 0u8)
+    let n = Gpu.preset_name_buf(eng, idx, mut buf.items.slice_mut(0, 1024))
+    utf8_prefix(buf, n)
+}
+
+pub fn select(eng: u64, idx: u64) -> u64 needs { Gpu } { Gpu.select_preset(eng, idx) }
+pub fn set_audio(eng: u64, bass: f32, mid: f32, treb: f32, vol: f32, wave: [f32]) needs { Gpu } {
+    Gpu.set_audio(eng, bass, mid, treb, vol, wave)
+}
+pub fn read_pixels(eng: u64, mut out: [u8]) -> bool needs { Gpu } { Gpu.read_pixels_buf(eng, mut out) == 1u64 }
+
+pub fn render(eng: u64, handle: u64, dt: f64) needs { Gpu } {
+    let _ = Gpu.render_frame(eng, handle, dt, 1u64)
+}
+
+pub fn native_vis_diag() -> u64 needs { Gpu } { Gpu.native_vis_diag_bits() }

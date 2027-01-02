@@ -997,6 +997,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
                 WinId.Main => { s.origin_x += dx; s.origin_y += dy; s.origin_moves.push(OriginMove { id: WinId.Main, x: s.origin_x, y: s.origin_y }) }
                 WinId.Eq => { s.eq_x += dx; s.eq_y += dy; s.origin_moves.push(OriginMove { id: WinId.Eq, x: s.eq_x, y: s.eq_y }) }
                 WinId.Pl => { s.pl_x += dx; s.pl_y += dy; s.origin_moves.push(OriginMove { id: WinId.Pl, x: s.pl_x, y: s.pl_y }) }
+                WinId.Vis => { s.vis_x += dx; s.vis_y += dy; s.origin_moves.push(OriginMove { id: WinId.Vis, x: s.vis_x, y: s.vis_y }) }
             }
             s.main_menu = false
         },
@@ -1016,6 +1017,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             WinId.Main => { macamp.save_config(mut s); s.visible = false; let _ = orders.try_send(.Quit); cmds.quit() },
             WinId.Eq => { if s.eq_on { let was_on = s.eq_on; s.eq_on = false; s.preset_menu = false; macamp.sync_eq_window_auto(mut s, was_on, orders) }; macamp.save_config(mut s) },
             WinId.Pl => { s.pl_on = false; macamp.close_pl_menu(mut s); s.playlist_focus = false; macamp.save_config(mut s) },
+            WinId.Vis => { s.vis_on = false; s.vis_fs = false; macamp.save_config(mut s) },
         },
         // Capability wrapper opens native picker; pure arm just closes menus and unshades.
         Msg.PickFiles => macamp.prepare_dialog(mut s),
@@ -1081,6 +1083,46 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         }
         Msg.Poll => macamp.tick_step(mut s, orders, told, false),
         Msg.Tick => macamp.tick_step(mut s, orders, told, true),
+        Msg.VisToggle => {
+            if s.vis_on {
+                s.vis_on = false
+                s.vis_fs = false
+            } else {
+                s.vis_on = true
+                s.vis_fs = false
+                s.vis_x = s.origin_x + 460.0
+                s.vis_y = s.origin_y
+            }
+            s.main_menu = false
+            macamp.save_config(mut s)
+        },
+        Msg.VisNext => {
+            if s.vis_count > 0u64 {
+                s.vis_ix = (s.vis_ix + 1u64) % s.vis_count
+                macamp.save_config(mut s)
+            }
+        },
+        Msg.VisPrev => {
+            if s.vis_count > 0u64 {
+                s.vis_ix = if s.vis_ix == 0u64 { s.vis_count - 1u64 } else { s.vis_ix - 1u64 }
+                macamp.save_config(mut s)
+            }
+        },
+        Msg.VisRandom => {
+            if s.vis_count > 1u64 {
+                let nx = (s.vis_ix * 73u64 + 41u64) % s.vis_count
+                s.vis_ix = if nx == s.vis_ix { (s.vis_ix + 1u64) % s.vis_count } else { nx }
+                macamp.save_config(mut s)
+            }
+        },
+        Msg.VisSelect { ix } => {
+            if s.vis_count == 0u64 || ix < s.vis_count {
+                s.vis_ix = ix
+                macamp.save_config(mut s)
+            }
+        },
+        Msg.VisFullscreen => { if s.vis_on { s.vis_pending_fs = true } },
+        Msg.VisEscape => { if s.vis_on && s.vis_fs { s.vis_pending_fs = true } },
     }
 }
 
@@ -1118,6 +1160,8 @@ pub fn config_to_text(s: State) -> str {
         else if s.visual.settings.mode is .Plasma { 4u64 }
         else { 0u64 }
     lines.push("vismode=${vm}")
+    lines.push("viswin=${macamp.bool01(s.vis_on)}")
+    lines.push("vis_idx=${s.vis_ix}")
     lines.push("oscstyle=${s.sa_osc_style}")
     lines.push("preamp=${(s.preamp * 100.0).round().to_i64()}")
     for i in 0..10u64 {
@@ -1172,6 +1216,8 @@ pub fn config_apply_text(mut s: State, text: str) {
             else if key == "double" { s.double_size = n != 0i64 }
             else if key == "scale" { s.resize_scale = (std.num.clamp(n, 100i64, 250i64).to_f32() / 100.0) }
             else if key == "vismode" { vmode = std.num.clamp(n, 0i64, 4i64) }
+            else if key == "viswin" { s.vis_on = n != 0i64 }
+            else if key == "vis_idx" { s.vis_ix = std.num.clamp(n, 0i64, 1000000i64).to_u64() }
             else if key == "oscstyle" { ostyle = std.num.clamp(n, 0i64, 2i64) }
             else if key == "preamp" { s.preamp = std.num.clamp(n, -1200i64, 1200i64).to_f64() / 100.0 }
             else if key == "preset" { s.preset = if n == 255i64 { 255u64 } else { std.num.clamp(n, 0i64, 11i64).to_u64() } }

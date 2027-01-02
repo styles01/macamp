@@ -1,6 +1,6 @@
 namespace macamp
 
-@derive(Copy, Eq) pub enum WinId { Main, Eq, Pl }
+@derive(Copy, Eq) pub enum WinId { Main, Eq, Pl, Vis }
 
 /// Messages emitted by buttons, keybindings and the 83 ms tick.
 @derive(Eq) pub enum Msg {
@@ -50,6 +50,13 @@ namespace macamp
     Show
     WindowFocus { focused: bool }
     WindowClose { id: WinId }
+    VisToggle
+    VisNext
+    VisPrev
+    VisRandom
+    VisSelect { ix: u64 }
+    VisFullscreen
+    VisEscape
     Add
     PickFiles
     Entry { text: str }
@@ -317,6 +324,18 @@ pub struct State {
     pub spectrum: Spectrum = Spectrum.new()
     pub visual: Visual = Visual {}
     pub visual_frame: VisualFrame = VisualFrame {}
+    pub vis_on: bool = false
+    pub vis_ix: u64 = 0u64
+    pub vis_title: str = ""
+    pub vis_count: u64 = 0u64
+    pub vis_fs: bool = false
+    pub vis_pending_fs: bool = false
+    pub vis_x: f32 = 560.0
+    pub vis_y: f32 = 540.0
+    pub vis_pw: u64 = 960u64
+    pub vis_ph: u64 = 540u64
+    pub vis_status_log: bool = false
+    pub vis_bind_ok: bool = false
     pub marquee_ms: u64 = 0
 }
 
@@ -444,6 +463,20 @@ pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
         })
         sh.on_close(Msg.WindowClose { id: WinId.Pl })
     }
+    if s.vis_on {
+        sh.window_with(WinId.Vis, "MacAMP Visualization", ui.app.WindowSpec {
+            kind: .Standard {
+                initial_size: ui.app.Size { w: 640.0, h: 480.0 }
+                initial_origin: .None
+                min: .Some(ui.app.Size { w: 320.0, h: 240.0 })
+                toolbar: .None
+                close: .Hide
+                visible: s.vis_on
+                tabbed: false
+            }
+        })
+        sh.on_close(Msg.WindowClose { id: WinId.Vis })
+    }
     sh.on_change { info => Msg.WindowFocus { focused: info.focused } }
     sh.on_quit(Msg.Quit)
     sh.at("boot", 0, Msg.Boot)
@@ -475,7 +508,7 @@ priv fn geom_windows_text(mut runner: ui.app.Runner<WinId, Msg>, acc: str) -> st
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks, sound.Mac, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live } {
+    provide { std.sys.Host, std.tasks.PoolTasks, sound.Mac, ui.WindowHost, ui.MacUnsafeHost, ui.desktop.DesktopSys, ui.desktop.Host.Live, visgpu.Gpu } {
         let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
         let told: std.sync.Channel<Told> = std.sync.Channel.new(256)
         let quit = orders.sink()
@@ -488,6 +521,9 @@ pub fn main() -> u8 {
             if arg == "--geom-dump" { geom_dump = true }
             if arg == "--eq" { s.eq_on = true }
             if arg == "--pl" { s.pl_on = true }
+            if arg == "--vis" { s.vis_on = true }
+            if arg == "--vis-fullscreen" { s.vis_on = true; s.vis_pending_fs = true }
+            if arg == "--vis-status" { s.vis_status_log = true }
         }
         if macamp.milk_from_args(std.os.args()) is .Some(path) {
             let text = try { std.sys.Fs.read_text(path)? } catch {
@@ -529,6 +565,13 @@ pub fn main() -> u8 {
             let applied_eq_h = 0.0
             let applied_pl_h = 0.0
             let loop_ticks = 0u64
+            let vis_eng = visgpu.create(960u32, 540u32)
+            let vis_scanned = false
+            let vis_handle = 0u64
+            let vis_loaded_ix: u64 = 99999999u64
+            let vis_eng_w: u64 = 960u64
+            let vis_eng_h: u64 = 540u64
+            let vis_ready = false
             loop {
                 loop_ticks += 1u64
                 if !main_ready && runner.is_open(WinId.Main) {
@@ -597,6 +640,79 @@ pub fn main() -> u8 {
                     }
                     s.dock_w = (macamp.main_logical_width(s) * s.panel_ui_actual).to_f32()
                     s.dock_h = (macamp.main_logical_height(s) * s.panel_ui_actual).to_f32()
+                }
+                // Visualization window lifecycle, GPU resize, preset selection, texture binding and 60fps render.
+                runner.set_idle_wait_ms(if s.vis_on { 16u64 } else { 50u64 })
+                if !s.vis_on { vis_ready = false; vis_eng_w = 0u64; vis_eng_h = 0u64 }
+                if s.vis_on {
+                    if !vis_scanned {
+                        let _ = visgpu.scan(vis_eng, "")
+                        vis_scanned = true
+                        s.vis_count = visgpu.count(vis_eng)
+                        if s.vis_count > 0u64 && s.vis_ix >= s.vis_count { s.vis_ix = s.vis_ix % s.vis_count }
+                    }
+                    if !vis_ready && runner.is_open(WinId.Vis) {
+                        vis_ready = runner.with_window(WinId.Vis, |mut sh| {
+                            let _ = sh.set_panel_origin(s.vis_x, s.vis_y)
+                        })
+                    }
+                    if vis_handle == 0u64 || vis_loaded_ix != s.vis_ix {
+                        if s.vis_count > 0u64 {
+                            vis_handle = visgpu.select(vis_eng, s.vis_ix)
+                            vis_loaded_ix = s.vis_ix
+                            s.vis_title = visgpu.preset_name(vis_eng, s.vis_ix)
+                        }
+                    }
+                    let placed = runner.with_window(WinId.Vis, |mut sh| {
+                        let sz = sh.pixel_size()
+                        s.vis_pw = sz.w.to_u64()
+                        s.vis_ph = sz.h.to_u64()
+                    })
+                    if placed && s.vis_pw >= 64u64 && s.vis_ph >= 64u64 {
+                        let mx = if s.vis_pw > s.vis_ph { s.vis_pw } else { s.vis_ph }
+                        let pw = if mx > 2560u64 { s.vis_pw * 2560u64 / mx } else { s.vis_pw }
+                        let ph = if mx > 2560u64 { s.vis_ph * 2560u64 / mx } else { s.vis_ph }
+                        let pw_min = if pw < 64u64 { 64u64 } else { pw }
+                        let ph_min = if ph < 64u64 { 64u64 } else { ph }
+                        if pw_min != vis_eng_w || ph_min != vis_eng_h {
+                            let _ = visgpu.resize(vis_eng, pw_min.to_u32(), ph_min.to_u32())
+                            vis_eng_w = pw_min
+                            vis_eng_h = ph_min
+                        }
+                    }
+                    let tex_ptr = visgpu.texture(vis_eng)
+                    let vtitle = "MacAMP Visualization — ${s.vis_title} (${s.vis_ix + 1u64}/${s.vis_count})"
+                    let vslot = ui.ExternalSlot.new(10u32)
+                    let _ = runner.with_window(WinId.Vis, |mut sh| {
+                        if vslot is .Some(slot) {
+                            let ok = sh.bind_external(slot, ui.ExternalSource.MetalTexture, tex_ptr, true)
+                            s.vis_bind_ok = ok
+                        }
+                        let _ = sh.set_title(vtitle)
+                    })
+                    // Audio-reactive bands and waveform from live visual state.
+                    let idle_lift = if s.playing && !s.paused { 0.0 } else { 0.22 }
+                    let vb = (s.visual_frame.bass + idle_lift).to_f32()
+                    let vmid = (s.visual_frame.mid + idle_lift).to_f32()
+                    let vt = (s.visual_frame.treble + idle_lift).to_f32()
+                    let vv = ((s.visual_frame.bass + s.visual_frame.mid + s.visual_frame.treble) * 0.33 + idle_lift).to_f32()
+                    let wv: Vec<f32> = Vec.new()
+                    for i in 0..128u64 {
+                        let pos = (i * 77u64) / 127u64
+                        let val = if pos < 78u64 { s.visual_frame.wave[pos] } else { 0.0 }
+                        wv.push((val * 1.5).to_f32())
+                    }
+                    if vis_handle != 0u64 {
+                        visgpu.set_audio(vis_eng, vb, vmid, vt, vv, wv.items.slice(0, wv.len()))
+                        visgpu.render(vis_eng, vis_handle, 0.0166667)
+                    }
+                }
+                if s.vis_pending_fs {
+                    s.vis_pending_fs = false
+                    let _ = runner.with_window(WinId.Vis, |mut sh| {
+                        ui.engine.Backend.fullscreen(mut sh)
+                    })
+                    s.vis_fs = !s.vis_fs
                 }
                 if !runner.next(
                     mut s,
@@ -672,11 +788,17 @@ pub fn main() -> u8 {
                                     WinId.Main => { s.origin_x = nx; s.origin_y = ny }
                                     WinId.Eq => { s.eq_x = nx; s.eq_y = ny }
                                     WinId.Pl => { s.pl_x = nx; s.pl_y = ny }
+                                    WinId.Vis => { s.vis_x = nx; s.vis_y = ny }
                                 }
                             }
                         }
                     });
                     s.move_pending = false
+                }
+                if s.vis_status_log && (loop_ticks % 15u64 == 0u64 || s.vis_on) {
+                    let vdiag = visgpu.native_vis_diag()
+                    let body = "vdiag=${vdiag} ticks=${loop_ticks} vis_on=${s.vis_on} bind_ok=${s.vis_bind_ok} count=${s.vis_count} ix=${s.vis_ix} title=${s.vis_title} pw=${s.vis_pw} ph=${s.vis_ph} fs=${s.vis_fs} vis_on_native=${runner.is_open(WinId.Vis)}\n"
+                    let _ = try { std.sys.write_text("/tmp/macamp-vis-status.txt", body)?; true } catch { std.sys.IoError { .. } => false }
                 }
                 runner.invalidate_all()
                 if geom_dump {

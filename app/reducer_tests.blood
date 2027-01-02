@@ -1,6 +1,6 @@
 namespace macamp
 
-priv fn rt_step(mut s: State, move msg: Msg, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
+pub fn rt_step(mut s: State, move msg: Msg, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
     let cmds = ui.Cmds.new<Msg>()
     macamp.on(mut s, move msg, mut cmds, orders, told)
 }

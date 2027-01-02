@@ -508,6 +508,7 @@ test "all 11 EQ band labels exist inside panel at exact track x centres and y=10
 test "main menu hit opens MainMenu and main menu items route actions without text strings in shade buttons" {
     check_shade_button(WinId.Main, State { main_menu: true }, "root/main_menu_layer/mm_menu_pos/mm_box/mm_i0", Msg.Shade)
     check_shade_button(WinId.Main, State { main_menu: true }, "root/main_menu_layer/mm_menu_pos/mm_box/mm_i3", Msg.PickFiles)
+    check_shade_button(WinId.Main, State { main_menu: true }, "root/main_menu_layer/mm_menu_pos/mm_box/mm_i9", Msg.VisToggle)
 }
 
 

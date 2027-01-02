@@ -1,0 +1,14 @@
+Package {
+    name: "visgpu"
+    version: "0.1.0"
+    caps: []
+    ffi: .Some { value: Ffi {
+        symbols: ["mvg_c_*"]
+        macos: Link {
+            c_sources: ["mac/vis_gpu.m", "mac/eel_vm.c"]
+            include_dirs: ["mac"]
+            c_flags: ["-std=c17", "-O2", "-fobjc-arc", "-Wno-deprecated-declarations", "-Wno-unused-parameter", "-Wno-unused-variable"]
+            frameworks: ["AppKit", "CoreGraphics", "CoreServices", "Foundation", "ImageIO", "Metal", "QuartzCore"]
+        }
+    } }
+}

@@ -19,6 +19,8 @@ LAUNCHER
 chmod +x "$APP/Contents/MacOS/MacAMP"
 cp assets/skin/vector/main.svg assets/skin/vector/eq.svg "$APP/Contents/Resources/assets/skin/vector/"
 cp LICENSE NOTICE "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/assets/presets"
+cp assets/presets/*.metal assets/presets/*.json "$APP/Contents/Resources/assets/presets/"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
 cp packaging/PkgInfo "$APP/Contents/PkgInfo"
 ICON_TMP="$(mktemp -d)"

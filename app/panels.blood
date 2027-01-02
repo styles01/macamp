@@ -1221,9 +1221,9 @@ pub fn main_menu_panel(s: State, mut v: ui.View<Msg>) {
     v.stack("main_menu_layer", ui.Box.fixed(275.0, 116.0).with_style(over)) { mut v =>
         v.button_box("mm_backdrop", "", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 116.0 }, backdrop_style, Msg.MainMenuClose)
         let pos_style = v.style(ui.Style { overlay: true, blocks_input: false, anchor_x: 0.0, anchor_y: 0.0, pad: ui.Insets { left: 8.0, top: 16.0, right: 0.0, bottom: 0.0, specified: true } })
-        v.stack("mm_menu_pos", ui.Box.fixed(148.0, 94.0).with_style(pos_style)) { mut v =>
+        v.stack("mm_menu_pos", ui.Box.fixed(148.0, 105.0).with_style(pos_style)) { mut v =>
             let mm_rim = v.style(ui.Style { bg: .Some(ui.Color.srgb(22u8, 24u8, 40u8, 1.0)), border_w: 1.0, border: .Some(ui.Color.srgb(110u8, 122u8, 152u8, 1.0)), pad: ui.Insets.all(1.0), corners: .Sharp })
-            v.col("mm_box", ui.Box.fixed(148.0, 94.0).with_style(mm_rim)) { mut v =>
+            v.col("mm_box", ui.Box.fixed(148.0, 105.0).with_style(mm_rim)) { mut v =>
                 macamp.main_menu_item(mut v, "mm_i0", "WINDOWSHADE", item_style, Msg.Shade)
                 macamp.main_menu_item(mut v, "mm_i1", "DOUBLE SIZE", item_style, Msg.DoubleSize)
                 macamp.main_menu_item(mut v, "mm_i2", "DOCK EQ/PL", item_style, Msg.Dock)
@@ -1233,6 +1233,7 @@ pub fn main_menu_panel(s: State, mut v: ui.View<Msg>) {
                 macamp.main_menu_item(mut v, "mm_i6", "LOAD MILK...", item_style, Msg.Milk { path: "" })
                 macamp.main_menu_item(mut v, "mm_i7", "PATH ENTRY...", item_style, Msg.Add)
                 macamp.main_menu_item(mut v, "mm_i8", "HELP", item_style, Msg.Help)
+                macamp.main_menu_item(mut v, "mm_i9", "VISUALIZER", item_style, Msg.VisToggle)
             }
         }
         v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.MainMenuClose)

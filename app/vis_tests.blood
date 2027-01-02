@@ -1,0 +1,60 @@
+namespace macamp
+
+test "Visualization window toggle, preset cycling, fullscreen and close messages behave correctly" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.new(256)
+        defer {
+            let _ = orders.try_send(.Quit)
+            std.sync.Channel.release(move orders)
+            std.sync.Channel.release(move told)
+        }
+        let s = State {}
+        assert !s.vis_on && !s.vis_fs && !s.vis_pending_fs
+
+        // Open visualization window via toggle.
+        macamp.rt_step(mut s, Msg.VisToggle, orders, told)
+        assert s.vis_on
+        assert s.vis_x > s.origin_x
+        macamp.rt_step(mut s, Msg.VisToggle, orders, told)
+        assert !s.vis_on
+
+        macamp.rt_step(mut s, Msg.VisToggle, orders, told)
+        s.vis_count = 558u64
+        s.vis_ix = 0u64
+        macamp.rt_step(mut s, Msg.VisNext, orders, told)
+        assert s.vis_ix == 1u64
+        macamp.rt_step(mut s, Msg.VisPrev, orders, told)
+        macamp.rt_step(mut s, Msg.VisPrev, orders, told)
+        assert s.vis_ix == 557u64
+        macamp.rt_step(mut s, Msg.VisSelect { ix: 42u64 }, orders, told)
+        assert s.vis_ix == 42u64
+        macamp.rt_step(mut s, Msg.VisRandom, orders, told)
+        assert s.vis_ix < 558u64
+
+        // Fullscreen requests never close the separate window.
+        macamp.rt_step(mut s, Msg.VisFullscreen, orders, told)
+        assert s.vis_pending_fs && s.vis_on
+        // Simulate main-loop fullscreen application and toggle back via Escape.
+        s.vis_pending_fs = false
+        s.vis_fs = true
+        macamp.rt_step(mut s, Msg.VisEscape, orders, told)
+        assert s.vis_pending_fs
+        s.vis_pending_fs = false
+        s.vis_fs = false
+        macamp.rt_step(mut s, Msg.VisEscape, orders, told)
+        assert !s.vis_pending_fs && s.vis_on
+
+        // Native window close hides only visualization window; main window stays visible.
+        macamp.rt_step(mut s, Msg.WindowClose { id: WinId.Vis }, orders, told)
+        assert !s.vis_on && s.visible
+        assert std.sys.Fs.exists(macamp.config_path())?
+
+        // Persist vis preset index across config round-trip.
+        s.vis_ix = 137u64
+        let txt = macamp.config_to_text(s)
+        let s2 = State {}
+        macamp.config_apply_text(mut s2, txt)
+        assert s2.vis_ix == 137u64
+    }
+}

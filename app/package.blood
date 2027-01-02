@@ -7,5 +7,6 @@ Package {
         Dep { name: "ui.desktop", source: .Blood, allow_ffi: true }
         Dep { name: "svg", source: .Blood }
         Dep { name: "sound", allow_ffi: true }
+        Dep { name: "visgpu", allow_ffi: true }
     ]
 }

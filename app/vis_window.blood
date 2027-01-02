@@ -1,0 +1,47 @@
+namespace macamp
+
+/// Separate MilkDrop / Metal visualization window content.
+/// Fills the entire window (and fullscreen) with the engine's Metal texture;
+/// double-click toggles fullscreen. Pure draw function (no service needs).
+pub fn vis_panel(s: State, mut v: ui.View<Msg>) {
+    let w = if v.width() > 1.0 { v.width() } else { 640.0 }
+    let h = if v.height() > 1.0 { v.height() } else { 480.0 }
+    let bg = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+    let root_style = v.style(ui.Style {
+        bg: .Some(bg)
+        anchor_x: 0.0
+        anchor_y: 0.0
+        scale: 1.0
+        pad: ui.Insets.all(0.0)
+        border_w: 0.0
+    })
+    v.stack("vis_root", ui.Box.fixed(w, h).with_style(root_style)) { mut v => {
+        let slot_opt = ui.ExternalSlot.new(10u32)
+        if slot_opt is .Some(sl) {
+            v.image("visgpu_canvas", ui.Size { w: w, h: h }, ui.ImageId.external(sl))
+        } else {
+            v.image("visgpu_canvas_none", ui.Size { w: w, h: h }, ui.ImageId.none())
+        }
+        v.on_input(|move ev| -> ui.Reply<Msg> {
+            match move ev.kind {
+                .Down { clicks, .. } => {
+                    if clicks >= 2u32 { .Send(Msg.VisFullscreen) } else { .Pass }
+                }
+                _ => .Pass
+            }
+        })
+    } }
+    // Keyboard controls inside the visualization window:
+    // F / Enter / double-click = fullscreen, Esc = leave fullscreen (never closes window),
+    // Space / Right / N = next preset, P / Left = previous preset, R = random preset, Alt+V = close window.
+    v.key(ui.KeyIn.Char { ch: 102u32 }, ui.Mods {}, Msg.VisFullscreen)
+    v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.VisFullscreen)
+    v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.VisEscape)
+    v.key(ui.KeyIn.Space, ui.Mods {}, Msg.VisNext)
+    v.key(ui.KeyIn.Right, ui.Mods {}, Msg.VisNext)
+    v.key(ui.KeyIn.Char { ch: 110u32 }, ui.Mods {}, Msg.VisNext)
+    v.key(ui.KeyIn.Left, ui.Mods {}, Msg.VisPrev)
+    v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods {}, Msg.VisPrev)
+    v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods {}, Msg.VisRandom)
+    v.key(ui.KeyIn.Char { ch: 118u32 }, ui.Mods { opt: true }, Msg.VisToggle)
+}

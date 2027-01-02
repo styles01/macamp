@@ -408,6 +408,7 @@ pub fn draw(_id: WinId, s: State, mut v: ui.View<Msg>) {
             v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { ctrl: true }, Msg.OpenPlaylist)
             v.key(ui.KeyIn.Char { ch: 115u32 }, ui.Mods { ctrl: true }, Msg.SavePlaylist)
             v.key(ui.KeyIn.Char { ch: 116u32 }, ui.Mods { ctrl: true }, Msg.ToggleTime)
+            v.key(ui.KeyIn.Char { ch: 118u32 }, ui.Mods { opt: true }, Msg.VisToggle)
         }
     }
 }
@@ -417,5 +418,6 @@ pub fn draw_id(id: WinId, s: State, mut v: ui.View<Msg>) {
         WinId.Main => macamp.draw(id, s, mut v)
         WinId.Eq => macamp.eq_panel(s, mut v)
         WinId.Pl => macamp.pl_panel(s, mut v)
+        WinId.Vis => macamp.vis_panel(s, mut v)
     }
 }
