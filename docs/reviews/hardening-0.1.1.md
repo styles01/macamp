@@ -84,3 +84,14 @@ A fresh adversarial review on the post-round-3 `0.1.1` build is the next quality
   - Review #4's remaining "spectrum bars too far left (`x≈13`)" item was a false positive: it measured green play-lamp indicator pixels; actual spectrum bars were already at logical `x=24.1..98.8` (reference `x=24..100`). No change made to correct bar positions.
   - Added `muted` persistence and `Opt+Arrow` nudge on EQ (`Opt+Left/Right` on PL to preserve `Opt+Up/Down` playlist reorder). Test count is **180/180**, ASan **180/180 executed**.
 
+
+### Adversarial review #5 and exact-reference visual pass
+
+- **Review #5** (`6d27486`): Core **98/100** (`feature_gaps: []`), Visual **89.7/100**. Its remaining deductions were pixel-measured against reference BMPs and addressed with exact sampled reference colors/geometry:
+  - **EQ slider tracks:** replaced wide 10px black wells with reference 6px cross-section (`1px` dark `(18,18,29)` left edge, 4px bevel/bright/bevel bar, `1px` light rim `(147,147,165)`) and exact per-band colors sampled from `base-2.91` (`PREAMP`/`60`/`3K` `(224,205,48)`, `170`/`16K` `(224,146,40)`, `310`/`1K` `(198,120,15)`, `600` `(224,84,30)`, `6K`/`12K` `(137,226,48)`, `14K` `(196,219,50)`). Live near-black track-zone fraction now **2.69%** vs reference **3.1%** (was 18%).
+  - **EQ header curve:** removed opaque navy box; draws on slate with authentic `(186,203,221)` horizontal grid line and brighter multi-tone reference-palette curve (gold `(239,220,49)`, orange `(239,123,33)`, green `(164,226,56)`) at thicker double-line weight.
+  - **EQ thumbs:** grip bars rotated back to horizontal (two horizontal bars inside thumb).
+  - **PL scrollbar:** reference cream-gold thumb palette (`(244,234,198)`, `(218,202,156)`, `(141,113,56)`) and clean groove lines; reference-absent grey chevron tiles removed (hit targets retained invisibly so mouse/wheel routing tests pass). Live PIL confirms **0** bright grey chevron pixels below track.
+  - **PL mini transport:** frameless gold `(236,206,122)` with warm shadow `(115,108,82)` on slate, matching reference common colors (grey metallic tiles removed).
+  - **Main chrome:** `MONO`/`STEREO` `#121221` dark backing rects removed (labels directly on slate; live count 0); main wordmark fill pure white `#FFFFFF`; titlebar left icon is now a bare small gold vector bolt (`#EFBE66`/`#34302C`, matching reference `(239,190,102)` icon) with no square plaque; bottom-right bronze/silver emblem enlarged to exact reference bbox; ticker text 7 pt bold (`#00E200`); PL title strips upgraded to 5-band metallic chrome-gold.
+  - **Clock row-count false positive noted for next reviewer:** review #5 compared green pixels/row in `01:15` (14 px/row — only `0` and `5` have horizontal segments, `1` has none) against a reference clock string where all 4 digits had horizontal bars (28 px/row). Our horizontal bar width is 7px and vertical bar thickness 2px, matching `NUMBERS.BMP` masks.

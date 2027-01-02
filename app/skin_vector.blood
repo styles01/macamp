@@ -309,26 +309,21 @@ pub fn eq_hz_at_x(x_local: f64) -> f64 {
 }
 
 /// Header EQ graph curve y in [0..19] canvas space for fraction `x_frac` across band span 60 Hz..16 kHz.
-/// 0 dB maps to vertical centre y=9.5; +12 dB to y=2.0 and -12 dB to y=17.0.
+/// 0 dB maps to vertical centre y=10.0; +12 dB to y=2.0 and -12 dB to y=17.0.
 pub fn eq_curve_point_y(s: State, x_frac: f64) -> f32 {
     let xf = std.f64.clamp(x_frac, 0.0, 1.0)
     let hz = macamp.eq_hz_at_x(7.0 + xf * 162.0)
     let curve = sound.Curve.of(s.preamp, s.eq)
     let db = curve.response_db(hz)
-    std.num.clamp(9.5 - db * (7.5 / 12.0), 1.2, 17.8).to_f32()
+    std.num.clamp(10.0 - db * (7.5 / 12.0), 1.2, 18.0).to_f32()
 }
 
 /// Authentic recessed EQ header graph box (114x19, placed at ref x=86, y=17) with real biquad curve inside.
 pub fn paint_eq_curve(mut c: ui.canvas.Ctx, s: State) {
-    // Recessed dark well with crisp bevel and mid-axis grid line.
-    macamp.vector_fill(mut c, 0.0, 0.0, 114.0, 19.0, ui.Color.srgb(16u8, 16u8, 26u8, 1.0))
-    macamp.vector_fill(mut c, 1.0, 1.0, 112.0, 17.0, ui.Color.srgb(24u8, 24u8, 38u8, 1.0))
-    macamp.vector_fill(mut c, 1.0, 1.0, 112.0, 1.0, ui.Color.srgb(10u8, 10u8, 18u8, 1.0))
-    macamp.vector_fill(mut c, 2.0, 9.0, 110.0, 1.0, ui.Color.srgb(46u8, 48u8, 70u8, 1.0))
-    let ink = if s.eq_enabled { ui.Color.srgb(232u8, 180u8, 60u8, 1.0) } else { ui.Color.srgb(105u8, 115u8, 125u8, 1.0) }
-    let st = ui.canvas.StrokeStyle.plain(ink)
-    let x_start: f32 = 2.0
-    let span: f32 = 110.0
+    // Transparent on slate like reference: single horizontal (186,203,221) grid line at global y=27 (local y=10).
+    macamp.vector_fill(mut c, 0.0, 10.0, 114.0, 1.0, ui.Color.srgb(186u8, 203u8, 221u8, 1.0))
+    let x_start: f32 = 0.0
+    let span: f32 = 114.0
     let step = span / 56.0
     for i in 0..56u64 {
         let x0 = x_start + i.to_f32() * step
@@ -337,7 +332,18 @@ pub fn paint_eq_curve(mut c: ui.canvas.Ctx, s: State) {
         let t1 = (i + 1u64).to_f64() / 56.0
         let y0 = macamp.eq_curve_point_y(s, t0)
         let y1 = macamp.eq_curve_point_y(s, t1)
-        c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), st)
+        // Reference curve palette grading: orange high peaks, gold mid, green low troughs; double-line for thicker stroke.
+        let seg_col = if y0 < 6.0 { ui.Color.srgb(239u8, 123u8, 33u8, 1.0) }
+            else if y0 < 11.0 { ui.Color.srgb(239u8, 220u8, 49u8, 1.0) }
+            else { ui.Color.srgb(164u8, 226u8, 56u8, 1.0) }
+        if !s.eq_enabled {
+            let dst = ui.canvas.StrokeStyle.plain(ui.Color.srgb(150u8, 160u8, 170u8, 1.0))
+            c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), dst)
+        } else {
+            let st = ui.canvas.StrokeStyle.plain(seg_col)
+            c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), st)
+            c.line(ui.canvas.Pt.new(x0, y0 + 0.6), ui.canvas.Pt.new(x1, y1 + 0.6), st)
+        }
     }
 }
 
@@ -350,8 +356,9 @@ pub fn paint_eq_thumb_one(mut c: ui.canvas.Ctx, db: f64) {
     macamp.vector_fill(mut c, tx + 1.0, ty + 1.0, 9.0, 2.0, ui.Color.srgb(221u8, 230u8, 233u8, 1.0))
     macamp.vector_fill(mut c, tx + 1.0, ty + 9.0, 9.0, 1.0, ui.Color.srgb(123u8, 132u8, 148u8, 1.0))
     macamp.vector_fill(mut c, tx + 1.0, ty + 3.0, 1.0, 6.0, ui.Color.srgb(213u8, 222u8, 242u8, 1.0))
-    macamp.vector_fill(mut c, tx + 4.0, ty + 3.0, 1.0, 5.0, ui.Color.srgb(8u8, 8u8, 16u8, 1.0))
-    macamp.vector_fill(mut c, tx + 6.0, ty + 3.0, 1.0, 5.0, ui.Color.srgb(8u8, 8u8, 16u8, 1.0))
+    // Two horizontal center grip bars like reference thumb sprites.
+    macamp.vector_fill(mut c, tx + 3.5, ty + 4.0, 4.0, 1.0, ui.Color.srgb(8u8, 8u8, 16u8, 1.0))
+    macamp.vector_fill(mut c, tx + 3.5, ty + 6.0, 4.0, 1.0, ui.Color.srgb(8u8, 8u8, 16u8, 1.0))
 }
 
 /// Pure scrollbar thumb height for a given track count in the 58pt groove (fills groove when all tracks fit).
@@ -366,15 +373,23 @@ pub fn pl_thumb_h(total_tracks: u64) -> f64 {
 
 /// Playlist scrollbar track (canvas [260,20,8,58]): dark groove plus proportional metallic bevel thumb.
 pub fn paint_pl_thumb(mut c: ui.canvas.Ctx, s: State) {
+    // Clean scrollbar groove matching reference dark/slate channel lines (no wide black well).
     macamp.vector_fill(mut c, 0.0, 0.0, 8.0, 58.0, ui.Color.srgb(41u8, 41u8, 64u8, 1.0))
+    macamp.vector_fill(mut c, 2.0, 0.0, 1.0, 58.0, ui.Color.srgb(29u8, 29u8, 45u8, 1.0))
+    macamp.vector_fill(mut c, 7.0, 0.0, 1.0, 58.0, ui.Color.srgb(106u8, 106u8, 122u8, 1.0))
     let mx = s.playlist.max_scroll()
     let th = macamp.pl_thumb_h(s.playlist.tracks.len()).to_f32()
     let off = if mx > 0i64 { s.playlist.scroll_offset.to_f64() / mx.to_f64() } else { 0.0 }
     let travel = 58.0 - th
     let ty = (std.num.clamp(off, 0.0, 1.0).to_f32() * travel).round()
-    macamp.vector_fill(mut c, 0.0, ty, 8.0, th, ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
-    macamp.vector_fill(mut c, 0.0, ty, 7.0, 1.0, ui.Color.srgb(239u8, 255u8, 255u8, 1.0))
-    macamp.vector_fill(mut c, 0.0, ty, 1.0, th - 1.0, ui.Color.srgb(239u8, 255u8, 255u8, 1.0))
-    macamp.vector_fill(mut c, 1.0, ty + 1.0, 6.0, th - 3.0, ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
-    macamp.vector_fill(mut c, 1.0, ty + th - 2.0, 6.0, 1.0, ui.Color.srgb(123u8, 132u8, 148u8, 1.0))
+    // Reference cream-gold metallic thumb palette (sampled from base-2.91).
+    let hi = ui.Color.srgb(244u8, 234u8, 198u8, 1.0)
+    let mid = ui.Color.srgb(218u8, 202u8, 156u8, 1.0)
+    let shad = ui.Color.srgb(141u8, 113u8, 56u8, 1.0)
+    macamp.vector_fill(mut c, 2.0, ty, 6.0, th, mid)
+    macamp.vector_fill(mut c, 2.0, ty, 1.0, th, mid)
+    macamp.vector_fill(mut c, 3.0, ty, 4.0, 1.0, hi)
+    macamp.vector_fill(mut c, 3.0, ty, 1.0, th - 1.0, hi)
+    macamp.vector_fill(mut c, 2.0, ty + th - 1.0, 5.0, 1.0, shad)
+    macamp.vector_fill(mut c, 6.0, ty + 1.0, 1.0, th - 1.0, shad)
 }

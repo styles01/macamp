@@ -303,7 +303,7 @@ test "pls_text_for_dir exports Winamp v2 PLS with relative paths titles lengths 
 test "eq curve y passes through 0dB thumb centre at flat EQ and moves with gain" {
     let flat = State {}
     let y_mid = macamp.eq_curve_point_y(flat, 0.5)
-    assert (y_mid - 9.5).abs() < 0.2
+    assert (y_mid - 10.0).abs() < 0.2
     let boost = State { preamp: 9.0 }
     let y_hi = macamp.eq_curve_point_y(boost, 0.5)
     assert y_hi < y_mid - 3.0

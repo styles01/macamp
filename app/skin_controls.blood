@@ -370,7 +370,7 @@ pub fn draw_ticker(s: State, mut v: ui.View<Msg>) {
     let ink = if s.err == "" { green } else { red }
     let vector_marquee = v.style(ui.Style {
         color: .Some(ink)
-        font: ui.Font.aligned(6.5, ui.FACE_REGULAR, .Left)
+        font: ui.Font.aligned(7.0, ui.FACE_BOLD, .Left)
         text_trim: .Cap
         pad: ui.Insets.all(0.0)
     })
