@@ -10,10 +10,11 @@ pub shareable extern service Gpu {
     priv fn preset_count(eng: u64) -> u64 = "mvg_c_count"
     priv fn preset_name_buf(eng: u64, idx: u64, mut out: [u8]) -> u64 = "mvg_c_name"
     priv fn select_preset(eng: u64, idx: u64) -> u64 = "mvg_c_select"
-    priv fn set_audio(eng: u64, bass: f32, mid: f32, treb: f32, vol: f32, wave: [f32]) = "mvg_c_audio"
+    priv fn set_audio(eng: u64, bass: f32, mid: f32, treb: f32, vol: f32, wave: [f32], spec: [f32]) = "mvg_c_audio"
     priv fn render_frame(eng: u64, handle: u64, dt: f64, wait_flag: u64) -> i64 = "mvg_c_render"
     priv fn read_pixels_buf(eng: u64, mut out: [u8]) -> u64 = "mvg_c_read_pixels"
     priv fn native_vis_diag_bits() -> u64 = "mvg_c_vis_diag"
+    priv fn crossfade_engine(eng: u64, dur: f64) = "mvg_c_crossfade"
 }
 
 pub fn create(w: u32, h: u32) -> u64 needs { Gpu } { Gpu.create_engine(w, h) }
@@ -38,8 +39,8 @@ pub fn preset_name(eng: u64, idx: u64) -> str needs { Gpu } {
 }
 
 pub fn select(eng: u64, idx: u64) -> u64 needs { Gpu } { Gpu.select_preset(eng, idx) }
-pub fn set_audio(eng: u64, bass: f32, mid: f32, treb: f32, vol: f32, wave: [f32]) needs { Gpu } {
-    Gpu.set_audio(eng, bass, mid, treb, vol, wave)
+pub fn set_audio(eng: u64, bass: f32, mid: f32, treb: f32, vol: f32, wave: [f32], spec: [f32]) needs { Gpu } {
+    Gpu.set_audio(eng, bass, mid, treb, vol, wave, spec)
 }
 pub fn read_pixels(eng: u64, mut out: [u8]) -> bool needs { Gpu } { Gpu.read_pixels_buf(eng, mut out) == 1u64 }
 
@@ -48,3 +49,5 @@ pub fn render(eng: u64, handle: u64, dt: f64) needs { Gpu } {
 }
 
 pub fn native_vis_diag() -> u64 needs { Gpu } { Gpu.native_vis_diag_bits() }
+
+pub fn crossfade(eng: u64, dur: f64) needs { Gpu } { Gpu.crossfade_engine(eng, dur) }

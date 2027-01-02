@@ -243,3 +243,77 @@ pub fn Spectrum.peak_at(s: Spectrum, i: u64) -> f64 {
     if i < 20u64 { s.peak[i] } else { 0.0 }
 }
 
+
+
+/// 128 log-spaced stereo magnitude bands (35 Hz .. 16 kHz) from 1024 interleaved stereo frames
+/// (2048 floats). Layout: spec[2*b] = left magnitude, spec[2*b+1] = right magnitude for band b in 0..127.
+/// Normalized so a full-scale sine at a bin center reaches ~1.0 (same scale as band_magnitudes).
+pub fn stereo_vis_bands(samples: [f32]) -> [f64; 256] {
+    let out: [f64; 256] = [0.0; 256]
+    let re_l: [f64; 1024] = [0.0; 1024]
+    let im_l: [f64; 1024] = [0.0; 1024]
+    let re_r: [f64; 1024] = [0.0; 1024]
+    let im_r: [f64; 1024] = [0.0; 1024]
+    let frames = samples.len() / 2u64
+    for i in 0..WINDOW {
+        if i < frames {
+            let w = hann(i)
+            re_l[i] = samples[i * 2u64].to_f64() * w
+            re_r[i] = samples[i * 2u64 + 1u64].to_f64() * w
+        }
+    }
+    fft(mut re_l, mut im_l)
+    fft(mut re_r, mut im_r)
+    let rate = 44100.0
+    let bin_hz = rate / WINDOW.to_f64()
+    let lo_hz = 35.0
+    let hi_hz = 16000.0
+    let ratio = (hi_hz / lo_hz).pow(1.0 / 128.0)
+    let half = WINDOW / 2u64
+    for b in 0..128u64 {
+        let lo = lo_hz * ratio.pow(b.to_f64())
+        let hi = lo_hz * ratio.pow((b + 1u64).to_f64())
+        let pow_l = 0.0
+        let pow_r = 0.0
+        let found = false
+        for k in 1..=half {
+            let hz = k.to_f64() * bin_hz
+            if hz >= lo && hz <= hi {
+                let pl = re_l[k] * re_l[k] + im_l[k] * im_l[k]
+                let pr = re_r[k] * re_r[k] + im_r[k] * im_r[k]
+                pow_l = std.f64.max(pow_l, pl)
+                pow_r = std.f64.max(pow_r, pr)
+                found = true
+            }
+        }
+        let norm = WINDOW.to_f64() * 0.25
+        if found {
+            out[2u64 * b] = std.f64.clamp(pow_l.sqrt() / norm, 0.0, 4.0)
+            out[2u64 * b + 1u64] = std.f64.clamp(pow_r.sqrt() / norm, 0.0, 4.0)
+        } else {
+            // Narrow low bands narrower than FFT bin spacing: bridge the nearest bin to band center.
+            let fc = (lo * hi).sqrt()
+            let k0 = std.num.clamp((fc / bin_hz).floor().to_u64(), 1u64, half - 1u64)
+            let pl = (re_l[k0] * re_l[k0] + im_l[k0] * im_l[k0]).sqrt() / norm
+            let pr = (re_r[k0] * re_r[k0] + im_r[k0] * im_r[k0]).sqrt() / norm
+            out[2u64 * b] = std.f64.clamp(pl, 0.0, 4.0)
+            out[2u64 * b + 1u64] = std.f64.clamp(pr, 0.0, 4.0)
+        }
+    }
+    out
+}
+
+/// 256 stereo waveform points (512 interleaved floats: wave[2*k] = L, wave[2*k+1] = R) sampled
+/// evenly across 1024 stereo frames (stride 4 -> spans ~23 ms of audio).
+pub fn vis_wave_lr(samples: [f32]) -> [f64; 512] {
+    let out: [f64; 512] = [0.0; 512]
+    let frames = samples.len() / 2u64
+    for k in 0..256u64 {
+        let f = k * 4u64
+        if f < frames {
+            out[2u64 * k] = samples[f * 2u64].to_f64()
+            out[2u64 * k + 1u64] = samples[f * 2u64 + 1u64].to_f64()
+        }
+    }
+    out
+}

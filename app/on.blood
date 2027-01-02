@@ -31,6 +31,7 @@ pub fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channe
     let _ = told.drain(mut ts)
     let latest_levels: std.Option<[f64; 20]> = .None
     let latest_wave: std.Option<[f64; 78]> = .None
+    let latest_vis: std.Option<([f64; 256], [f64; 512])> = .None
     let latest_pos: std.Option<(u64, u64, u64)> = .None
     for t in move ts {
         match move t {
@@ -62,6 +63,9 @@ pub fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channe
             .Wave { wave } => {
                 latest_wave = .Some(wave)
             }
+            .Vis { spec, wave } => {
+                latest_vis = .Some((spec, wave))
+            }
             .Ended { gen } => {
                 if s.loaded && (s.playing || s.eof_pending) && gen == s.load_gen {
                     s.eof_pending = false
@@ -92,6 +96,11 @@ pub fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channe
             if pos.1 > 0u64 { s.rate = pos.1 }
             if pos.2 > 0u64 { s.kbps = pos.2 }
         }
+    }
+    if latest_vis is .Some(vv) {
+        s.vis_spec = vv.0
+        s.vis_wave = vv.1
+        s.vis_audio_fresh += 1u64
     }
     if latest_wave is .Some(w) {
         s.visual.set_wave(w)
@@ -907,6 +916,7 @@ pub fn pump_ui(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Cha
 }
 
 priv fn tick_step(mut s: State, orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>, is_tick: bool) needs { std.sys.Env, std.sys.Fs, sound.Mac } {
+    if s.vis_hud_ticks > 0u64 { s.vis_hud_ticks -= 1u64 }
     if is_tick { s.marquee_ms += macamp.TICK_MS }
     let fresh = macamp.drain(mut s, told, orders)
     let has_f = fresh is .Some(_)
@@ -1017,7 +1027,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             WinId.Main => { macamp.save_config(mut s); s.visible = false; let _ = orders.try_send(.Quit); cmds.quit() },
             WinId.Eq => { if s.eq_on { let was_on = s.eq_on; s.eq_on = false; s.preset_menu = false; macamp.sync_eq_window_auto(mut s, was_on, orders) }; macamp.save_config(mut s) },
             WinId.Pl => { s.pl_on = false; macamp.close_pl_menu(mut s); s.playlist_focus = false; macamp.save_config(mut s) },
-            WinId.Vis => { s.vis_on = false; s.vis_fs = false; macamp.save_config(mut s) },
+            WinId.Vis => { s.vis_on = false; s.vis_fs = false; s.vis_browser = false; macamp.save_config(mut s) },
         },
         // Capability wrapper opens native picker; pure arm just closes menus and unshades.
         Msg.PickFiles => macamp.prepare_dialog(mut s),
@@ -1087,9 +1097,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             if s.vis_on {
                 s.vis_on = false
                 s.vis_fs = false
+                s.vis_browser = false
             } else {
                 s.vis_on = true
                 s.vis_fs = false
+                s.vis_browser = false
                 s.vis_x = s.origin_x + 460.0
                 s.vis_y = s.origin_y
             }
@@ -1099,12 +1111,16 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.VisNext => {
             if s.vis_count > 0u64 {
                 s.vis_ix = (s.vis_ix + 1u64) % s.vis_count
+                s.vis_hud_ticks = 30u64
+                s.vis_browser = false
                 macamp.save_config(mut s)
             }
         },
         Msg.VisPrev => {
             if s.vis_count > 0u64 {
                 s.vis_ix = if s.vis_ix == 0u64 { s.vis_count - 1u64 } else { s.vis_ix - 1u64 }
+                s.vis_hud_ticks = 30u64
+                s.vis_browser = false
                 macamp.save_config(mut s)
             }
         },
@@ -1112,21 +1128,70 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
             if s.vis_count > 1u64 {
                 let nx = (s.vis_ix * 73u64 + 41u64) % s.vis_count
                 s.vis_ix = if nx == s.vis_ix { (s.vis_ix + 1u64) % s.vis_count } else { nx }
+                s.vis_hud_ticks = 30u64
+                s.vis_browser = false
                 macamp.save_config(mut s)
             }
         },
         Msg.VisSelect { ix } => {
             if s.vis_count == 0u64 || ix < s.vis_count {
                 s.vis_ix = ix
+                s.vis_hud_ticks = 30u64
+                s.vis_browser = false
                 macamp.save_config(mut s)
             }
         },
         Msg.VisFullscreen => { if s.vis_on { s.vis_pending_fs = true } },
-        Msg.VisEscape => { if s.vis_on && s.vis_fs { s.vis_pending_fs = true } },
+        Msg.VisEscape => {
+            if s.vis_browser {
+                s.vis_browser = false
+            } else if s.vis_on && s.vis_fs {
+                s.vis_pending_fs = true
+            }
+        },
         Msg.VisRescan => {
             if s.vis_on {
                 s.vis_ix = 0u64
                 s.vis_rescan_req = true
+                s.vis_browser = false
+                s.vis_hud_ticks = 30u64
+            }
+        },
+        Msg.VisBrowserToggle => {
+            if s.vis_on {
+                s.vis_browser = !s.vis_browser
+                if s.vis_browser {
+                    s.vis_cursor = s.vis_ix
+                    macamp.vis_keep_cursor_visible(mut s)
+                }
+            }
+        },
+        Msg.VisBrowserUp => {
+            if s.vis_browser && s.vis_cursor > 0u64 {
+                s.vis_cursor -= 1u64
+                macamp.vis_keep_cursor_visible(mut s)
+            }
+        },
+        Msg.VisBrowserDown => {
+            if s.vis_browser && s.vis_count > 0u64 && s.vis_cursor + 1u64 < s.vis_count {
+                s.vis_cursor += 1u64
+                macamp.vis_keep_cursor_visible(mut s)
+            }
+        },
+        Msg.VisBrowserCommit { ix } => {
+            if s.vis_browser && (s.vis_count == 0u64 || ix < s.vis_count) {
+                s.vis_ix = ix
+                s.vis_browser = false
+                s.vis_hud_ticks = 30u64
+                macamp.save_config(mut s)
+            }
+        },
+        Msg.VisBrowserEnter => {
+            if s.vis_browser && (s.vis_count == 0u64 || s.vis_cursor < s.vis_count) {
+                s.vis_ix = s.vis_cursor
+                s.vis_browser = false
+                s.vis_hud_ticks = 30u64
+                macamp.save_config(mut s)
             }
         },
     }

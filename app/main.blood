@@ -58,6 +58,11 @@ namespace macamp
     VisFullscreen
     VisEscape
     VisRescan
+    VisBrowserToggle
+    VisBrowserUp
+    VisBrowserDown
+    VisBrowserCommit { ix: u64 }
+    VisBrowserEnter
     Add
     PickFiles
     Entry { text: str }
@@ -338,6 +343,14 @@ pub struct State {
     pub vis_status_log: bool = false
     pub vis_bind_ok: bool = false
     pub vis_rescan_req: bool = false
+    pub vis_spec: [f64; 256] = [0.0; 256]
+    pub vis_wave: [f64; 512] = [0.0; 512]
+    pub vis_audio_fresh: u64 = 0u64
+    pub vis_names: Vec<str> = []
+    pub vis_browser: bool = false
+    pub vis_cursor: u64 = 0u64
+    pub vis_browser_top: u64 = 0u64
+    pub vis_hud_ticks: u64 = 0u64
     pub marquee_ms: u64 = 0
 }
 
@@ -574,6 +587,8 @@ pub fn main() -> u8 {
             let vis_eng_w: u64 = 960u64
             let vis_eng_h: u64 = 540u64
             let vis_ready = false
+            let vis_seen_seq: u64 = 0u64
+            let vis_stale_ticks = 0u64
             loop {
                 loop_ticks += 1u64
                 if !main_ready && runner.is_open(WinId.Main) {
@@ -663,7 +678,13 @@ pub fn main() -> u8 {
                     if !vis_scanned {
                         let _ = visgpu.scan(vis_eng, "")
                         vis_scanned = true
-                        s.vis_count = visgpu.count(vis_eng)
+                        let cnt = visgpu.count(vis_eng)
+                        s.vis_count = cnt
+                        let names: Vec<str> = Vec.new()
+                        for ni in 0..cnt {
+                            names.push(visgpu.preset_name(vis_eng, ni))
+                        }
+                        s.vis_names = names
                         if s.vis_count > 0u64 && s.vis_ix >= s.vis_count { s.vis_ix = s.vis_ix % s.vis_count }
                     }
                     if !vis_ready && runner.is_open(WinId.Vis) {
@@ -673,6 +694,9 @@ pub fn main() -> u8 {
                     }
                     if vis_handle == 0u64 || vis_loaded_ix != s.vis_ix {
                         if s.vis_count > 0u64 {
+                            if vis_handle != 0u64 {
+                                visgpu.crossfade(vis_eng, 0.85)
+                            }
                             vis_handle = visgpu.select(vis_eng, s.vis_ix)
                             vis_loaded_ix = s.vis_ix
                             s.vis_title = visgpu.preset_name(vis_eng, s.vis_ix)
@@ -705,20 +729,57 @@ pub fn main() -> u8 {
                         }
                         let _ = sh.set_title(vtitle)
                     })
-                    // Audio-reactive bands and waveform from live visual state.
-                    let idle_lift = if s.playing && !s.paused { 0.0 } else { 0.22 }
-                    let vb = (s.visual_frame.bass + idle_lift).to_f32()
-                    let vmid = (s.visual_frame.mid + idle_lift).to_f32()
-                    let vt = (s.visual_frame.treble + idle_lift).to_f32()
-                    let vv = ((s.visual_frame.bass + s.visual_frame.mid + s.visual_frame.treble) * 0.33 + idle_lift).to_f32()
-                    let wv: Vec<f32> = Vec.new()
-                    for i in 0..128u64 {
-                        let pos = (i * 77u64) / 127u64
-                        let val = if pos < 78u64 { s.visual_frame.wave[pos] } else { 0.0 }
-                        wv.push((val * 1.5).to_f32())
+                    // High-rate stereo waveform + 128 L/R spectrum bands from decoded PCM (Told.Vis, ~45 Hz).
+                    if s.vis_audio_fresh != vis_seen_seq {
+                        vis_seen_seq = s.vis_audio_fresh
+                        vis_stale_ticks = 0u64
+                    } else {
+                        vis_stale_ticks += 1u64
                     }
+                    let live_audio = vis_stale_ticks < 40u64 && s.playing
+                    let wv: Vec<f32> = Vec.filled(512, 0.0)
+                    let sp: Vec<f32> = Vec.filled(256, 0.0)
+                    let tsec = (loop_ticks.to_f64() * 0.0166667)
+                    if live_audio {
+                        for k in 0..512u64 {
+                            wv[k] = (s.vis_wave[k] * 1.6).to_f32()
+                        }
+                        for j in 0..256u64 {
+                            sp[j] = s.vis_spec[j].to_f32()
+                        }
+                    } else {
+                        // Gentle ambient motion when stopped or before fresh audio arrives so shader waves never freeze solid.
+                        for k in 0..256u64 {
+                            let u = k.to_f64() / 255.0
+                            let amp = (u * 3.14159).sin() * 0.12
+                            let v = amp * ((u * 22.0 - tsec * 3.5).sin() + 0.4 * (u * 51.0 + tsec * 2.0).sin())
+                            wv[2u64 * k] = (v * 1.4).to_f32()
+                            wv[2u64 * k + 1u64] = (v * 1.2).to_f32()
+                            if k < 128u64 {
+                                let mag = (0.08 + 0.06 * ((k.to_f64() * 0.3 - tsec * 2.0).sin())).abs()
+                                sp[2u64 * k] = mag.to_f32()
+                                sp[2u64 * k + 1u64] = (mag * 0.9).to_f32()
+                            }
+                        }
+                    }
+                    // Calibrated band energies from spectrum (log bins: 0..50 bass 35-330 Hz, 50..95 mid, 95..128 treb).
+                    let bsum = 0.0
+                    let msum = 0.0
+                    let tsum = 0.0
+                    for bb in 0..50u64 { bsum += (s.vis_spec[2u64*bb] + s.vis_spec[2u64*bb+1u64]) * 0.5 }
+                    for bb in 50..95u64 { msum += (s.vis_spec[2u64*bb] + s.vis_spec[2u64*bb+1u64]) * 0.5 }
+                    for bb in 95..128u64 { tsum += (s.vis_spec[2u64*bb] + s.vis_spec[2u64*bb+1u64]) * 0.5 }
+                    let vb_live = std.num.clamp(0.45 + (bsum / 50.0) * 4.5, 0.35, 3.5)
+                    let vmid_live = std.num.clamp(0.45 + (msum / 45.0) * 5.5, 0.35, 3.5)
+                    let vt_live = std.num.clamp(0.40 + (tsum / 33.0) * 6.0, 0.30, 3.5)
+                    let vb_amb = 0.75 + 0.2 * (tsec * 1.7).sin()
+                    let vmid_amb = 0.75 + 0.18 * (tsec * 2.3).sin()
+                    let vt_amb = 0.65 + 0.18 * (tsec * 3.1).cos()
+                    let vb_final = if live_audio { vb_live } else { vb_amb }
+                    let vmid_final = if live_audio { vmid_live } else { vmid_amb }
+                    let vt_final = if live_audio { vt_live } else { vt_amb }
                     if vis_handle != 0u64 {
-                        visgpu.set_audio(vis_eng, vb, vmid, vt, vv, wv.items.slice(0, wv.len()))
+                        visgpu.set_audio(vis_eng, vb_final.to_f32(), vmid_final.to_f32(), vt_final.to_f32(), ((vb_final + vmid_final + vt_final) * 0.33).to_f32(), wv.items.slice(0, wv.len()), sp.items.slice(0, sp.len()))
                         visgpu.render(vis_eng, vis_handle, 0.0166667)
                     }
                 }

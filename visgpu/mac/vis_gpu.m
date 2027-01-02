@@ -96,6 +96,10 @@ typedef struct CustomProgSet {
     float waveSamples[256];
     float audioBands[12];
     float attState[4];
+    float leftWave[256];
+    float rightWave[256];
+    float stereoSpecL[128];
+    float stereoSpecR[128];
 }
 @property (nonatomic, strong) id<MTLDevice> device;
 @property (nonatomic, strong) id<MTLCommandQueue> queue;
@@ -120,6 +124,12 @@ typedef struct CustomProgSet {
 @property (nonatomic, strong) NSMutableArray<NSString*>* presetNames;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber*, NSNumber*>* handleByIx;
 @property (nonatomic, assign) int needsSeed;
+@property (nonatomic, strong) id<MTLTexture> transTex;
+@property (nonatomic, strong) id<MTLRenderPipelineState> snapshotPSO;
+@property (nonatomic, strong) id<MTLRenderPipelineState> fadePSO;
+@property (nonatomic, assign) int crossfading;
+@property (nonatomic, assign) double transElapsed;
+@property (nonatomic, assign) double transDuration;
 @property (nonatomic, strong) NSMutableDictionary* shaders; // NSNumber handle -> MVGShaderPair
 @property (nonatomic, assign) uint64_t nextHandle;
 @property (nonatomic, assign) int waveCount;
@@ -261,6 +271,27 @@ static NSString* const kFallbackCompMSL = @""
 "}\n"
 "";
 
+static NSString* const kCrossMSL =
+    @"#include <metal_stdlib>\n"
+    "using namespace metal;\n"
+    "struct CVO { float4 pos [[position]]; };\n"
+    "vertex CVO c_vs(uint vid [[vertex_id]]) {\n"
+    "    CVO o; float2 p = float2((vid << 1u) & 2u, vid & 2u);\n"
+    "    o.pos = float4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+    "    return o;\n"
+    "}\n"
+    "fragment float4 c_copy_fs(CVO in [[stage_in]], texture2d<float> src [[texture(0)]]) {\n"
+    "    constexpr sampler s(address::clamp_to_edge, filter::linear);\n"
+    "    float2 uv = in.pos.xy / float2(src.get_width(), src.get_height());\n"
+    "    return float4(src.sample(s, uv).rgb, 1.0);\n"
+    "}\n"
+    "fragment float4 c_fade_fs(CVO in [[stage_in]], constant float& alpha [[buffer(0)]], texture2d<float> src [[texture(0)]]) {\n"
+    "    constexpr sampler s(address::clamp_to_edge, filter::linear);\n"
+    "    float2 uv = in.pos.xy / float2(src.get_width(), src.get_height());\n"
+    "    float4 c = src.sample(s, uv);\n"
+    "    return float4(c.rgb * alpha, alpha); // premultiplied alpha: blends prev*alpha + new*(1-alpha)\n"
+    "}\n";
+
 @implementation MVGEngine
 
 - (id<MTLTexture>)makeTexW:(uint32_t)w h:(uint32_t)h fmt:(MTLPixelFormat)fmt storage:(MTLStorageMode)st {
@@ -277,6 +308,7 @@ static NSString* const kFallbackCompMSL = @""
     self.blur2 = [self makeTexW:MAX(1u, self.width/4u) h:MAX(1u, self.height/4u) fmt:MTLPixelFormatRGBA16Float storage:MTLStorageModePrivate];
     self.blur3 = [self makeTexW:MAX(1u, self.width/8u) h:MAX(1u, self.height/8u) fmt:MTLPixelFormatRGBA16Float storage:MTLStorageModePrivate];
     self.outputTex = [self makeTexW:self.width h:self.height fmt:MTLPixelFormatBGRA8Unorm storage:MTLStorageModeShared];
+    self.transTex = [self makeTexW:self.width h:self.height fmt:MTLPixelFormatBGRA8Unorm storage:MTLStorageModeShared];
 }
 
 - (id<MTLTexture>)makeNoiseTex:(uint32_t)size seed:(uint32_t)seed {
@@ -397,8 +429,35 @@ static NSString* const kFallbackCompMSL = @""
     self.handleByIx = [NSMutableDictionary dictionary];
     self.presetPaths = [NSMutableArray array];
     self.presetNames = [NSMutableArray array];
+    {
+        id<MTLLibrary> clib = [self.device newLibraryWithSource:kCrossMSL options:nil error:&err];
+        if (clib) {
+            id<MTLFunction> cvs = [clib newFunctionWithName:@"c_vs"];
+            id<MTLFunction> ccfs = [clib newFunctionWithName:@"c_copy_fs"];
+            id<MTLFunction> cfss = [clib newFunctionWithName:@"c_fade_fs"];
+            if (cvs && ccfs && cfss) {
+                MTLRenderPipelineDescriptor* cpd = [[MTLRenderPipelineDescriptor alloc] init];
+                cpd.vertexFunction = cvs; cpd.fragmentFunction = ccfs;
+                cpd.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+                self.snapshotPSO = [self.device newRenderPipelineStateWithDescriptor:cpd error:&err];
+
+                MTLRenderPipelineDescriptor* fpd = [[MTLRenderPipelineDescriptor alloc] init];
+                fpd.vertexFunction = cvs; fpd.fragmentFunction = cfss;
+                fpd.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+                fpd.colorAttachments[0].blendingEnabled = YES;
+                fpd.colorAttachments[0].rgbBlendOperation = MTLBlendOperationAdd;
+                fpd.colorAttachments[0].alphaBlendOperation = MTLBlendOperationAdd;
+                fpd.colorAttachments[0].sourceRGBBlendFactor = MTLBlendFactorOne;
+                fpd.colorAttachments[0].destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+                fpd.colorAttachments[0].sourceAlphaBlendFactor = MTLBlendFactorOne;
+                fpd.colorAttachments[0].destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+                self.fadePSO = [self.device newRenderPipelineStateWithDescriptor:fpd error:&err];
+            }
+        }
+    }
     self.curFB = 0;
     self.needsSeed = 1;
+    self.crossfading = 0;
     return YES;
 }
 @end
@@ -740,8 +799,9 @@ static void build_all_overlays(MVGEngine* e, MVGShaderPair* sh, GeoBatch* alphaB
                 double defy = cy + rad * sin(theta);
                 // Seed outer defaults for per_point
                 eel_vm_set_var(svm, "sample", sample);
-                eel_vm_set_var(svm, "value1", e.waveCount > 0 ? e->waveSamples[(int)(sample * (e.waveCount - 1))] : 0.0);
-                eel_vm_set_var(svm, "value2", e->audioBands[0]);
+                int widx = (int)(sample * 255.0);
+                eel_vm_set_var(svm, "value1", e->leftWave[widx]);
+                eel_vm_set_var(svm, "value2", e->rightWave[widx]);
                 eel_vm_set_var(svm, "rad", rad);
                 eel_vm_set_var(svm, "ang", theta);
                 eel_vm_set_var(svm, "x", defx);
@@ -814,8 +874,15 @@ static void build_all_overlays(MVGEngine* e, MVGShaderPair* sh, GeoBatch* alphaB
             double sample = (double)k / (double)(n - 1);
             int wi_idx = (int)(sample * (e.waveCount > 1 ? e.waveCount - 1 : 1));
             eel_vm_set_var(wvm, "sample", sample);
-            eel_vm_set_var(wvm, "value1", e->waveSamples[wi_idx]);
-            eel_vm_set_var(wvm, "value2", e->audioBands[0]);
+            int bspectrum = [cfg[@"bspectrum"] intValue] != 0;
+            int sbin = (int)(sample * 127.0); if (sbin < 0) sbin = 0; if (sbin > 127) sbin = 127;
+            if (bspectrum) {
+                eel_vm_set_var(wvm, "value1", e->stereoSpecL[sbin]);
+                eel_vm_set_var(wvm, "value2", e->stereoSpecR[sbin]);
+            } else {
+                eel_vm_set_var(wvm, "value1", e->leftWave[wi_idx < 256 ? wi_idx : 255]);
+                eel_vm_set_var(wvm, "value2", e->rightWave[wi_idx < 256 ? wi_idx : 255]);
+            }
             eel_vm_set_var(wvm, "x", sample);
             eel_vm_set_var(wvm, "y", wy);
             eel_vm_set_var(wvm, "r", dxv); eel_vm_set_var(wvm, "g", dgv); eel_vm_set_var(wvm, "b", dbv); eel_vm_set_var(wvm, "a", dav);
@@ -1307,8 +1374,52 @@ int mvg_render_preset_frame(void* eng, uint64_t handle, double dt_seconds, int w
     // Command buffer 2: blur chain + comp pass -> outputTex (sequential queue ensures fb[next] finished before read)
     id<MTLCommandBuffer> cmdB = [e.queue commandBuffer];
     finalize_output_and_present(e, cmdB, e->fb[next], sh, wait_complete, sh.meta);
+    // Crossfade overlay: blend previous preset's snapshot (premultiplied alpha = 1 - progress) over new preset output.
+    if (e.crossfading && e.fadePSO && e.transTex) {
+        double prog = (e.transDuration > 0.01) ? (e.transElapsed / e.transDuration) : 1.0;
+        float alpha = (prog < 0.0) ? 1.0f : ((prog >= 1.0) ? 0.0f : (float)(1.0 - prog));
+        if (alpha > 0.0f) {
+            id<MTLCommandBuffer> cmdF = [e.queue commandBuffer];
+            MTLRenderPassDescriptor* rpd = [MTLRenderPassDescriptor renderPassDescriptor];
+            rpd.colorAttachments[0].texture = e.outputTex;
+            rpd.colorAttachments[0].loadAction = MTLLoadActionLoad;
+            rpd.colorAttachments[0].storeAction = MTLStoreActionStore;
+            id<MTLRenderCommandEncoder> enc = [cmdF renderCommandEncoderWithDescriptor:rpd];
+            [enc setRenderPipelineState:e.fadePSO];
+            [enc setFragmentBytes:&alpha length:sizeof(float) atIndex:0];
+            [enc setFragmentTexture:e.transTex atIndex:0];
+            [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+            [enc endEncoding];
+            [cmdF commit];
+            if (wait_complete) [cmdF waitUntilCompleted];
+        }
+        e.transElapsed += (dt_seconds > 1e-5 ? dt_seconds : (1.0 / 60.0));
+        if (e.transElapsed >= e.transDuration || alpha <= 0.0f) e.crossfading = 0;
+    }
     e.curFB = next;
     return 1;
+}
+
+void mvg_crossfade_start(void* eng, double duration_s) {
+    if (!eng) return;
+    MVGEngine* e = (__bridge MVGEngine*)eng;
+    if (!e.snapshotPSO || !e.transTex || !e.outputTex) return;
+    id<MTLCommandBuffer> cmd = [e.queue commandBuffer];
+    MTLRenderPassDescriptor* rpd = [MTLRenderPassDescriptor renderPassDescriptor];
+    rpd.colorAttachments[0].texture = e.transTex;
+    rpd.colorAttachments[0].loadAction = MTLLoadActionClear;
+    rpd.colorAttachments[0].storeAction = MTLStoreActionStore;
+    rpd.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
+    id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:rpd];
+    [enc setRenderPipelineState:e.snapshotPSO];
+    [enc setFragmentTexture:e.outputTex atIndex:0];
+    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [enc endEncoding];
+    [cmd commit];
+    [cmd waitUntilCompleted];
+    e.transElapsed = 0.0;
+    e.transDuration = duration_s > 0.05 ? duration_s : 0.85;
+    e.crossfading = 1;
 }
 
 void mvg_copy_output_pixels(void* eng, uint8_t* out, int bgra_order) {
@@ -1476,8 +1587,51 @@ uint64_t mvg_c_select(uint64_t eng, uint64_t idx) {
     return h;
 }
 
-void mvg_c_audio(uint64_t eng, float bass, float mid, float treb, float vol, const float* wave, size_t wave_len) {
-    mvg_set_audio((void*)(uintptr_t)eng, bass, mid, treb, vol, bass, mid, treb, vol, wave, (int)wave_len);
+void mvg_c_audio(uint64_t eng, float bass, float mid, float treb, float vol, const float* wave, size_t wave_len, const float* spec, size_t spec_len) {
+    if (!eng) return;
+    MVGEngine* e = (__bridge MVGEngine*)(void*)(uintptr_t)eng;
+    float raws[4] = {bass, mid, treb, vol};
+    for (int i = 0; i < 4; i++) {
+        float r = fmaxf(0.01f, raws[i]);
+        float prev = e->attState[i];
+        float next = prev * 0.88f + r * 0.12f;
+        if (next < 0.05f) next = 0.05f;
+        e->attState[i] = next;
+        e->audioBands[i] = raws[i];
+        e->audioBands[4 + i] = r / next;
+    }
+    int is_stereo = (wave != NULL && wave_len >= 512);
+    for (int i = 0; i < 256; i++) {
+        float l = 0.0f, r = 0.0f;
+        if (is_stereo) {
+            l = wave[2 * i];
+            r = wave[2 * i + 1];
+        } else if (wave != NULL && wave_len > 0) {
+            size_t idx = (size_t)((float)i / 255.0f * (float)(wave_len - 1));
+            l = wave[idx]; r = l;
+        }
+        e->leftWave[i] = l;
+        e->rightWave[i] = r;
+        e->waveSamples[i] = 0.5f * (l + r);
+    }
+    e.waveCount = 256;
+    for (int b = 0; b < 128; b++) {
+        e->stereoSpecL[b] = (spec != NULL && spec_len > (size_t)(2 * b + 1)) ? spec[2 * b] : 0.0f;
+        e->stereoSpecR[b] = (spec != NULL && spec_len > (size_t)(2 * b + 1)) ? spec[2 * b + 1] : 0.0f;
+    }
+    float texData[256][4];
+    for (int i = 0; i < 256; i++) {
+        int bin = (i * 128) / 256;
+        float specL = e->stereoSpecL[bin];
+        float specR = e->stereoSpecR[bin];
+        float specMix = (specL + specR) * 0.5f;
+        // Audio texture RGBA16Float: R = left waveform norm, G = spectrum (0..1), B = right waveform norm, A = 1.
+        texData[i][0] = fminf(1.0f, fmaxf(0.0f, e->leftWave[i] * 0.5f + 0.5f));
+        texData[i][1] = fminf(1.0f, specMix * 0.6f);
+        texData[i][2] = fminf(1.0f, fmaxf(0.0f, e->rightWave[i] * 0.5f + 0.5f));
+        texData[i][3] = 1.0f;
+    }
+    [e.audioTex replaceRegion:MTLRegionMake2D(0, 0, 256, 1) mipmapLevel:0 withBytes:texData bytesPerRow:256 * 16];
 }
 
 int64_t mvg_c_render(uint64_t eng, uint64_t handle, double dt, uint64_t wait_flag) {
@@ -1509,4 +1663,8 @@ uint64_t mvg_c_vis_diag(void) {
         }
         return flags;
     }
+}
+
+void mvg_c_crossfade(uint64_t eng, double dur) {
+    mvg_crossfade_start((void*)(uintptr_t)eng, dur);
 }

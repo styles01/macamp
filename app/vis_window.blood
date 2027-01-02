@@ -1,14 +1,35 @@
 namespace macamp
 
+pub fn vis_row_page() -> u64 { 12u64 }
+
+/// Keeps the highlighted cursor inside the 12-row visible page window.
+pub fn vis_keep_cursor_visible(mut s: State) {
+    let rows = macamp.vis_row_page()
+    if s.vis_count == 0u64 {
+        s.vis_cursor = 0u64
+        s.vis_browser_top = 0u64
+        return
+    }
+    if s.vis_cursor >= s.vis_count { s.vis_cursor = s.vis_count - 1u64 }
+    if s.vis_cursor < s.vis_browser_top {
+        s.vis_browser_top = s.vis_cursor
+    } else if s.vis_cursor >= s.vis_browser_top + rows {
+        s.vis_browser_top = s.vis_cursor - rows + 1u64
+    }
+    if s.vis_count > rows && s.vis_browser_top > s.vis_count - rows {
+        s.vis_browser_top = s.vis_count - rows
+    } else if s.vis_count <= rows {
+        s.vis_browser_top = 0u64
+    }
+}
+
 /// Separate MilkDrop / Metal visualization window content.
-/// Fills the entire window (and fullscreen) with the engine's Metal texture;
-/// double-click toggles fullscreen. Pure draw function (no service needs).
+/// Pure vector UI drawing: external GPU Metal image canvas, optional HUD and preset browser.
 pub fn vis_panel(s: State, mut v: ui.View<Msg>) {
     let w = if v.width() > 1.0 { v.width() } else { 640.0 }
     let h = if v.height() > 1.0 { v.height() } else { 480.0 }
-    let bg = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
     let root_style = v.style(ui.Style {
-        bg: .Some(bg)
+        bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 1.0))
         anchor_x: 0.0
         anchor_y: 0.0
         scale: 1.0
@@ -22,28 +43,174 @@ pub fn vis_panel(s: State, mut v: ui.View<Msg>) {
         } else {
             v.image("visgpu_canvas_none", ui.Size { w: w, h: h }, ui.ImageId.none())
         }
+        let browser_open = s.vis_browser
         v.on_input(|move ev| -> ui.Reply<Msg> {
             match move ev.kind {
                 .Down { clicks, .. } => {
-                    if clicks >= 2u32 { .Send(Msg.VisFullscreen) } else { .Pass }
+                    if clicks >= 2u32 && !browser_open { .Send(Msg.VisFullscreen) } else { .Pass }
                 }
                 _ => .Pass
             }
         })
+
+        // Compact clickable PRESETS button in the top-right corner when browser is closed.
+        if !s.vis_browser {
+            let btn_left = if w > 132.0 { w - 122.0 } else { 4.0 }
+            let topbar_style = v.style(ui.Style {
+                overlay: true
+                blocks_input: false
+                anchor_x: 0.0
+                anchor_y: 0.0
+                pad: ui.Insets { left: btn_left, top: 6.0, right: 0.0, bottom: 0.0, specified: true }
+            })
+            let pill_bg = ui.Color.srgb(18u8, 24u8, 44u8, 0.88)
+            let pill_over = ui.Color.srgb(0u8, 90u8, 190u8, 0.95)
+            let pill_style = v.style(ui.Style {
+                bg: .Some(pill_bg)
+                border_w: 1.0
+                border: .Some(ui.Color.srgb(120u8, 170u8, 255u8, 0.85))
+                hover_bg: .Some(pill_over)
+                pressed_bg: .Some(ui.Color.srgb(0u8, 60u8, 140u8, 1.0))
+                pad: ui.Insets.all(2.0)
+                color: .Some(ui.Color.srgb(230u8, 240u8, 255u8, 1.0))
+                font: ui.Font.aligned(11.0, ui.FACE_BOLD, .Center)
+            })
+            v.row("vis_topbar", ui.Box.fixed(w, 32.0).with_style(topbar_style)) { mut v => {
+                v.button_box("vis_open_browser_btn", "PRESETS (M)", ui.Sizing.Fixed { pt: 114.0 }, ui.Sizing.Fixed { pt: 22.0 }, pill_style, Msg.VisBrowserToggle)
+            } }
+        }
+
+        // Transient preset-change HUD banner (fades after ~2.5s via vis_hud_ticks on Tick).
+        if s.vis_hud_ticks > 0u64 && !s.vis_browser {
+            let hud_w = std.num.clamp(w - 32.0, 180.0, 560.0)
+            let hud_top = if h > 60.0 { h - 48.0 } else { 4.0 }
+            let hud_style = v.style(ui.Style {
+                overlay: true
+                blocks_input: false
+                anchor_x: 0.0
+                anchor_y: 0.0
+                pad: ui.Insets { left: (w - hud_w) * 0.5, top: hud_top, right: 0.0, bottom: 0.0, specified: true }
+            })
+            let hud_bg = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(8u8, 12u8, 24u8, 0.86))
+                border_w: 1.0
+                border: .Some(ui.Color.srgb(90u8, 170u8, 255u8, 0.8))
+                pad: ui.Insets.all(2.0)
+            })
+            let hud_txt = v.style(ui.Style.plain().with_color(ui.Color.srgb(230u8, 244u8, 255u8, 1.0)).with_font(ui.Font.aligned(13.0, ui.FACE_BOLD, .Center)))
+            v.col("vis_hud_layer", ui.Box.fixed(w, 40.0).with_style(hud_style)) { mut v => {
+                v.col("vis_hud_box", ui.Box.fixed(hud_w, 30.0).with_style(hud_bg)) { mut v => {
+                    v.text_box("vis_hud_text", "${s.vis_title}   (${s.vis_ix + 1u64}/${s.vis_count})", ui.Sizing.Fixed { pt: hud_w - 8.0 }, ui.Sizing.Fixed { pt: 22.0 }, hud_txt)
+                } }
+            } }
+        }
+
+        // Modal preset browser overlay.
+        if s.vis_browser {
+            let rows = macamp.vis_row_page()
+            let panel_w = std.num.clamp(w - 36.0, 240.0, 640.0)
+            let panel_h: f32 = 360.0
+            let top_pad = if h > panel_h + 12.0 { (h - panel_h) * 0.5 } else { 6.0 }
+            let left_pad = if w > panel_w + 8.0 { (w - panel_w) * 0.5 } else { 4.0 }
+            let inner_w = panel_w - 24.0
+            let row_w = inner_w
+
+            let overlay_style = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.srgb(4u8, 8u8, 18u8, 0.62)), pad: ui.Insets.all(0.0) })
+            let panel_style = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(12u8, 18u8, 36u8, 0.96))
+                border_w: 1.0
+                border: .Some(ui.Color.srgb(110u8, 160u8, 255u8, 1.0))
+                pad: ui.Insets.all(12.0)
+            })
+            let title_style = v.style(ui.Style.plain().with_color(ui.Color.srgb(150u8, 215u8, 255u8, 1.0)).with_font(ui.Font.aligned(14.0, ui.FACE_BOLD, .Left)))
+            let sub_style = v.style(ui.Style.plain().with_color(ui.Color.srgb(170u8, 185u8, 210u8, 1.0)).with_font(ui.Font.aligned(11.0, ui.FACE_REGULAR, .Left)))
+            let row_style = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(20u8, 28u8, 52u8, 1.0))
+                border_w: 0.0
+                pad: ui.Insets { left: 6.0, top: 2.0, right: 6.0, bottom: 2.0, specified: true }
+                hover_bg: .Some(ui.Color.srgb(40u8, 70u8, 130u8, 1.0))
+                pressed_bg: .Some(ui.Color.srgb(20u8, 90u8, 160u8, 1.0))
+                color: .Some(ui.Color.srgb(228u8, 236u8, 255u8, 1.0))
+                font: ui.Font.aligned(12.0, ui.FACE_REGULAR, .Left)
+                text_trim: .Cap
+            })
+            let sel_style = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(0u8, 72u8, 165u8, 1.0))
+                border_w: 1.0
+                border: .Some(ui.Color.srgb(140u8, 210u8, 255u8, 1.0))
+                hover_bg: .Some(ui.Color.srgb(20u8, 95u8, 195u8, 1.0))
+                pad: ui.Insets { left: 6.0, top: 2.0, right: 6.0, bottom: 2.0, specified: true }
+                color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0))
+                font: ui.Font.aligned(12.0, ui.FACE_BOLD, .Left)
+                text_trim: .Cap
+            })
+            let small_btn = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(32u8, 48u8, 86u8, 1.0))
+                border_w: 1.0
+                border: .Some(ui.Color.srgb(90u8, 130u8, 200u8, 1.0))
+                hover_bg: .Some(ui.Color.srgb(50u8, 85u8, 150u8, 1.0))
+                pad: ui.Insets.all(2.0)
+                color: .Some(ui.Color.srgb(235u8, 244u8, 255u8, 1.0))
+                font: ui.Font.aligned(11.0, ui.FACE_BOLD, .Center)
+            })
+
+            v.col("vis_browser_layer", ui.Box.fixed(w, h).with_style(overlay_style)) { mut v => {
+                v.spacer("vb_top_pad", ui.Sizing.Fixed { pt: w }, ui.Sizing.Fixed { pt: top_pad })
+                v.row("vis_browser_row", ui.Box.fixed(w, panel_h)) { mut v => {
+                    v.spacer("vb_left_pad", ui.Sizing.Fixed { pt: left_pad }, ui.Sizing.Fixed { pt: panel_h })
+                    v.col("vis_browser_panel", ui.Box.fixed(panel_w, panel_h).with_style(panel_style)) { mut v => {
+                        v.text_box("vb_title", "MILKDROP PRESETS   ${s.vis_cursor + 1u64} / ${s.vis_count}", ui.Sizing.Fixed { pt: inner_w }, ui.Sizing.Fixed { pt: 22.0 }, title_style)
+                        v.text_box("vb_sub", "Current: ${s.vis_ix + 1u64}  |  Page ${s.vis_browser_top + 1u64}-${std.num.min(s.vis_browser_top + rows, s.vis_count)}", ui.Sizing.Fixed { pt: inner_w }, ui.Sizing.Fixed { pt: 16.0 }, sub_style)
+                        v.spacer("vb_head_gap", ui.Sizing.Fixed { pt: inner_w }, ui.Sizing.Fixed { pt: 4.0 })
+                        for i in 0..rows {
+                            let ix = s.vis_browser_top + i
+                            if ix < s.vis_count && ix < s.vis_names.len() {
+                                let st = if ix == s.vis_cursor { sel_style } else { row_style }
+                                let lbl = "${ix + 1u64}. ${s.vis_names[ix]}"
+                                v.button_box("vb_row_${ix}", lbl, ui.Sizing.Fixed { pt: row_w }, ui.Sizing.Fixed { pt: 21.0 }, st, Msg.VisBrowserCommit { ix: ix })
+                            } else {
+                                v.spacer("vb_gap_${i}", ui.Sizing.Fixed { pt: row_w }, ui.Sizing.Fixed { pt: 21.0 })
+                            }
+                        }
+                        v.spacer("vb_foot_gap", ui.Sizing.Fixed { pt: inner_w }, ui.Sizing.Fixed { pt: 4.0 })
+                        v.row("vb_footer_row", ui.Box.fixed(inner_w, 26.0)) { mut v => {
+                            v.button_box("vb_up_btn", "UP", ui.Sizing.Fixed { pt: 70.0 }, ui.Sizing.Fixed { pt: 24.0 }, small_btn, Msg.VisBrowserUp)
+                            v.spacer("vb_f1", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 24.0 })
+                            v.button_box("vb_down_btn", "DOWN", ui.Sizing.Fixed { pt: 70.0 }, ui.Sizing.Fixed { pt: 24.0 }, small_btn, Msg.VisBrowserDown)
+                            v.spacer("vb_f2", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 24.0 })
+                            v.button_box("vb_enter_btn", "SELECT", ui.Sizing.Fixed { pt: 90.0 }, ui.Sizing.Fixed { pt: 24.0 }, small_btn, Msg.VisBrowserEnter)
+                            v.spacer("vb_f3", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 24.0 })
+                            v.button_box("vb_close_btn", "CLOSE", ui.Sizing.Fixed { pt: 90.0 }, ui.Sizing.Fixed { pt: 24.0 }, small_btn, Msg.VisBrowserToggle)
+                        } }
+                    } }
+                    v.spacer("vb_right_pad", ui.Sizing.Fixed { pt: left_pad }, ui.Sizing.Fixed { pt: panel_h })
+                } }
+            } }
+        }
     } }
-    // Keyboard controls inside the visualization window:
-    // F / Enter / double-click = fullscreen, Esc = leave fullscreen (never closes window),
-    // Space / Right / N = next preset, P / Left = previous preset, R = random preset,
-    // L = rescan preset library, Alt+V = close window.
-    v.key(ui.KeyIn.Char { ch: 102u32 }, ui.Mods {}, Msg.VisFullscreen)
-    v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.VisFullscreen)
-    v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.VisEscape)
-    v.key(ui.KeyIn.Space, ui.Mods {}, Msg.VisNext)
-    v.key(ui.KeyIn.Right, ui.Mods {}, Msg.VisNext)
-    v.key(ui.KeyIn.Char { ch: 110u32 }, ui.Mods {}, Msg.VisNext)
-    v.key(ui.KeyIn.Left, ui.Mods {}, Msg.VisPrev)
-    v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods {}, Msg.VisPrev)
-    v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods {}, Msg.VisRandom)
+
+    // Always: Alt+V closes the separate window.
     v.key(ui.KeyIn.Char { ch: 118u32 }, ui.Mods { opt: true }, Msg.VisToggle)
-    v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.VisRescan)
+
+    if s.vis_browser {
+        v.key(ui.KeyIn.Tab, ui.Mods {}, Msg.VisBrowserToggle)
+        v.key(ui.KeyIn.Up, ui.Mods {}, Msg.VisBrowserUp)
+        v.key(ui.KeyIn.Down, ui.Mods {}, Msg.VisBrowserDown)
+        v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.VisBrowserEnter)
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.VisEscape)
+        v.key(ui.KeyIn.Char { ch: 102u32 }, ui.Mods {}, Msg.VisFullscreen)
+    } else {
+        v.key(ui.KeyIn.Tab, ui.Mods {}, Msg.VisBrowserToggle)
+        v.key(ui.KeyIn.Char { ch: 109u32 }, ui.Mods {}, Msg.VisBrowserToggle)
+        v.key(ui.KeyIn.Char { ch: 102u32 }, ui.Mods {}, Msg.VisFullscreen)
+        v.key(ui.KeyIn.Enter, ui.Mods {}, Msg.VisFullscreen)
+        v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.VisEscape)
+        v.key(ui.KeyIn.Space, ui.Mods {}, Msg.VisNext)
+        v.key(ui.KeyIn.Right, ui.Mods {}, Msg.VisNext)
+        v.key(ui.KeyIn.Char { ch: 110u32 }, ui.Mods {}, Msg.VisNext)
+        v.key(ui.KeyIn.Left, ui.Mods {}, Msg.VisPrev)
+        v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods {}, Msg.VisPrev)
+        v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods {}, Msg.VisRandom)
+        v.key(ui.KeyIn.Char { ch: 108u32 }, ui.Mods {}, Msg.VisRescan)
+    }
 }

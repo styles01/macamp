@@ -1,0 +1,124 @@
+namespace macamp
+
+priv struct VisTestApp {
+    pub s: State = State {}
+}
+priv fn vis_test_draw(app: VisTestApp, mut v: ui.View<Msg>) {
+    macamp.vis_panel(app.s, mut v)
+}
+priv fn vis_test_key_id(path: str) -> ui.Id {
+    let parts = std.text.split(path, "/")
+    let id = ui.key(parts[0u64])
+    let i: u64 = 1u64
+    while i < parts.len() {
+        id = id.child(parts[i])
+        i += 1u64
+    }
+    id
+}
+priv fn vis_click_path(s: State, path: str, expected: Msg) {
+    provide { std.sys.MemFs } {
+        let sh = ui.Window.headless(.Dark)
+        let text = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 640.0, 480.0)
+        w.prefer(.Instant)
+        let app = VisTestApp { s: s.clone() }
+        let _ = w.step_outline_with(app, mut sh, text, vis_test_draw)
+        match w.rect_of(vis_test_key_id(path)) {
+            .Some(r) => {
+                assert r.w > 0.0 && r.h > 0.0
+                let pk = w.pick(.Control, r.x + r.w * 0.5, r.y + r.h * 0.5)
+                assert pk is .Some(_)
+                if pk is .Some(p) {
+                    let got = ui.take_pick_msg(mut w, p)
+                    assert got is .Some(_)
+                    if got is .Some(mm) { assert mm == expected }
+                }
+            }
+            .None => assert false
+        }
+    }
+}
+
+test "Visualization preset browser navigation, paging, commit, cancel and HUD ticks work" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.new(256)
+        defer {
+            let _ = orders.try_send(.Quit)
+            std.sync.Channel.release(move orders)
+            std.sync.Channel.release(move told)
+        }
+        let s = State { vis_on: true, vis_count: 30u64, vis_ix: 5u64 }
+        s.vis_names.push("Alpha")
+        for k in 0..29u64 { s.vis_names.push("Preset ${k}") }
+
+        macamp.rt_step(mut s, Msg.VisBrowserToggle, orders, told)
+        assert s.vis_browser && s.vis_cursor == 5u64
+
+        // Move down past page boundary (12 rows -> cursor 13 pushes top to 2).
+        for k in 0..8u64 { macamp.rt_step(mut s, Msg.VisBrowserDown, orders, told) }
+        assert s.vis_cursor == 13u64
+        assert s.vis_browser_top == 2u64
+        macamp.rt_step(mut s, Msg.VisBrowserUp, orders, told)
+        assert s.vis_cursor == 12u64
+
+        // Cancel leaves selected preset unchanged.
+        macamp.rt_step(mut s, Msg.VisEscape, orders, told)
+        assert !s.vis_browser && s.vis_ix == 5u64
+
+        // Enter commits highlighted preset and opens HUD.
+        macamp.rt_step(mut s, Msg.VisBrowserToggle, orders, told)
+        macamp.rt_step(mut s, Msg.VisBrowserDown, orders, told)
+        macamp.rt_step(mut s, Msg.VisBrowserDown, orders, told)
+        macamp.rt_step(mut s, Msg.VisBrowserEnter, orders, told)
+        assert !s.vis_browser && s.vis_ix == 7u64
+        assert s.vis_hud_ticks == 30u64
+        macamp.rt_step(mut s, Msg.Tick, orders, told)
+        assert s.vis_hud_ticks == 29u64
+
+        // Headless Scene click tests on real drawn button rects.
+        let s2 = State { vis_on: true, vis_count: 30u64, vis_ix: 5u64 }
+        for k in 0..30u64 { s2.vis_names.push("Item ${k}") }
+        vis_click_path(s2, "vis_root/vis_topbar/vis_open_browser_btn", Msg.VisBrowserToggle)
+        let s3 = State { vis_on: true, vis_browser: true, vis_count: 30u64, vis_ix: 5u64, vis_cursor: 5u64 }
+        for k in 0..30u64 { s3.vis_names.push("Item ${k}") }
+        vis_click_path(s3, "vis_root/vis_browser_layer/vis_browser_row/vis_browser_panel/vb_row_7", Msg.VisBrowserCommit { ix: 7u64 })
+        vis_click_path(s3, "vis_root/vis_browser_layer/vis_browser_row/vis_browser_panel/vb_footer_row/vb_enter_btn", Msg.VisBrowserEnter)
+
+        // Geometric layout audit on a real 640x480 Blood layout: non-overlapping monotonic rows inside panel.
+        provide { std.sys.MemFs } {
+            let sh = ui.Window.headless(.Dark)
+            let text = ui.TestText.default_fractional().as_outline()
+            let w = ui.Scene<Msg>.open(8192u64, 640.0, 480.0)
+            w.prefer(.Instant)
+            let app = VisTestApp { s: s3.clone() }
+            let _ = w.step_outline_with(app, mut sh, text, vis_test_draw)
+            let panel_r = w.rect_of(vis_test_key_id("vis_root/vis_browser_layer/vis_browser_row/vis_browser_panel")).get()?
+            assert panel_r.w > 300.0 && panel_r.h > 200.0
+            assert panel_r.x >= 0.0 && panel_r.x + panel_r.w <= 640.5
+            assert panel_r.y >= 0.0 && panel_r.y + panel_r.h <= 480.5
+            let title_r = w.rect_of(vis_test_key_id("vis_root/vis_browser_layer/vis_browser_row/vis_browser_panel/vb_title")).get()?
+            let foot_r = w.rect_of(vis_test_key_id("vis_root/vis_browser_layer/vis_browser_row/vis_browser_panel/vb_footer_row")).get()?
+            let mut_prev_bottom = title_r.y
+            for i in 0..12u64 {
+                let rr = w.rect_of(vis_test_key_id("vis_root/vis_browser_layer/vis_browser_row/vis_browser_panel/vb_row_${s3.vis_browser_top + i}")).get()?
+                assert rr.h > 10.0
+                assert rr.y >= mut_prev_bottom - 0.5
+                assert rr.x >= panel_r.x - 0.5 && rr.x + rr.w <= panel_r.x + panel_r.w + 0.5
+                mut_prev_bottom = rr.y + rr.h
+            }
+            assert title_r.y < title_r.y + 1.0
+            assert foot_r.y >= mut_prev_bottom - 1.0
+            assert foot_r.y + foot_r.h <= panel_r.y + panel_r.h + 1.0
+            let s4 = State { vis_on: true, vis_count: 564u64, vis_ix: 42u64, vis_hud_ticks: 20u64, vis_title: "Test Preset" }
+            let wh = ui.Scene<Msg>.open(8192u64, 640.0, 480.0)
+            wh.prefer(.Instant)
+            let _ = wh.step_outline_with(VisTestApp { s: s4 }, mut sh, text, vis_test_draw)
+            let hud_r = wh.rect_of(vis_test_key_id("vis_root/vis_hud_layer/vis_hud_box/vis_hud_text")).get()?
+            assert hud_r.w > 100.0 && hud_r.h > 8.0
+            assert hud_r.x >= 0.0 && hud_r.x + hud_r.w <= 640.5
+            assert hud_r.y >= 0.0 && hud_r.y + hud_r.h <= 480.5
+        }
+    }
+}

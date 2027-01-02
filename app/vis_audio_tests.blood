@@ -1,0 +1,56 @@
+namespace macamp
+
+test "Stereo visual spectrum locates 1 kHz tone in expected log bin with stereo channel separation" {
+    let samples: Vec<f32> = Vec.filled(2048, 0.0)
+    for i in 0..1024u64 {
+        let ph = std.f64.TAU * 1000.0 * i.to_f64() / 44100.0
+        samples[2u64 * i] = (0.8 * ph.sin()).to_f32()
+        samples[2u64 * i + 1u64] = (0.8 * ph.cos()).to_f32()
+    }
+    let spec = macamp.stereo_vis_bands(samples[..])
+    let expected_bin: i64 = ((1000.0f64 / 35.0f64).ln() / (16000.0f64 / 35.0f64).ln() * 128.0f64).to_i64()
+    let best_b = 0u64
+    let best_l = 0.0
+    for b in 0..128u64 {
+        if spec[2u64 * b] > best_l {
+            best_l = spec[2u64 * b]
+            best_b = b
+        }
+    }
+    let diff: i64 = best_b.to_i64() - expected_bin
+    let abs_diff: i64 = if diff < 0i64 { 0i64 - diff } else { diff }
+    assert abs_diff <= 2i64
+    assert best_l > 0.5
+    assert (spec[2u64 * best_b + 1u64] - best_l).abs() < 0.05
+    // High band (> 8 kHz, bins > 118) stays far below peak of a pure 1 kHz sine.
+    let high = (spec[238] + spec[239]) * 0.5
+    assert high < best_l * 0.05
+
+    // Waveform carries interleaved L then R samples (sin at phase 0 is 0, cos at phase 0 is +0.8).
+    let wv = macamp.vis_wave_lr(samples[..])
+    assert wv[1] > 0.7 && wv[1] - wv[0] > 0.6
+}
+
+test "drain coalesces multiple Told.Vis messages into latest spectrum and waveform" {
+    provide { std.sys.MemFs, std.sys.Env.Test, sound.Mac } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.unbounded()
+        let told: std.sync.Channel<Told> = std.sync.Channel.new(256)
+        defer {
+            let _ = orders.try_send(.Quit)
+            std.sync.Channel.release(move orders)
+            std.sync.Channel.release(move told)
+        }
+        let s = State {}
+        let sp1: [f64; 256] = [1.0; 256]
+        let sp2: [f64; 256] = [2.0; 256]
+        let wv2: [f64; 512] = [0.5; 512]
+        let r1 = told.try_send(.Vis { spec: sp1, wave: [0.1; 512] })
+        assert r1 is .Ok(_)
+        let r2 = told.try_send(.Vis { spec: sp2, wave: wv2 })
+        assert r2 is .Ok(_)
+        let _ = macamp.drain(mut s, told, orders)
+        assert s.vis_audio_fresh == 1u64
+        assert s.vis_spec[10] == 2.0
+        assert s.vis_wave[10] == 0.5
+    }
+}

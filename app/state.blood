@@ -22,6 +22,7 @@ pub enum Told {
     State { playing: bool, gen: u64 }
     Levels { levels: [f64; 20] }
     Wave { wave: [f64; 78] }
+    Vis { spec: [f64; 256], wave: [f64; 512] }
     Ended { gen: u64 }
     Error { msg: str, gen: u64 }
 }
@@ -50,6 +51,9 @@ priv struct Rig {
     ending: bool = false
     end_started_ns: u64 = 0u64
     announce_playing: bool = false
+    vis_ring: [f32; 2048] = [0.0; 2048]
+    vis_ring_pos: u64 = 0u64
+    vis_last_ns: u64 = 0u64
 }
 
 // Coalesced commands drained from `orders` in one loop pass.
@@ -102,6 +106,9 @@ priv fn Rig.reset_feed(mut r: Rig) {
     r.written = 0
     r.ended = false
     r.ending = false
+    r.vis_ring = [0.0; 2048]
+    r.vis_ring_pos = 0u64
+    r.vis_last_ns = 0u64
 }
 
 priv fn Rig.clear(mut r: Rig) needs { sound.Mac } {
@@ -416,9 +423,33 @@ priv fn Rig.pump(mut r: Rig, mut block: Vec<f32>, viz_due: bool, told: std.sync.
     }
     if r.sent < r.have && r.playing {
         if r.speaker is .Some(sp) {
+            let old_sent = r.sent
             let took = sound.Speaker.write(sp, block[r.sent * 2u64..r.have * 2u64])
             r.sent += took
             r.written += took
+            for i in 0..took {
+                let src_f = (old_sent + i) * 2u64
+                let slot = (r.vis_ring_pos % 1024u64) * 2u64
+                r.vis_ring[slot] = block[src_f]
+                r.vis_ring[slot + 1u64] = block[src_f + 1u64]
+                r.vis_ring_pos += 1u64
+            }
+            if took > 0u64 {
+                let now_ns = std.perf.now_ns()
+                if r.vis_last_ns == 0u64 || now_ns - r.vis_last_ns >= 22_000_000u64 {
+                    r.vis_last_ns = now_ns
+                    let lin: Vec<f32> = Vec.filled(2048, 0.0)
+                    let oldest = if r.vis_ring_pos < 1024u64 { 0u64 } else { r.vis_ring_pos % 1024u64 }
+                    for f in 0..1024u64 {
+                        let src_slot = ((oldest + f) % 1024u64) * 2u64
+                        lin[2u64 * f] = r.vis_ring[src_slot]
+                        lin[2u64 * f + 1u64] = r.vis_ring[src_slot + 1u64]
+                    }
+                    let spec = macamp.stereo_vis_bands(lin[..])
+                    let wv = macamp.vis_wave_lr(lin[..])
+                    send_tel(told, .Vis { spec: spec, wave: wv })
+                }
+            }
         }
     }
 }

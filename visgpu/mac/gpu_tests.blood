@@ -22,7 +22,7 @@ test "Metal GPU engine scans presets, compiles shaders and renders vivid frames 
             let wave = Vec<f32>.filled(128, 0.35f32)
             for f in 0..24u64 {
                 let bass = 1.05f32 + (f.to_f32() * 0.2).sin() * 0.25f32
-                set_audio(eng, bass, 1.0f32, 1.1f32, 1.0f32, wave.items.slice(0, wave.len()))
+                set_audio(eng, bass, 1.0f32, 1.1f32, 1.0f32, wave.items.slice(0, wave.len()), wave.items.slice(0, wave.len()))
                 render(eng, h, 0.0166667)
             }
             let px = Vec<u8>.filled(320u64 * 180u64 * 4u64, 0u8)
@@ -42,4 +42,81 @@ test "Metal GPU engine scans presets, compiles shaders and renders vivid frames 
             assert bright > 200u64
         }
     }
+}
+
+
+test "Preset crossfade starts from previous image and finishes cleanly on new preset" {
+    provide { Gpu } {
+        let eng = create(240u32, 135u32)
+        assert eng != 0u64
+        defer destroy(eng)
+        let n = scan(eng, "")
+        assert n >= 8i64
+
+        // Pick two distinct presets; render A to steady state.
+        let h_a = select(eng, 3u64)
+        let h_b = select(eng, 47u64)
+        assert h_a != 0u64 && h_b != 0u64
+        let wave = Vec<f32>.filled(512, 0.2f32)
+        let spec = Vec<f32>.filled(256, 0.25f32)
+        for f in 0..25u64 {
+            set_audio(eng, 1.1f32, 1.0f32, 1.0f32, 1.0f32, wave.items.slice(0, wave.len()), spec.items.slice(0, spec.len()))
+            render(eng, h_a, 0.0166667)
+        }
+        let sz = 240u64 * 135u64 * 4u64
+        let px_a = Vec<u8>.filled(sz, 0u8)
+        assert read_pixels(eng, mut px_a.items.slice_mut(0, sz))
+
+        // Begin crossfade: snapshot A, then switch engine rendering to B for first frame.
+        crossfade(eng, 0.8)
+        let h_b2 = select(eng, 47u64)
+        assert h_b2 == h_b
+        set_audio(eng, 1.1f32, 1.0f32, 1.0f32, 1.0f32, wave.items.slice(0, wave.len()), spec.items.slice(0, spec.len()))
+        render(eng, h_b, 0.005)
+        let px_early = Vec<u8>.filled(sz, 0u8)
+        assert read_pixels(eng, mut px_early.items.slice_mut(0, sz))
+
+        for f in 0..55u64 {
+            render(eng, h_b, 0.02)
+        }
+        let px_end = Vec<u8>.filled(sz, 0u8)
+        assert read_pixels(eng, mut px_end.items.slice_mut(0, sz))
+
+        let d_early_a = mean_abs_diff(px_a, px_early)
+        let d_end_a = mean_abs_diff(px_a, px_end)
+        // Early frame still looks like A, end frame has moved to B.
+        assert d_end_a > d_early_a + 2.0
+
+        // Reference engine rendering only B for same number of B frames should closely match crossfaded end frame.
+        let eng2 = create(240u32, 135u32)
+        assert eng2 != 0u64
+        defer destroy(eng2)
+        let _ = scan(eng2, "")
+        let hb_ref = select(eng2, 47u64)
+        assert hb_ref != 0u64
+        for f in 0..26u64 {
+            set_audio(eng2, 1.1f32, 1.0f32, 1.0f32, 1.0f32, wave.items.slice(0, wave.len()), spec.items.slice(0, spec.len()))
+            render(eng2, hb_ref, 0.02)
+        }
+        let px_ref = Vec<u8>.filled(sz, 0u8)
+        assert read_pixels(eng2, mut px_ref.items.slice_mut(0, sz))
+        // No lingering opaque A ghost on outputTex after crossfade completes:
+        let d_end_ref = mean_abs_diff(px_end, px_ref)
+        assert d_end_ref < 35.0
+    }
+}
+
+priv fn mean_abs_diff(a: Vec<u8>, b: Vec<u8>) -> f64 {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    let sum = 0u64
+    for i in 0..n {
+        if i % 4u64 != 3u64 {
+            let av = a[i].to_i64()
+            let bv = b[i].to_i64()
+            let d = av - bv
+            let ad = if d < 0i64 { 0i64 - d } else { d }
+            sum += ad.to_u64()
+        }
+    }
+    (sum.to_f64() / (n.to_f64() * 0.75))
 }
