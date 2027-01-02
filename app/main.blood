@@ -81,6 +81,9 @@ namespace macamp
     JumpSubmit
     VisualMode { mode: VisualMode }
     VisCycle
+    PlMiscMenu
+    ClosePlMenu
+    SelectNone
     VisOscStyleCycle
     Milk { path: str }
     Poll
@@ -224,6 +227,12 @@ pub struct State {
     pub sa_wave: [f64; 75] = [0.0; 75]
     pub sa_off: bool = false
     pub sa_osc_style: u64 = 1u64
+    pub load_gen: u64 = 0u64
+    pub pl_menu_kind: u64 = 0u64
+    pub eq_auto_engaged: bool = false
+    pub eq_auto_prev_enabled: bool = true
+    pub last_saved_config: str = ""
+    pub skip_attempts: u64 = 0u64
     pub label_keys: Vec<str> = Vec.new()
     pub label_vals: Vec<str> = Vec.new()
     pub pl_menu: bool = false
@@ -406,6 +415,9 @@ pub fn main() -> u8 {
         let quit = orders.sink()
         let s = State {}
         macamp.load_config(mut s)
+        let _ = sound.clear_menu_shortcut("w")
+        let _ = sound.clear_menu_shortcut("o")
+        let _ = sound.clear_menu_shortcut("s")
         for arg in std.os.args() {
             if arg == "--headless-render" { s.headless = true }
             if arg == "--eq" { s.eq_on = true }

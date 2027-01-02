@@ -39,6 +39,7 @@ void sm_speaker_play(struct sm_speaker *s, bool on);
 void sm_speaker_flush(struct sm_speaker *s);
 void sm_speaker_finish(struct sm_speaker *s);
 void sm_speaker_volume(struct sm_speaker *s, float volume);
+void sm_speaker_balance(struct sm_speaker *s, float pan);
 void sm_speaker_state(struct sm_speaker *s, uint64_t now_ns, struct sm_speaker_state *out); // 0: this moment
 // The callback's work without a device, for tests: `at` is when the first frame would reach it.
 void sm_speaker_pull(struct sm_speaker *s, float *out, size_t samples, uint64_t at_ns);
@@ -58,3 +59,5 @@ void sm_tap_free(struct sm_tap *t); // soon: it doesn't wait
 uint64_t sm_tap_read(struct sm_tap *t, float *out, size_t samples); // frames; never waits for sound
 void sm_tap_state(struct sm_tap *t, struct sm_tap_state *out);
 void sm_tap_put(struct sm_tap *t, const float *in, size_t samples); // the callback's work, for tests
+
+int32_t sm_host_clear_menu_key(const char *key);

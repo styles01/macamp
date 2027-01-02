@@ -63,6 +63,7 @@ struct sm_speaker {
     _Atomic uint64_t last;    // no more is coming after this frame
     _Atomic bool playing;
     _Atomic float volume;
+    _Atomic float balance; // 0 = left, 0.5 = centred (unity L/R), 1 = right
     _Atomic uint64_t floor; // the latest answer of `heard`
 
     // The callback's side.
@@ -150,10 +151,13 @@ static float step_level(struct sm_speaker *s, float want) REALTIME {
 // Plays up to `n` frames from the ring, fading towards `open`; ends early when it is closed.
 static uint32_t play(struct sm_speaker *s, float *out, uint64_t from, uint32_t n, bool open) REALTIME {
     float want = atomic_load_explicit(&s->volume, memory_order_relaxed);
+    float bal = atomic_load_explicit(&s->balance, memory_order_relaxed);
+    float gl = bal <= 0.5f ? 1.0f : 2.0f * (1.0f - bal);
+    float gr = bal >= 0.5f ? 1.0f : 2.0f * bal;
     if (s->fade == 0) s->level = want; // nobody hears it jump
     uint32_t i = 0;
     while (i < n) {
-        if (open && s->fade == 1 && s->level == want) {
+        if (open && s->fade == 1 && s->level == want && gl == 1.0f && gr == 1.0f) {
             // The usual case: whole pieces.
             uint64_t at = (from + i) & s->mask;
             uint64_t piece = s->mask + 1 - at < n - i ? s->mask + 1 - at : n - i;
@@ -165,8 +169,8 @@ static uint32_t play(struct sm_speaker *s, float *out, uint64_t from, uint32_t n
         if (!open && s->fade == 0) break;
         float gain = step_fade(s, open) * step_level(s, want);
         const float *in = s->ring + 2 * ((from + i) & s->mask);
-        out[2 * i] = in[0] * gain;
-        out[2 * i + 1] = in[1] * gain;
+        out[2 * i] = in[0] * gain * gl;
+        out[2 * i + 1] = in[1] * gain * gr;
         i++;
     }
     return i;
@@ -274,6 +278,7 @@ static OSStatus callback(void *context, AudioUnitRenderActionFlags *flags, const
 // ---- The caller's side ----
 
 struct sm_speaker *sm_speaker_new(uint64_t room) {
+    if (room > (1ULL << 20)) return NULL;
     mach_timebase_info(&timebase);
     uint64_t size = 1024;
     while (size < room + KEPT) size *= 2;
@@ -286,6 +291,7 @@ struct sm_speaker *sm_speaker_new(uint64_t room) {
     s->room = room;
     s->last = UINT64_MAX;
     s->volume = 1;
+    s->balance = 0.5f;
     s->quiet = true;
     return s;
 }
@@ -323,6 +329,10 @@ void sm_speaker_finish(struct sm_speaker *s) { s->last = atomic_load_explicit(&s
 
 void sm_speaker_volume(struct sm_speaker *s, float volume) {
     s->volume = volume > 1 ? 1 : volume > 0 ? volume : 0;
+}
+
+void sm_speaker_balance(struct sm_speaker *s, float pan) {
+    s->balance = pan > 1 ? 1 : pan > 0 ? pan : 0;
 }
 
 // The frame that sounds at `now`: the newest run that has begun by then says how far we are.

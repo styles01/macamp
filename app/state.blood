@@ -1,7 +1,8 @@
 namespace macamp
 
 pub enum Order {
-    Load { path: str }
+    Load { path: str, gen: u64 }
+    Balance { v: f64 }
     Play
     Pause
     Stop
@@ -21,7 +22,7 @@ pub enum Told {
     State { playing: bool }
     Levels { levels: [f64; 20] }
     Wave { wave: [f64; 78] }
-    Ended
+    Ended { gen: u64 }
     Error { msg: str }
 }
 
@@ -32,6 +33,8 @@ priv struct Rig {
     eq: sound.Eq = sound.Eq.new()
     eq_enabled: bool = true
     volume: f64 = 0.7
+    balance: f64 = 0.5
+    gen: u64 = 0u64
     playing: bool = false
     /// The file frame corresponding to speaker frame zero after a seek.
     origin: u64 = 0
@@ -89,7 +92,8 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
         if pending is .Ok(o) {
             match move o {
                 .Quit => { rig.close(); return }
-                .Load { path: p } => {
+                .Load { path: p, gen } => {
+                    rig.gen = gen
                     rig.clear()
                     // Do not leave the previous file's readouts on screen while
                     // the replacement is being opened.
@@ -131,6 +135,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     if move old is .Some(x) { sound.Speaker.close(move x) }
                     if rig.speaker is .Some(sp) {
                         sound.Speaker.volume(sp, rig.volume)
+                        sound.Speaker.balance(sp, rig.balance)
                         // Speaker.open is deliberately paused; Load must start it.
                         sound.Speaker.resume(sp)
                     }
@@ -211,6 +216,10 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                     rig.volume = level
                     if rig.speaker is .Some(sp) { sound.Speaker.volume(sp, level) }
                 }
+                .Balance { v: v } => {
+                    rig.balance = std.num.clamp(v, 0.0, 1.0)
+                    if rig.speaker is .Some(sp) { sound.Speaker.balance(sp, rig.balance) }
+                }
                 .Band { ix: i, db: d } => sound.Eq.set_band(mut rig.eq, i, d)
                 .Preamp { db: d } => sound.Eq.set_preamp(mut rig.eq, d)
                 .Preset { ix: i } => {
@@ -262,7 +271,7 @@ pub fn play_on(orders: std.sync.Channel<Order>, told: std.sync.Channel<Told>)
                         if rig.origin + heard < length {
                             std.tasks.sleep(std.time.Duration { ns: 250_000_000 }) ?? {}
                         }
-                        let _ = told.try_send(.Ended)
+                        let _ = told.try_send(.Ended { gen: rig.gen })
                         continue
                     }
                     rig.have = n

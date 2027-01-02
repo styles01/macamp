@@ -40,7 +40,7 @@ priv fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Chann
                 has_fresh = true
             }
             .Wave { wave } => { s.visual.set_wave(wave); macamp.sa_feed_wave(mut s, wave) }
-            .Ended => {
+            .Ended { gen } => {
                 if s.loaded_ix < s.playlist.tracks.len() {
                     s.playlist.select(s.loaded_ix)
                 }
@@ -94,7 +94,8 @@ priv fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) needs { s
         .None => {}
     }
     s.loading = false
-    let _ = orders.try_send(.Load { path: "${path}" })
+    s.load_gen = s.load_gen + 1u64
+    let _ = orders.try_send(.Load { path: "${path}", gen: s.load_gen })
 }
 
 priv fn set_volume(mut s: State, orders: std.sync.Channel<Order>, v: f64) {
@@ -495,6 +496,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>, orders: std.sync.
         Msg.Repeat => {
             s.playlist.cycle_repeat()
             macamp.sync_playlist(mut s)
+        }
+        Msg.PlMiscMenu => { s.pl_menu = true; s.pl_menu_kind = 2u64 }
+        Msg.ClosePlMenu => { s.pl_menu = false; s.pl_menu_kind = 0u64 }
+        Msg.SelectNone => {
+            for i in 0..s.playlist.selected.len() { s.playlist.selected[i.to_u32()] = false }
         }
         Msg.Scope => {
             s.sa_off = false

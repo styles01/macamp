@@ -94,6 +94,9 @@ pub fn Speaker.finish(s: Speaker) needs { Mac } { Mac.speaker_finish(s.handle) }
 /// From 0.0, silent, to 1.0, untouched. It gets there within 20 ms.
 pub fn Speaker.volume(s: Speaker, volume: f64) needs { Mac } { Mac.speaker_volume(s.handle, volume.to_f32()) }
 
+/// Stereo pan/balance: 0.0 hard left, 0.5 centred (unity both channels), 1.0 hard right.
+pub fn Speaker.balance(s: Speaker, pan: f64) needs { Mac } { Mac.speaker_balance(s.handle, pan.to_f32()) }
+
 /// Frames really played since the last `flush`, for lyrics and pictures.
 pub fn Speaker.heard(s: Speaker) -> u64 needs { Mac } { s.state().heard }
 

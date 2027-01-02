@@ -16,6 +16,8 @@ pub shareable extern service Mac {
     priv fn speaker_flush(s: u64) = "sm_speaker_flush"
     priv fn speaker_finish(s: u64) = "sm_speaker_finish"
     priv fn speaker_volume(s: u64, volume: f32) = "sm_speaker_volume"
+    priv fn speaker_balance(s: u64, pan: f32) = "sm_speaker_balance"
+    priv fn host_clear_menu_key(key: [u8]) -> i32 = "sm_host_clear_menu_key"
     priv fn speaker_state(s: u64, now_ns: u64, mut out: RawState) = "sm_speaker_state"
     priv fn speaker_pull(s: u64, mut out: [f32], at_ns: u64) = "sm_speaker_pull"
     priv fn speaker_unplug(s: u64) = "sm_speaker_unplug"
@@ -54,4 +56,9 @@ pub fn Error.message(e: Error) -> str {
 
 impl std.Show for Error {
     fn show(e: Self, mut s: str) { s.push(e.message()) }
+}
+
+/// Removes the Command keyEquivalent for `key` from host menus (e.g. "w" so Cmd+W reaches app keys).
+pub fn clear_menu_shortcut(key: str) -> bool needs { Mac } {
+    Mac.host_clear_menu_key(key) != 0
 }

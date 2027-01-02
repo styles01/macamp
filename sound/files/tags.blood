@@ -206,3 +206,17 @@ priv fn picture_kind(b: [u8], move said: str) -> str {
     if b.len() > 4 && b[1..4] == b"PNG" { return "image/png" }
     said
 }
+
+
+/// Lightweight "Artist - Title" label from chunked tag scan (never reads whole file or cover art).
+pub fn brief_tag_label(path: str) -> str needs { std.sys.Fs } {
+    let got: std.Option<Tags> = try { .Some(scan(path, false)?) } catch { e => .None }
+    match move got {
+        .Some(t) => {
+            if t.title.len() > 0u64 && t.artist.len() > 0u64 { "${t.artist} - ${t.title}" }
+            else if t.title.len() > 0u64 { t.title }
+            else { t.artist }
+        }
+        .None => ""
+    }
+}
