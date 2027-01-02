@@ -40,8 +40,9 @@ pub fn paint_led_time(mut c: ui.canvas.Ctx, ms: u64, ink: ui.Color, dim: ui.Colo
     let seconds = secs % 60u64
     macamp.led_digit(mut c, 12.0, 0.0, minutes / 10u64, ink, dim)
     macamp.led_digit(mut c, 24.0, 0.0, minutes % 10u64, ink, dim)
-    macamp.vector_fill(mut c, 36.0, 4.0, 3.0, 1.0, ink)
-    macamp.vector_fill(mut c, 36.0, 8.0, 3.0, 1.0, ink)
+    // Crisp 2x2 square colon dots centred at x=37.5 (gap centre) and y=6.5 (digit vertical centre).
+    macamp.vector_fill(mut c, 36.5, 2.5, 2.0, 2.0, ink)
+    macamp.vector_fill(mut c, 36.5, 8.5, 2.0, 2.0, ink)
     macamp.led_digit(mut c, 42.0, 0.0, seconds / 10u64, ink, dim)
     macamp.led_digit(mut c, 54.0, 0.0, seconds % 10u64, ink, dim)
 }
@@ -293,30 +294,43 @@ pub fn eq_db_from_rect_y(y_local: f32, rect_h: f32) -> f64 {
     }
 }
 
-/// Canvas y (0..19 logical graph height) for summed filter response at `x_frac` of the 20 Hz..20 kHz log span.
-/// Smaller y is higher dB; flat 0 dB sits at y=10.0 and values clamp to 0.5..18.5 so nothing clips.
-pub fn eq_curve_point_y(s: State, x_frac: f64) -> f32 {
-    let xf = std.f64.clamp(x_frac, 0.0, 1.0)
-    let base: f64 = 1000.0
-    let hz = 20.0 * base.pow(xf)
-    let curve = sound.Curve.of(s.preamp, s.eq)
-    let db = curve.response_db(hz)
-    std.num.clamp(10.0 - db * 9.0 / 18.0, 0.5, 18.5).to_f32()
+/// Maps slider-bank local x (0..176) to frequency by log interpolation through sound.BANDS at band centres
+/// (band i centre is at local x = 7 + 18*i), so curve features sit directly over their band sliders.
+pub fn eq_hz_at_x(x_local: f64) -> f64 {
+    let x = std.f64.clamp(x_local, 0.0, 176.0)
+    if x <= 7.0 { return sound.BANDS[0] }
+    if x >= 169.0 { return sound.BANDS[9] }
+    let i = std.num.min(((x - 7.0) / 18.0).to_u64(), 8u64)
+    let x0 = 7.0 + i.to_f64() * 18.0
+    let u = std.f64.clamp((x - x0) / 18.0, 0.0, 1.0)
+    let f0 = sound.BANDS[i]
+    let f1 = sound.BANDS[i + 1u64]
+    f0 * (f1 / f0).pow(u)
 }
 
-/// Live true-response EQ curve in the [86,17,113,19] canvas (transparent over grid).
+/// Canvas y (0..63 logical track travel) for summed filter response at `x_frac` of the 60 Hz..16 kHz log span.
+/// Exact thumb-centre mapping: 0 dB maps to y=30.5 (thumb centre), +12 dB to y=5.5 and -12 dB to y=55.5.
+pub fn eq_curve_point_y(s: State, x_frac: f64) -> f32 {
+    let xf = std.f64.clamp(x_frac, 0.0, 1.0)
+    let hz = macamp.eq_hz_at_x(xf * 176.0)
+    let curve = sound.Curve.of(s.preamp, s.eq)
+    let db = curve.response_db(hz)
+    std.num.clamp(macamp.eq_local_thumb_y(db).to_f64() + 5.5, 1.5, 61.5).to_f32()
+}
+
+/// Live true-response EQ curve drawn across the 10-band slider bank [78,38,176,63], passing through thumb travel.
 pub fn paint_eq_curve(mut c: ui.canvas.Ctx, s: State) {
     let on = s.eq_enabled
-    let ink = if on { ui.Color.srgb(0u8, 226u8, 40u8, 1.0) } else { ui.Color.srgb(120u8, 130u8, 140u8, 1.0) }
+    let ink = if on { ui.Color.srgb(232u8, 180u8, 60u8, 1.0) } else { ui.Color.srgb(110u8, 118u8, 130u8, 1.0) }
     let st = ui.canvas.StrokeStyle.plain(ink)
-    let preamp_y = std.num.clamp(10.0 - s.preamp * 9.0 / 18.0, 0.5, 18.5).to_f32()
-    let pst = ui.canvas.StrokeStyle.plain(ui.Color.srgb(212u8, 168u8, 12u8, 0.55))
-    c.line(ui.canvas.Pt.new(2.0, preamp_y), ui.canvas.Pt.new(110.0, preamp_y), pst)
+    let preamp_y = std.num.clamp(macamp.eq_local_thumb_y(s.preamp).to_f64() + 5.5, 1.5, 61.5).to_f32()
+    let pst = ui.canvas.StrokeStyle.plain(ui.Color.srgb(232u8, 180u8, 60u8, 0.30))
+    c.line(ui.canvas.Pt.new(0.0, preamp_y), ui.canvas.Pt.new(176.0, preamp_y), pst)
     for i in 0..56u64 {
         let t0 = i.to_f64() / 56.0
         let t1 = (i + 1u64).to_f64() / 56.0
-        let x0 = i.to_f32() * (113.0 / 56.0)
-        let x1 = (i + 1u64).to_f32() * (113.0 / 56.0)
+        let x0 = i.to_f32() * (176.0 / 56.0)
+        let x1 = (i + 1u64).to_f32() * (176.0 / 56.0)
         let y0 = macamp.eq_curve_point_y(s, t0)
         let y1 = macamp.eq_curve_point_y(s, t1)
         c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), st)
@@ -342,9 +356,9 @@ pub fn paint_pl_thumb(mut c: ui.canvas.Ctx, s: State) {
     let mx = s.playlist.max_scroll()
     let off = if mx > 0i64 { s.playlist.scroll_offset.to_f64() / mx.to_f64() } else { 0.0 }
     let ty = (std.num.clamp(off, 0.0, 1.0) * 40.0).round().to_f32()
-    macamp.vector_fill(mut c, 0.0, ty, 8.0, 18.0, ui.Color.srgb(28u8, 24u8, 18u8, 1.0))
-    macamp.vector_fill(mut c, 0.0, ty, 7.0, 1.0, ui.Color.srgb(244u8, 234u8, 198u8, 1.0))
-    macamp.vector_fill(mut c, 0.0, ty, 1.0, 18.0, ui.Color.srgb(244u8, 234u8, 198u8, 1.0))
-    macamp.vector_fill(mut c, 1.0, ty + 1.0, 6.0, 16.0, ui.Color.srgb(218u8, 202u8, 156u8, 1.0))
-    macamp.vector_fill(mut c, 1.0, ty + 16.0, 6.0, 1.0, ui.Color.srgb(141u8, 113u8, 56u8, 1.0))
+    macamp.vector_fill(mut c, 0.0, ty, 8.0, 18.0, ui.Color.srgb(74u8, 90u8, 107u8, 1.0))
+    macamp.vector_fill(mut c, 0.0, ty, 7.0, 1.0, ui.Color.srgb(239u8, 255u8, 255u8, 1.0))
+    macamp.vector_fill(mut c, 0.0, ty, 1.0, 17.0, ui.Color.srgb(239u8, 255u8, 255u8, 1.0))
+    macamp.vector_fill(mut c, 1.0, ty + 1.0, 6.0, 15.0, ui.Color.srgb(189u8, 206u8, 214u8, 1.0))
+    macamp.vector_fill(mut c, 1.0, ty + 16.0, 6.0, 1.0, ui.Color.srgb(123u8, 132u8, 148u8, 1.0))
 }

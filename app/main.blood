@@ -573,7 +573,7 @@ pub fn main() -> u8 {
                     } },
                 ) { break }
                 // Pump telemetry and external open paths even when occluded/locked-screen Tick timers are paused.
-                macamp.pump_ui(mut s, orders, told)
+                if !macamp.demo_mode_active() { macamp.pump_ui(mut s, orders, told) }
                 // Sync actual native origins back into State so external OS placement/clamping never desyncs docks.
                 if !s.move_pending {
                     let _ = runner.with_window(WinId.Main, |mut sh| {

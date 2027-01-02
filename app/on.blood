@@ -104,6 +104,8 @@ pub fn drain(mut s: State, told: std.sync.Channel<Told>, orders: std.sync.Channe
 pub fn load(mut s: State, orders: std.sync.Channel<Order>, path: str) {
     s.err = ""
     macamp.clear_metadata(mut s)
+    let known_ms = s.playlist.duration_at(s.playlist.ix)
+    if known_ms > 0u64 { s.duration_ms = known_ms }
     s.marquee_ms = 0u64
     s.loaded_ix = s.playlist.ix
     s.loaded = true
@@ -336,7 +338,7 @@ pub fn save_playlist_dialog(mut s: State) needs { std.sys.Fs, ui.desktop.Host } 
         title: .Some("Save playlist"),
         prompt: .Some("Save"),
         default_name: .Some("Playlist.m3u"),
-        allowed_extensions: ["m3u", "m3u8"]
+        allowed_extensions: ["m3u", "m3u8", "pls"]
     }
     let result = try { ui.desktop.save_file(opts)? } catch {
         ui.desktop.Error.Unsupported => { macamp.set_error(mut s, "SAVE DIALOG UNAVAILABLE"); .None }
@@ -345,7 +347,8 @@ pub fn save_playlist_dialog(mut s: State) needs { std.sys.Fs, ui.desktop.Host } 
         ui.desktop.Error.Failed { .. } => { macamp.set_error(mut s, "SAVE DIALOG UNAVAILABLE"); .None }
     }
     if result is .Some(path) {
-        let body = s.playlist.m3u_text_for_dir(macamp.base_of(path))
+        let ext = (std.path.extension(path) ?? "").lower()
+        let body = if ext == "pls" { s.playlist.pls_text_for_dir(macamp.base_of(path)) } else { s.playlist.m3u_text_for_dir(macamp.base_of(path)) }
         try { std.sys.write_text(path, body)? } catch { std.sys.IoError { .. } => {
             macamp.set_error(mut s, "COULD NOT SAVE PLAYLIST")
         } }
@@ -799,6 +802,7 @@ priv fn handle_boot(mut s: State, orders: std.sync.Channel<Order>) needs { std.s
     let _ = orders.try_send(.Preamp { db: s.preamp })
     let _ = orders.try_send(.Volume { v: if s.muted { 0.0 } else { s.volume } })
     let _ = orders.try_send(.Balance { v: s.balance })
+    if macamp.demo_mode_active() { macamp.apply_demo_from_args(mut s) }
 }
 
 priv fn handle_jump_submit(mut s: State, orders: std.sync.Channel<Order>) needs { sound.Mac } {
@@ -1136,6 +1140,7 @@ pub fn config_autosave_interval(fail_streak: u64) -> u64 {
 
 /// Atomic save via config.txt.tmp + rename on the same volume; updates last_saved_config only on success.
 pub fn save_config(mut s: State) needs { std.sys.Env, std.sys.Fs } {
+    if macamp.demo_mode_active() { return }
     let body = macamp.config_to_text(s)
     let dir = macamp.config_dir()
     let path = "${dir}/config.txt"

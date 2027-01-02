@@ -273,3 +273,65 @@ pub fn paint_classic_osc_dots_range(mut c: ui.canvas.Ctx, s: State, start: u64, 
         macamp.vector_fill(mut c, (i - start).to_f32(), y, 1.0, 1.0, macamp.sa_palette_color(macamp.sa_osc_color_index(v)))
     }
 }
+
+
+/// Seeds realistic display state for native visual proof captures (`--demo-vis` / `--demo-osc` diagnostic flags).
+/// Uses the real production State fields consumed by spectrum, oscilloscope, LED clock, stereo lamp, curve and PL row painters.
+pub fn apply_demo_visuals(mut s: State, osc: bool) {
+    let levels: [f64; 20] = [14.0, 15.0, 13.0, 10.5, 8.5, 12.5, 11.0, 7.5, 9.5, 6.5, 10.5, 8.5, 5.5, 7.5, 4.5, 6.5, 4.5, 3.5, 2.5, 2.0]
+    macamp.sa_push_levels(mut s, levels)
+    for i in 0..19u64 {
+        let pk = std.num.min(s.sa_level[i] + 2.0, 15.0)
+        s.sa_peak[i] = pk
+    }
+    for i in 0..75u64 {
+        let t = i.to_f64() * 0.22
+        let a = std.f64.sin(t) * 0.58 + std.f64.sin(t * 2.7) * 0.28 + std.f64.sin(t * 5.1) * 0.12
+        s.sa_wave[i] = a
+    }
+    s.sa_off = false
+    if osc {
+        s.visual.settings.mode = .Scope
+        s.scope_on = true
+        s.sa_osc_style = 1u64
+    } else {
+        s.visual.settings.mode = .Bars
+        s.scope_on = false
+    }
+    s.loaded = true
+    s.playing = true
+    s.paused = false
+    s.pos_ms = 75_000u64
+    s.duration_ms = 213_000u64
+    s.kbps = 320_000u64
+    s.rate = 44_100u64
+    s.channels = 2u64
+    // Non-flat demo EQ so true biquad curve draws a visible shape through thumb travel.
+    s.eq = [6.0, 4.5, 2.0, -1.5, -2.5, -1.0, 2.0, 4.5, 5.5, 6.0]
+    s.preamp = 1.5
+    s.preset = 255u64
+    if s.playlist.tracks.len() > 1u64 {
+        // Select row 2 (blue Winamp bar) while row 1 stays playing (bright green) to show both states at once.
+        s.playlist.select(1u64)
+        macamp.sync_playlist(mut s)
+        s.playing = true
+    }
+}
+
+
+/// True when the process was launched with a visual proof seed flag (`--demo-vis` or `--demo-osc`).
+pub fn demo_mode_active() -> bool needs { std.sys.Env } {
+    for a in std.os.args() {
+        if a == "--demo-vis" || a == "--demo-osc" { return true }
+    }
+    false
+}
+
+/// Applies the demo visual seed matching the command-line flag (called at end of Boot so load() does not wipe it).
+pub fn apply_demo_from_args(mut s: State) needs { std.sys.Env } {
+    let is_osc = false
+    for a in std.os.args() {
+        if a == "--demo-osc" { is_osc = true }
+    }
+    macamp.apply_demo_visuals(mut s, is_osc)
+}

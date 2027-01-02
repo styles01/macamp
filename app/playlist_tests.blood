@@ -280,3 +280,46 @@ test "m3u_text_for_dir exports relative paths EXTINF labels and keeps m3u_text s
     assert relative_path_for_dir("/a/b", "/a/c/d.mp3") == "../c/d.mp3"
     assert relative_path_for_dir("/a/b/", "/a/b/s.mp3") == "s.mp3"
 }
+
+
+test "pls_text_for_dir exports Winamp v2 PLS with relative paths titles lengths and round-trips" {
+    let p = Playlist.new()
+    p.add_many(["/Music/album/a song.mp3", "/Music/other/b.wav"])
+    p.labels[0] = "Song A"
+    p.labels[1] = "Song B"
+    p.set_duration(0u64, 65000u64)
+    p.set_duration(1u64, 45000u64)
+    let txt = p.pls_text_for_dir("/Music")
+    assert txt.contains("[playlist]")
+    assert txt.contains("Version=2")
+    assert txt.contains("NumberOfEntries=2")
+    assert txt.contains("File1=album/a song.mp3")
+    assert txt.contains("Title1=Song A")
+    assert txt.contains("Length1=65")
+    assert txt.contains("File2=other/b.wav")
+    assert txt.contains("Length2=45")
+}
+
+test "eq curve y passes through 0dB thumb centre at flat EQ and moves with gain" {
+    let flat = State {}
+    let y_mid = macamp.eq_curve_point_y(flat, 0.5)
+    assert (y_mid - 30.5).abs() < 0.2
+    let boost = State { preamp: 9.0 }
+    let y_hi = macamp.eq_curve_point_y(boost, 0.5)
+    assert y_hi < y_mid - 10.0
+}
+
+
+test "eq_hz_at_x lands on exact BANDS centers and playlist row colors match Winamp blue selection" {
+    for i in 0..10u64 {
+        let x: f64 = 7.0 + i.to_f64() * 18.0
+        let hz = macamp.eq_hz_at_x(x)
+        assert (hz - sound.BANDS[i]).abs() < 0.5
+    }
+    let (r1, g1, b1, br1, bg1, bb1) = macamp.pl_row_rgb(false, true)
+    assert r1 == 255u8 && g1 == 255u8 && b1 == 255u8 && br1 == 0u8 && bg1 == 0u8 && bb1 == 198u8
+    let (r2, _, _, br2, _, _) = macamp.pl_row_rgb(true, true)
+    assert r2 == 255u8 && br2 == 0u8
+    let (r3, g3, _, br3, _, _) = macamp.pl_row_rgb(false, false)
+    assert r3 == 0u8 && g3 == 255u8 && br3 == 0u8
+}

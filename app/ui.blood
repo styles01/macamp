@@ -59,8 +59,8 @@ priv fn clock(mut c: ui.canvas.Ctx, ms: u64, ink: ui.Color, dim: ui.Color) {
     let s = secs % 60u64
     macamp.digit(mut c, 0.0, 0.0, m / 10u64, ink, dim)
     macamp.digit(mut c, 13.0, 0.0, m % 10u64, ink, dim)
-    fill(mut c, 28.0, 4.0, 2.0, 2.0, ink)
-    fill(mut c, 28.0, 10.0, 2.0, 2.0, ink)
+    fill(mut c, 26.5, 2.5, 2.0, 2.0, ink)
+    fill(mut c, 26.5, 8.5, 2.0, 2.0, ink)
     macamp.digit(mut c, 33.0, 0.0, s / 10u64, ink, dim)
     macamp.digit(mut c, 46.0, 0.0, s % 10u64, ink, dim)
 }

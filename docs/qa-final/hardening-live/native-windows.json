@@ -13,12 +13,12 @@
       "is_on_screen": true,
       "layer": 3,
       "on_current_space": true,
-      "pid": 91398,
+      "pid": 43360,
       "space_ids": [
         1
       ],
       "title": "MacAMP Playlist",
-      "window_id": 3796,
+      "window_id": 3814,
       "z_index": 2
     },
     {
@@ -33,12 +33,12 @@
       "is_on_screen": true,
       "layer": 3,
       "on_current_space": true,
-      "pid": 91398,
+      "pid": 43360,
       "space_ids": [
         1
       ],
       "title": "MacAMP Equalizer",
-      "window_id": 3795,
+      "window_id": 3813,
       "z_index": 1
     },
     {
@@ -53,12 +53,12 @@
       "is_on_screen": true,
       "layer": 3,
       "on_current_space": true,
-      "pid": 91398,
+      "pid": 43360,
       "space_ids": [
         1
       ],
       "title": "MacAMP",
-      "window_id": 3794,
+      "window_id": 3812,
       "z_index": 0
     }
   ]

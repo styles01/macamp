@@ -462,6 +462,27 @@ pub fn Playlist.m3u_text_for_dir(p: Playlist, dir: str) -> str {
     "${std.text.join(parts, "\n")}\n"
 }
 
+/// Serialize the current list as a classic Winamp v2 PLS playlist (relative paths, FileN/TitleN/LengthN).
+pub fn Playlist.pls_text_for_dir(p: Playlist, dir: str) -> str {
+    let lines: Vec<str> = Vec.new()
+    lines.push("[playlist]")
+    lines.push("NumberOfEntries=${p.tracks.len()}")
+    for i in 0..p.tracks.len() {
+        let n = i + 1u64
+        let ms = p.duration_at(i)
+        let secs = (ms / 1000u64).to_i64()
+        let lbl = if i < p.labels.len() && !p.labels[i].is_empty() { macamp.sanitize_label(p.labels[i]) }
+            else { macamp.clean_track_label(p.tracks[i]) }
+        let path_rel = macamp.relative_path_for_dir(dir, p.tracks[i])
+        lines.push("File${n}=${path_rel}")
+        lines.push("Title${n}=${lbl}")
+        lines.push("Length${n}=${secs}")
+    }
+    lines.push("Version=2")
+    let joined = std.text.join(lines, "\n")
+    "${joined}\n"
+}
+
 /// Serialize the current list as an M3U playlist (original/absolute paths).
 fn Playlist.m3u_text(p: Playlist) -> str {
     p.m3u_text_for_dir("")

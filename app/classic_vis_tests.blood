@@ -201,3 +201,17 @@ test "sa_set_vis_config handles Wave and Plasma visual modes and paint_milk_wave
         assert w.rect_of(id) is .Some(_)
     }
 }
+
+
+test "apply_demo_visuals seeds spectrum, osc, clock, stereo, curve and blue selection fields for proof renders" {
+    let s = State {}
+    s.playlist.add_many(["/a.mp3", "/b.mp3"])
+    macamp.apply_demo_visuals(mut s, false)
+    assert s.sa_level[0] > 8.0 && s.sa_peak[0] > s.sa_level[0]
+    assert s.sa_wave[0] != s.sa_wave[5] && s.duration_ms == 213_000u64
+    assert s.kbps == 320_000u64 && s.channels == 2u64 && s.playing
+    assert !s.sa_off && !s.scope_on
+    assert s.playlist.is_selected(1u64) && !s.playlist.is_selected(0u64)
+    macamp.apply_demo_visuals(mut s, true)
+    assert s.scope_on && s.visual.settings.mode is .Scope
+}
