@@ -477,3 +477,29 @@ test "volume wheel scrolls volume and leaves zero wheel to pass" {
     let down_ev = ui.InputEvent { kind: .Wheel { dx: 0.0, dy: -1.0, precise: false }, x: 30.0, y: 10.0, rect: ui.Rect.zero(), mods: ui.Mods {}, time_ns: 0u64 }
     match macamp.volume_input_reply(down_ev) { .Send(m) => assert m == Msg.VolDown, _ => assert false }
 }
+
+
+test "all 11 EQ band labels exist inside panel at exact track x centres and y=106" {
+    provide { std.sys.MemFs } {
+        let sh1 = ui.Window.headless(.Dark)
+        let text1 = ui.TestText.default_fractional().as_outline()
+        let w = ui.Scene<Msg>.open(8192u64, 275.0, 116.0)
+        w.prefer(.Instant)
+        let app = ClickApp { s: State { eq_on: true }, win: WinId.Eq }
+        let _ = w.step_outline_with(app, mut sh1, text1, click_draw)
+        let cxs: [f64; 11] = [28.0, 85.0, 103.0, 121.0, 139.0, 157.0, 175.0, 193.0, 211.0, 229.0, 247.0]
+        for i in 0..11u64 {
+            let key = ui.key("eq_panel").child("eq_scaled").child("eq_overlay").child("eq_labels").child("eq_lab_${i}")
+            match w.rect_of(key) {
+                .Some(r) => {
+                    let cx = r.x.to_f64() + r.w.to_f64() * 0.5
+                    let cy = r.y.to_f64() + r.h.to_f64() * 0.5
+                    assert (cx - cxs[i]).abs() < 0.05
+                    assert (cy - 106.0).abs() < 0.05
+                    assert r.y + r.h <= 116.0
+                }
+                .None => assert false
+            }
+        }
+    }
+}

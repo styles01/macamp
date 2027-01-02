@@ -322,7 +322,7 @@ pub fn eq_panel(s: State, mut v: ui.View<Msg>) {
                 }
                 v.spacer("eq_to_labels", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 1.0 })
                 v.row("eq_labels", ui.Box.fixed(275.0, 8.0)) { mut v =>
-            v.spacer("eq_lab_left", ui.Sizing.Fixed { pt: 275.0 }, ui.Sizing.Fixed { pt: 13.0 })
+            v.spacer("eq_lab_left", ui.Sizing.Fixed { pt: 13.0 }, ui.Sizing.Fixed { pt: 8.0 })
             v.text_box("eq_lab_0", "PREAMP", ui.Sizing.Fixed { pt: 30.0 }, ui.Sizing.Fixed { pt: 8.0 }, lab_style)
             v.spacer("eq_lab_gap_1", ui.Sizing.Fixed { pt: 34.0 }, ui.Sizing.Fixed { pt: 8.0 })
             v.text_box("eq_lab_1", "60", ui.Sizing.Fixed { pt: 16.0 }, ui.Sizing.Fixed { pt: 8.0 }, lab_style)

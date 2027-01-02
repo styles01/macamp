@@ -44,7 +44,7 @@ canvases replace bitmap skin sprites, so the chrome and glyphs stay crisp when s
 
 - **Published:** `v0.1.1` pre-release on [GitHub Releases](https://github.com/styles01/macamp/releases) — universal `.app` zip (`arm64` + `x86_64`) and SHA-256 checksum file (`v0.1` remains available as the initial preview).
 - **Platform:** macOS 15.0 (Sequoia) or later on Apple Silicon and Intel; ad-hoc signed (`codesign --verify --deep --strict` passes).
-- **Tested:** **172/172** `blood test` tests passing, also **172/172 executed under AddressSanitizer** (`--asan`, 0 sanitizer errors). Real macOS LaunchServices `open -a` cold-start and warm file-open verified on the live app (see [`docs/reviews/hardening-0.1.1.md`](docs/reviews/hardening-0.1.1.md)).
+- **Tested:** **173/173** `blood test` tests passing, also **173/173 executed under AddressSanitizer** (`--asan`, 0 sanitizer errors). Real macOS LaunchServices `open -a` cold-start and warm file-open verified on the live app (see [`docs/reviews/hardening-0.1.1.md`](docs/reviews/hardening-0.1.1.md)).
 - **Default visualizer:** classic Spectrum analyzer (`vismode=0`); press `O` or `2` (or click the LCD visualizer) for Oscilloscope.
 - **Full audit:** independent feature and code review checked in at [`docs/reviews/full-review-2027-01-01.md`](docs/reviews/full-review-2027-01-01.md).
 
@@ -189,7 +189,7 @@ text and never executed. There is no bundled MilkDrop, projectM, GOOM or AVS run
 - **Vector chrome and controls:** symmetric pure-fill beveled transport glyphs (true triangles, equal pause bars, centered stop square and eject icon), 2×2 square clock colon dots, REPEAT solid loop arrows, true biquad EQ response curve aligned to band centers and ticks, classic `PLEDIT` playlist colors, proportional metallic scrollbar thumb, bevel mini transport buttons, clean gold titlebar lightning icon (non-reference starburst bolt removed), real bevel chrome on Main and EQ Windowshade, 6 pt bold labels.
 - **Hotkeys, scaling and menus:** host `Cmd+W`/`Cmd+O`/`Cmd+S` menu shortcut interception fixed after menu creation without deleting menu bar items; hotkeys suppressed behind open popup menus; `Shift+O`, backtick `` ` ``, `` `Shift+?` `` and `Ctrl+W` bindings active across windows; modal `Cmd+W` dismisses modals; opening modals unshades Main; EQ slider drag math scales with view scale and wheel on volume adjusts volume.
 - **Finder / `open -a` cold and warm open:** custom `NSApplicationDelegate` `application:openFiles:`/`openFile:`/`openURLs:` bridge installed before launch, Carbon bookmark (`'bmrk'`) decoding, modal-alert-free `NSDocumentController` interceptors and post-`Boot` FIFO draining — cold-start 2-file `open -a`, warm +1 file and plain no-`--args` cold-start open all verified on macOS.
-- **Packaging:** clean bundle rebuild, `CFBundleDocumentTypes`, `LSMinimumSystemVersion` `15.0`, version `0.1.1` (`2`), clean temporary `iconutil` build. Test suite expanded from 109 to **172** tests (ASan-clean).
+- **Packaging:** clean bundle rebuild, `CFBundleDocumentTypes`, `LSMinimumSystemVersion` `15.0`, version `0.1.1` (`2`), clean temporary `iconutil` build. Test suite expanded from 109 to **173** tests (ASan-clean).
 
 ### 0.1 (initial public-preview build)
 
@@ -372,7 +372,7 @@ blood lint app         # Lint (currently reports warnings; see below)
 ```
 
 Current status on `main` (`v0.1.1`):
-- `blood test` runs **172 tests** across `app`, `sound` and `plugins` and all pass — both normally and uncached under `blood test --asan` (172 executed, 0 sanitizer errors). `blood check app` and workspace checks pass.
+- `blood test` runs **173 tests** across `app`, `sound` and `plugins` and all pass — both normally and uncached under `blood test --asan` (172 executed, 0 sanitizer errors). `blood check app` and workspace checks pass.
 - `blood lint` still reports non-fatal style advisories (intentional audio-thread sleeps in tests, multi-boolean helpers and package-internal exports); silent-catch and unused-local lint categories are clean.
 - Manual C/ObjC audio-callback stress checks (device-disconnect simulation and tap lifecycle checks that do not open real audio devices) live in `sound/mac/check.sh`.
 - The test suite is strongest on DSP, file decoding/tags, spectrum math, playlist algorithms, headless click routing and linear ownership; reducer (`on`), config round-trip and worker-loop integration tests are still limited (tracked in the review doc below).
