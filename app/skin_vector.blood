@@ -46,10 +46,22 @@ pub fn paint_led_time(mut c: ui.canvas.Ctx, ms: u64, ink: ui.Color, dim: ui.Colo
     macamp.led_digit(mut c, 54.0, 0.0, seconds % 10u64, ink, dim)
 }
 
+/// Milliseconds shown on the main LED clock (remaining clamps to 0; elapsed clamps to duration).
+pub fn clock_ms_of(s: State) -> u64 {
+    if s.duration_ms == 0u64 { return 0u64 }
+    if s.show_remaining {
+        if s.duration_ms > s.pos_ms { s.duration_ms - s.pos_ms } else { 0u64 }
+    } else if s.pos_ms > s.duration_ms {
+        s.duration_ms
+    } else {
+        s.pos_ms
+    }
+}
+
 /// Classic seven-segment 00:00 clock; idle shows bright phosphor zeros, not dashes.
 pub fn paint_led_time_state(mut c: ui.canvas.Ctx, s: State, ink: ui.Color, dim: ui.Color) {
     if s.loaded && s.duration_ms > 0u64 {
-        let ms = if s.show_remaining && s.duration_ms > s.pos_ms { s.duration_ms - s.pos_ms } else { s.pos_ms }
+        let ms = macamp.clock_ms_of(s)
         macamp.paint_led_time(mut c, ms, ink, dim)
         if s.show_remaining { macamp.vector_fill(mut c, 4.0, 6.0, 4.0, 1.0, ink) }
     } else {
@@ -85,14 +97,6 @@ pub fn paint_play_state(mut c: ui.canvas.Ctx, s: State) {
 /// Wave uses connected vector segments; Bars keeps the classic phosphor ramp.
 pub fn paint_visualizer(mut c: ui.canvas.Ctx, s: State) {
     // Canvas [24,43,76,16]: transparent background so static blue axes show through.
-    let ramp: [ui.Color; 12] = [
-        ui.Color.srgb(41u8, 148u8, 0u8, 1.0), ui.Color.srgb(49u8, 156u8, 8u8, 1.0),
-        ui.Color.srgb(57u8, 181u8, 16u8, 1.0), ui.Color.srgb(50u8, 190u8, 16u8, 1.0),
-        ui.Color.srgb(41u8, 206u8, 16u8, 1.0), ui.Color.srgb(148u8, 222u8, 33u8, 1.0),
-        ui.Color.srgb(189u8, 222u8, 41u8, 1.0), ui.Color.srgb(214u8, 181u8, 33u8, 1.0),
-        ui.Color.srgb(222u8, 165u8, 24u8, 1.0), ui.Color.srgb(198u8, 123u8, 8u8, 1.0),
-        ui.Color.srgb(214u8, 115u8, 0u8, 1.0), ui.Color.srgb(214u8, 102u8, 0u8, 1.0)
-    ]
     if s.visual_frame.mode is .Scope || s.visual_frame.mode is .Wave {
         let st = ui.canvas.StrokeStyle.plain(ui.Color.srgb(0u8, 226u8, 0u8, 1.0))
         if s.visual_frame.mode is .Wave {
@@ -113,7 +117,6 @@ pub fn paint_visualizer(mut c: ui.canvas.Ctx, s: State) {
             }
         }
     } else {
-        let peak_col = ui.Color.srgb(150u8, 150u8, 150u8, 1.0)
         for i in 0..19u64 {
             let level = if s.visual_frame.frame > 0u64 {
                 std.num.clamp(s.visual_frame.levels[std.num.min(i, 19u64)], 0.0, 16.0).to_f32()
@@ -135,7 +138,20 @@ pub fn paint_visualizer(mut c: ui.canvas.Ctx, s: State) {
     }
 }
 
-/// Metal slider with an 11x8 thumb, matching the classic volume/balance zones.
+/// Mid-row fill colour for a slider bar: muted volume gets desaturated slate instead of warm orange.
+pub fn slider_fill_mid(enabled: bool, warm: bool) -> ui.Color {
+    if !enabled { ui.Color.srgb(84u8, 90u8, 102u8, 1.0) }
+    else if warm { ui.Color.srgb(217u8, 124u8, 31u8, 1.0) }
+    else { ui.Color.srgb(24u8, 146u8, 11u8, 1.0) }
+}
+
+/// Desaturated thumb face when muted/disabled, bright chrome otherwise.
+pub fn slider_thumb_face(enabled: bool) -> ui.Color {
+    if enabled { ui.Color.srgb(173u8, 188u8, 196u8, 1.0) } else { ui.Color.srgb(102u8, 108u8, 118u8, 1.0) }
+}
+
+/// Metal slider with a 14x11 thumb, matching the classic volume/balance zones.
+/// When `enabled` is false (muted volume) the bar and thumb desaturate and a red strike + LED dot draw on top.
 pub fn paint_slider(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, enabled: bool, warm: bool) {
     let clamped = std.num.clamp(level, 0.0, 1.0).to_f32()
     let travel = w - 14.0
@@ -144,9 +160,13 @@ pub fn paint_slider(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, enabled: b
     macamp.vector_fill(mut c, 0.0, 2.0, w, 1.0, ui.Color.srgb(6u8, 6u8, 12u8, 1.0))
     macamp.vector_fill(mut c, 0.0, 10.0, w, 1.0, ui.Color.srgb(101u8, 101u8, 114u8, 1.0))
     let fill_w = travel * clamped
-    let top_c = if warm { ui.Color.srgb(151u8, 92u8, 33u8, 1.0) } else { ui.Color.srgb(30u8, 105u8, 22u8, 1.0) }
-    let mid_c = if warm { ui.Color.srgb(217u8, 124u8, 31u8, 1.0) } else { ui.Color.srgb(24u8, 146u8, 11u8, 1.0) }
-    let bot_c = if warm { ui.Color.srgb(219u8, 132u8, 47u8, 1.0) } else { ui.Color.srgb(40u8, 153u8, 28u8, 1.0) }
+    let top_c = if !enabled { ui.Color.srgb(68u8, 73u8, 83u8, 1.0) }
+        else if warm { ui.Color.srgb(151u8, 92u8, 33u8, 1.0) }
+        else { ui.Color.srgb(30u8, 105u8, 22u8, 1.0) }
+    let mid_c = macamp.slider_fill_mid(enabled, warm)
+    let bot_c = if !enabled { ui.Color.srgb(94u8, 100u8, 110u8, 1.0) }
+        else if warm { ui.Color.srgb(219u8, 132u8, 47u8, 1.0) }
+        else { ui.Color.srgb(40u8, 153u8, 28u8, 1.0) }
     let bar_w = std.num.max(fill_w, 0.0)
     if bar_w > 0.0 {
         macamp.vector_fill(mut c, 0.0, 4.0, bar_w, 1.0, top_c)
@@ -155,13 +175,23 @@ pub fn paint_slider(mut c: ui.canvas.Ctx, w: f32, h: f32, level: f64, enabled: b
         macamp.vector_fill(mut c, 0.0, 7.0, bar_w, 1.0, mid_c)
     }
     let thumb_x = clamped * travel
+    let face_c = macamp.slider_thumb_face(enabled)
+    let hi_c = if enabled { ui.Color.srgb(218u8, 231u8, 234u8, 1.0) } else { ui.Color.srgb(136u8, 142u8, 150u8, 1.0) }
     macamp.vector_fill(mut c, thumb_x, 1.0, 14.0, 11.0, ui.Color.srgb(11u8, 15u8, 22u8, 1.0))
-    macamp.vector_fill(mut c, thumb_x + 1.0, 2.0, 12.0, 9.0, ui.Color.srgb(173u8, 188u8, 196u8, 1.0))
-    macamp.vector_fill(mut c, thumb_x + 1.0, 2.0, 12.0, 2.0, ui.Color.srgb(218u8, 231u8, 234u8, 1.0))
-    macamp.vector_fill(mut c, thumb_x + 1.0, 2.0, 1.0, 9.0, ui.Color.srgb(218u8, 231u8, 234u8, 1.0))
+    macamp.vector_fill(mut c, thumb_x + 1.0, 2.0, 12.0, 9.0, face_c)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 2.0, 12.0, 2.0, hi_c)
+    macamp.vector_fill(mut c, thumb_x + 1.0, 2.0, 1.0, 9.0, hi_c)
     macamp.vector_fill(mut c, thumb_x + 1.0, 10.0, 12.0, 1.0, ui.Color.srgb(92u8, 105u8, 120u8, 1.0))
     for g in [4u64, 6u64, 8u64] {
         macamp.vector_fill(mut c, thumb_x + g.to_f32(), 4.0, 1.0, 5.0, ui.Color.srgb(70u8, 80u8, 92u8, 1.0))
+    }
+    if !enabled {
+        // Red strike across the groove and a bright red LED block drawn last so they are never hidden by the thumb.
+        let red = ui.Color.srgb(232u8, 36u8, 32u8, 1.0)
+        let led = ui.Color.srgb(255u8, 64u8, 56u8, 1.0)
+        macamp.vector_fill(mut c, 1.0, 5.5, w - 2.0, 2.0, red)
+        macamp.vector_fill(mut c, 2.0, 4.0, 5.0, 5.0, red)
+        macamp.vector_fill(mut c, 3.0, 5.0, 3.0, 3.0, led)
     }
 }
 
@@ -182,11 +212,17 @@ pub fn paint_seek(mut c: ui.canvas.Ctx, w: f32, ratio: f64, enabled: bool) {
     }
 }
 
-/// Convert a pointer position to the painted thumb-center travel range (travel = w - thumb_w).
-pub fn thumb_ratio(ev: ui.DragEvent, thumb_w: f32) -> f32 {
-    let travel = ev.rect.w - thumb_w
-    if !std.f32.is_finite(travel) || travel <= 0.0 { return 0.0 }
-    std.num.clamp((ev.x - ev.rect.x - thumb_w * 0.5) / travel, 0.0, 1.0)
+/// Convert a presented pointer position to the logical painted thumb-center travel range.
+/// `logical_w` is the unscaled control width and `thumb_w` the logical thumb width (travel = logical_w - thumb_w).
+pub fn thumb_ratio(ev: ui.DragEvent, logical_w: f32, thumb_w: f32) -> f32 {
+    let scale = ev.rect.w / logical_w
+    let travel = logical_w - thumb_w
+    if !std.f32.is_finite(scale) || scale <= 0.0 || !std.f32.is_finite(travel) || travel <= 0.0 || !std.f32.is_finite(ev.x) {
+        0.0
+    } else {
+        let local_x = (ev.x - ev.rect.x) / scale
+        std.num.clamp((local_x - thumb_w * 0.5) / travel, 0.0, 1.0)
+    }
 }
 
 /// Active toggles get a 2x2 bright phosphor lamp at (4,4); inactive lamps stay dim.
@@ -246,29 +282,44 @@ pub fn eq_db_from_local_y(y_local: f32) -> f64 {
     std.num.clamp((25.0 - top_local.to_f64()) * 12.0 / 25.0, -12.0, 12.0)
 }
 
-/// Live 12-point interpolated EQ curve in the [86,17,113,19] canvas (transparent over grid).
+/// Map presented pointer offset within an EQ track of presented height `rect_h` to band dB.
+/// Inverts `paint_eq_thumb_one` (11px thumb with logical travel 0..50 in a 63px logical track).
+pub fn eq_db_from_rect_y(y_local: f32, rect_h: f32) -> f64 {
+    if !std.f32.is_finite(rect_h) || rect_h <= 0.0 || !std.f32.is_finite(y_local) {
+        0.0
+    } else {
+        let y_log = y_local * 63.0 / rect_h
+        macamp.eq_db_from_local_y(y_log)
+    }
+}
+
+/// Canvas y (0..19 logical graph height) for summed filter response at `x_frac` of the 20 Hz..20 kHz log span.
+/// Smaller y is higher dB; flat 0 dB sits at y=10.0 and values clamp to 0.5..18.5 so nothing clips.
+pub fn eq_curve_point_y(s: State, x_frac: f64) -> f32 {
+    let xf = std.f64.clamp(x_frac, 0.0, 1.0)
+    let base: f64 = 1000.0
+    let hz = 20.0 * base.pow(xf)
+    let curve = sound.Curve.of(s.preamp, s.eq)
+    let db = curve.response_db(hz)
+    std.num.clamp(10.0 - db * 9.0 / 18.0, 0.5, 18.5).to_f32()
+}
+
+/// Live true-response EQ curve in the [86,17,113,19] canvas (transparent over grid).
 pub fn paint_eq_curve(mut c: ui.canvas.Ctx, s: State) {
     let on = s.eq_enabled
     let ink = if on { ui.Color.srgb(0u8, 226u8, 40u8, 1.0) } else { ui.Color.srgb(120u8, 130u8, 140u8, 1.0) }
     let st = ui.canvas.StrokeStyle.plain(ink)
-    let preamp_y = std.num.clamp(10.0 - s.preamp * 9.0 / 18.0, 1.0, 17.0).to_f32()
+    let preamp_y = std.num.clamp(10.0 - s.preamp * 9.0 / 18.0, 0.5, 18.5).to_f32()
     let pst = ui.canvas.StrokeStyle.plain(ui.Color.srgb(212u8, 168u8, 12u8, 0.55))
     c.line(ui.canvas.Pt.new(2.0, preamp_y), ui.canvas.Pt.new(110.0, preamp_y), pst)
-    let prev_y = 0.0
-    for dx in 0..109u64 {
-        let t = dx.to_f64() / 108.0
-        let pos = t * 9.0
-        let i0 = std.num.min(pos.to_u64(), 9u64)
-        let frac = pos - i0.to_f64()
-        let i1 = if i0 < 9u64 { i0 + 1u64 } else { 9u64 }
-        let b0 = s.eq[i0.to_u32()]
-        let b1 = s.eq[i1.to_u32()]
-        let db = b0 + (b1 - b0) * frac
-        let y_local = std.num.clamp(10.0 - db * 9.0 / 18.0, 1.0, 17.0).to_f32()
-        if dx > 0u64 {
-            c.line(ui.canvas.Pt.new(1.0 + (dx - 1u64).to_f32(), prev_y), ui.canvas.Pt.new(1.0 + dx.to_f32(), y_local), st)
-        }
-        prev_y = y_local
+    for i in 0..56u64 {
+        let t0 = i.to_f64() / 56.0
+        let t1 = (i + 1u64).to_f64() / 56.0
+        let x0 = i.to_f32() * (113.0 / 56.0)
+        let x1 = (i + 1u64).to_f32() * (113.0 / 56.0)
+        let y0 = macamp.eq_curve_point_y(s, t0)
+        let y1 = macamp.eq_curve_point_y(s, t1)
+        c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), st)
     }
 }
 
