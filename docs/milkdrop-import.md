@@ -124,5 +124,5 @@ Drop the resulting `my_shader.metal` and `my_shader.json` into `~/Library/Applic
 ## Coverage and licensing notes
 
 - The converter translates MilkDrop `.milk` INI/scalar settings, EEL `init` / `per_frame` / `per_pixel` / custom shape and wave scripts, and the HLSL subset used by MilkDrop 2 `warp_shader` / `comp_shader` (`shader_body { ... }`).
-- The bundled 558-preset factory library currently converts **558/558 presets to `.frag`** and **557/558** compile both custom passes directly on Apple's Metal compiler; MacAMP's runtime automatically substitutes a standard composite pass if a preset's custom composite ever fails, so every imported preset is playable.
+- The bundled 558-preset factory library currently converts **558/558 presets to `.frag`** and **558/558** (1116/1116 shader passes) compile both custom passes directly on Apple's Metal compiler. (MacAMP also keeps a runtime default-composite fallback for extra robustness.)
 - Conversion is **local-only on your computer**. Converted factory presets should not be committed to public repositories or re-uploaded unless you have permission from their copyright holders. If you share presets publicly, stick to presets with an explicit permissive license and include that license's notice.
